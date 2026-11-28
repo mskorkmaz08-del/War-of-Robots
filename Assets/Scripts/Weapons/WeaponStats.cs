@@ -122,6 +122,7 @@ namespace RobotArena
                 case RobotType.Juggernaut: return 3400f;
                 case RobotType.Scarab: return 3200f;
                 case RobotType.Bastion: return 3100f;
+                case RobotType.Warden: return 3000f;    // plus its shield
                 case RobotType.Arachne: return 2700f;
                 case RobotType.Vanguard: return 2600f;
                 case RobotType.Raptor: return 2300f;

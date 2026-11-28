@@ -90,6 +90,7 @@ namespace RobotArena
                 case RobotType.Strider: return new Loadout(WeaponId.Gatling, WeaponId.MissileSwarm);
                 case RobotType.Colossus: return new Loadout(WeaponId.HeavyCannon, WeaponId.PlasmaRailgun);
                 case RobotType.Scarab: return new Loadout(WeaponId.PulseLaser, WeaponId.MortarBarrage);
+                case RobotType.Warden: return new Loadout(WeaponId.Autocannon, WeaponId.MissileSwarm);
                 default: return new Loadout(WeaponId.HeavyCannon, WeaponId.MissileSwarm);
             }
         }

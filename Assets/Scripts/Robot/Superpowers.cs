@@ -227,6 +227,7 @@ namespace RobotArena
                 case RobotType.Strider: p = go.AddComponent<HunterSprint>(); break;
                 case RobotType.Colossus: p = go.AddComponent<ReactorOverdrive>(); break;
                 case RobotType.Scarab: p = go.AddComponent<NanoRepair>(); break;
+                case RobotType.Warden: p = go.AddComponent<ShieldBrace>(); break;
                 default: p = go.AddComponent<FortressMode>(); break;
             }
             return p;
@@ -249,6 +250,7 @@ namespace RobotArena
                 case RobotType.Strider: return "HUNTER SPRINT: a burst of speed that makes it hard to hit";
                 case RobotType.Colossus: return "REACTOR OVERDRIVE: turbines howl, guns fire faster and harder";
                 case RobotType.Scarab: return "NANO REPAIR: a swarm of nanites rebuilds a third of its armour";
+                case RobotType.Warden: return "BRACE: rebuilds its shield and throws an energy wall across its front";
             }
             return "";
         }

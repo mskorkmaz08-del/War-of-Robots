@@ -37,7 +37,7 @@ namespace RobotArena
         {
             commands = GetComponent<RobotCommands>();
             turret = GetComponent<Turret>();
-            walker = GetComponent<WalkerLocomotion>() != null;
+            walker = GetComponent<WalkerLocomotion>() != null || GetComponent<HoverLocomotion>() != null;
             // The player's guns swing faster so shots line up while moving.
             if (turret != null)
             {

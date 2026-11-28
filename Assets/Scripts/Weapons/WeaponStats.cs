@@ -127,6 +127,7 @@ namespace RobotArena
                 case RobotType.Vanguard: return 2600f;
                 case RobotType.Raptor: return 2300f;
                 case RobotType.Lancer: return 2100f;
+                case RobotType.Zephyr: return 2200f;
                 case RobotType.Strider: return 1900f;
                 default: return 1800f;                   // Hornet, the smallest
             }

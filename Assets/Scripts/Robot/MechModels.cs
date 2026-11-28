@@ -18,6 +18,7 @@ namespace RobotArena
             public Vector3[] boxes;              // centre, size pairs (root space)
             public System.Action<WalkerLocomotion> walker;
             public System.Action<WheeledLocomotion> wheeled;
+            public System.Action<HoverLocomotion> hover;
             public Vector3 centerOfMass;
             public bool setCenterOfMass;
             public float yawSpeed, pitchSpeed, maxYaw, maxPitch = -1f, cone = 75f;
@@ -74,6 +75,13 @@ namespace RobotArena
                 d.maxSpeed *= Mathf.Sqrt(k);
                 d.boostMaxSpeed *= Mathf.Sqrt(k);
             };
+            var hover = spec.hover;
+            if (hover != null)
+                spec.hover = h =>
+                {
+                    hover(h);
+                    h.maxSpeed *= Mathf.Sqrt(k);
+                };
         }
 
         static ModelSpec Spec(RobotType type)
@@ -169,6 +177,18 @@ namespace RobotArena
                         armScale = 1.05f, shoulderScale = 1f, backScale = 0.9f,
                         detach = new[] { "PauldronR", "ChestL", "PauldronL", "ChestR" },
                         singleArm = true, shieldPart = "Shield"
+                    };
+                case RobotType.Zephyr:
+                    return new ModelSpec
+                    {
+                        mass = 26000f, health = 2200f, size = 1.9f, fast = true,
+                        boxes = new[] { new Vector3(0f, -0.15f, 0.3f), new Vector3(6.2f, 1.9f, 12.2f), new Vector3(0f, -0.7f, 0.05f), new Vector3(11.8f, 1.2f, 10f),
+                                        new Vector3(0f, 3.55f, -0.5f), new Vector3(5f, 2.6f, 5.4f) },
+                        hover = h => { h.maxSpeed = 16f; h.acceleration = 2.4f; h.sideGrip = 0.5f; h.turnRate = 1.3f; },
+                        // The turret goes all the way round: the weapon arms clear the deck.
+                        yawSpeed = 90f, pitchSpeed = 45f, maxYaw = 180f, maxDown = 8f, cone = 80f,
+                        armScale = 0.75f, shoulderScale = 0.75f, backScale = 0.75f,
+                        detach = new[] { "PauldronL", "FinR", "Antenna", "PauldronR", "FinL" }
                     };
                 case RobotType.Raptor:
                     return Wheeled(30000f, true, 2000f, 2f, 0.3f, new Vector3(0f, 2.85f, -0.6f), 0.85f, new Vector3(0f, 0.8f, 0.2f), new Vector3(5.4f, 2.0f, 10.4f),
@@ -285,6 +305,19 @@ namespace RobotArena
                 walker.shinLength = m.info.shin;
                 walker.ankleHeight = m.info.ankle;
                 spec.walker(walker);
+            }
+            else if (spec.hover != null)
+            {
+                var pads = new List<Transform>();
+                for (int i = 0; anchors.TryGetValue("Pad" + i, out var pd); i++) pads.Add(pd);
+                var thrust = new List<Transform>();
+                for (int i = 0; anchors.TryGetValue("Thrust" + i, out var th); i++) thrust.Add(th);
+                var hover = root.AddComponent<HoverLocomotion>();
+                hover.pads = pads.ToArray();
+                hover.thrusters = thrust.ToArray();
+                // Ride height: how high the fan mouths sit in the model, ground at 0.
+                if (pads.Count > 0) hover.hoverHeight = stand + t.InverseTransformPoint(pads[0].position).y;
+                spec.hover(hover);
             }
             else
             {

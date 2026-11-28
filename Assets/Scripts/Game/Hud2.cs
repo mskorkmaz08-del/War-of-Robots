@@ -224,6 +224,8 @@ namespace RobotArena
                     Block(-60f, 0f, 76f, 14f); Block(46f, -2f, 46f, 14f);
                     Block(-140f, 26f, 14f, 50f); Block(140f, -26f, 14f, 50f);
                     Block(-110f, -24f, 22f, 16f); Block(110f, 24f, 22f, 16f);
+                    // The capsized hulls you can walk through: two long walls each.
+                    Block(-123f, 48f, 4f, 24f); Block(-97f, 48f, 4f, 24f); Block(97f, -48f, 4f, 24f); Block(123f, -48f, 4f, 24f);
                     break;
                 default:
                     Block(-120f, 22f, 90f, 34f); Block(110f, -18f, 110f, 40f); Block(0f, 0f, 12f, 12f);

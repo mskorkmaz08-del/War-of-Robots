@@ -78,9 +78,10 @@ namespace RobotArena
             Wreck(root, "Freighter", new Vector3(232f, 0f, -104f), 194f, rust, sand, new Vector3(13f, 9f, 78f));
             Wreck(root, "FallenWalker", new Vector3(-178f, 0f, -92f), 35f, rust, sand, new Vector3(18f, 10f, 30f));
             Wreck(root, "FallenWalker", new Vector3(178f, 0f, 92f), 215f, rust, sand, new Vector3(18f, 10f, 30f));
-            // A second, smaller broken hull further out on each lane.
-            Wreck(root, "TankerBow", new Vector3(-118f, 0f, 220f), 160f, rust, sand, new Vector3(21f, 12f, 46f));
-            Wreck(root, "TankerBow", new Vector3(118f, 0f, -220f), -20f, rust, sand, new Vector3(21f, 12f, 46f));
+            // A capsized midship section on each flank lane: a 96 m steel tunnel, keel up,
+            // that the fight walks straight through, lit only through the rust holes.
+            Wreck(root, "CapsizedHull", new Vector3(-180f, 0f, 190f), 6f, rust, sand, new Vector3(47f, 30f, 96f));
+            Wreck(root, "CapsizedHull", new Vector3(180f, 0f, -190f), 186f, rust, sand, new Vector3(47f, 30f, 96f));
 
             // Low cover between the wrecks: torn hull plates, buoys, drums and sandstone.
             var rnd = new System.Random(911);

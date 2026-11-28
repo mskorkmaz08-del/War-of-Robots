@@ -48,7 +48,7 @@ def all_parts_transform(M):
 
 def drift(cx, cy, rx, ry, h, yaw=0.0, z=0.0, segs=20):
     """A low sand mound (elliptical, rx by ry, h high) that buries whatever it covers."""
-    start = count(B)
+    start = count(W)
     # Concave slopes like wind-blown sand: steep near the top, a long tail at the foot.
     prof = [(0.0, h)] + [(r, h * (1 - r ** 1.15) ** 1.7) for r in (0.15, 0.3, 0.45, 0.6, 0.75, 0.88, 1.0)] + [(1.06, -0.6), (0.0, -0.6)]
     lathe(W, SAND, (0, 0, 0), (0, 0, 1), prof, segs=segs, name='Sand')
@@ -506,10 +506,154 @@ def fallen_walker():
     all_parts_transform(Mx((-4.0, -8.0, 0.0)))
 
 
+def capsized_hull():
+    """
+    The midship section of a big ship that rolled over and broke: the hull lies keel up
+    with both ends torn off, a hollow steel tunnel about 96 m long, 47 m wide and 29 m
+    high inside. The fight walks straight through it. The old red bottom paint is now the
+    roof, the topsides are the walls, and the deck lies buried in the sand that forms the
+    floor. Rust holes in the roof let in shafts of light; frames and stringers line the
+    inside, sand has drifted along the walls and spills out of both ends.
+    """
+    preview_colours()
+    rnd = random.Random(29)
+    L, W, ZS, R, T = 96.0, 23.5, 20.0, 9.0, 0.7
+    # Outline from the left foot of the wall, up and over the roof, down to the right foot.
+    outline = [(-W, -2.5), (-W, 8.0), (-W, ZS)]
+    for k in range(1, 7):
+        a = math.pi - math.pi / 2 * k / 6
+        outline.append((-(W - R) + math.cos(a) * R, ZS + math.sin(a) * R))
+    for x in (-(W - R) / 2, 0.0, (W - R) / 2):
+        outline.append((x, ZS + R))
+    for k in range(0, 7):
+        a = math.pi / 2 - math.pi / 2 * k / 6
+        outline.append(((W - R) + math.cos(a) * R, ZS + math.sin(a) * R))
+    outline += [(W, 8.0), (W, -2.5)]
+
+    def inward(i):
+        """Unit normal pointing into the tunnel at outline segment i."""
+        (x0, z0), (x1, z1) = outline[i], outline[i + 1]
+        nx, nz = (z1 - z0), -(x1 - x0)
+        l = math.hypot(nx, nz) or 1.0
+        nx, nz = nx / l, nz / l
+        cx, cz = (x0 + x1) / 2, (z0 + z1) / 2
+        if nx * (0 - cx) + nz * (12 - cz) < 0:
+            nx, nz = -nx, -nz
+        return nx, nz
+
+    def slab(i, y0, y1, part, mat, t=T, seams=True, name='Shell'):
+        (x0, z0), (x1, z1) = outline[i], outline[i + 1]
+        nx, nz = inward(i)
+        pts = [(x + nx * e, y, z + nz * e) for (x, z) in ((x0, z0), (x1, z1)) for y in (y0, y1) for e in (0.0, t)]
+        return armour(part, mat, pts, bevel=0.04 if seams else 0.0, seams=seams, seam_min=5.0, seam_w=0.3, groove='Black' if seams else None, name=name)
+
+    bays = 16
+    ys = [-L / 2 + L * k / bays for k in range(bays + 1)]
+    nseg = len(outline) - 1
+    holes = set()
+    for _ in range(9):
+        holes.add((rnd.randrange(8, nseg - 8), rnd.randrange(1, bays - 1)))
+    # Shell plating, red where the old bottom (now the roof) was painted
+    for i in range(nseg):
+        zc = (outline[i][1] + outline[i + 1][1]) / 2
+        mat = 'Secondary' if zc > 17.0 else 'Primary'
+        for b in range(bays):
+            if (i, b) in holes:
+                continue
+            slab(i, ys[b], ys[b + 1], B, mat)
+    # Torn rims round each rust hole, plates bent inward where they gave way
+    for (i, b) in holes:
+        (x0, z0), (x1, z1) = outline[i], outline[i + 1]
+        nx, nz = inward(i)
+        for y, d in ((ys[b], 1), (ys[b + 1], -1)):
+            for u0 in (0.0, 0.5):
+                pa = (x0 + (x1 - x0) * u0, z0 + (z1 - z0) * u0)
+                pb = (x0 + (x1 - x0) * (u0 + 0.5), z0 + (z1 - z0) * (u0 + 0.5))
+                ll, bend = rnd.uniform(0.6, 2.4), rnd.uniform(0.3, 1.4)
+                pts = [(px + nx * (e + bend * f), y + d * ll * f, pz + nz * (e + bend * f)) for (px, pz) in (pa, pb) for e in (0.0, 0.3) for f in (0.0, 1.0)]
+                armour(B, 'Secondary', pts, bevel=0.0, seams=False, groove=None, name='Torn')
+    # Inside: a transverse frame at every bay, stringers along the walls and roof
+    for y in ys[1:-1]:
+        for i in range(nseg):
+            (x0, z0), (x1, z1) = outline[i], outline[i + 1]
+            nx, nz = inward(i)
+            d = T + 0.55
+            beam(D, 'Dark', (x0 + nx * d, y, z0 + nz * d), (x1 + nx * d, y, z1 + nz * d), 0.5, 1.1, up=(0, 1, 0), name='Frame')
+    for i in (1, 3, 6, 9, 13, 17, 20, nseg - 2):
+        x, z = outline[i]
+        nx, nz = inward(min(i, nseg - 1))
+        d = T + 0.35
+        beam(D, 'Metal', (x + nx * d, -L / 2 + 0.5, z + nz * d), (x + nx * d, L / 2 - 0.5, z + nz * d), 0.45, 0.6, up=(nx, 0, nz), name='Stringer')
+    # Hanging cables and a fallen pipe run inside
+    for k in range(6):
+        y = rnd.uniform(-L / 2 + 8, L / 2 - 8)
+        x = rnd.uniform(-12, 12)
+        tube(D, 'Black', [(x, y, ZS + R - 1.2), (x + rnd.uniform(-1, 1), y + rnd.uniform(-2, 2), ZS + R - 6 - rnd.uniform(0, 5)), (x + rnd.uniform(-2, 2), y + rnd.uniform(-3, 3), ZS + R - 10 - rnd.uniform(0, 6))],
+             0.18, segs=6, name='Cable')
+    cyl(D, 'Dark', (-9.0, 6.0, 0.9), (0.15, 1, 0.02), 1.1, 26.0, ch=0.1, segs=16, name='Pipe')
+    # The deck, buried in the sand floor: a hatch coaming and bollards poking out
+    box(D, 'Primary', (8.0, -14.0, 0.6), (9.0, 12.0, 1.6), ch=0.3, name='Coaming')
+    box(D, 'Black', (8.0, -14.0, 1.42), (8.2, 11.2, 0.05), name='HatchHole')
+    for y in (10.0, 13.5):
+        cyl(D, 'Metal', (-17.0, y, 0.6), (0, 0, 1), 0.7, 1.6, segs=14, name='Bollard')
+    # Outside: the keel along the roof, bilge keels at the turn, rust patches on the walls
+    box(B, 'Dark', (0, 0, ZS + R + 0.75), (1.4, L - 1.0, 1.5), ch=0.2, name='Keel')
+    for s in (-1, 1):
+        a = math.radians(45)
+        cx, cz = s * ((W - R) + math.cos(a) * R), ZS + math.sin(a) * R
+        armour(D, 'Dark', [(cx + s * math.cos(a) * e + s * -math.sin(a) * w, y, cz + math.sin(a) * e + math.cos(a) * w)
+                           for y in (-L / 2 + 10, L / 2 - 10) for e in (0.0, 1.6) for w in (-0.12, 0.12)], bevel=0, seams=False, groove=None, name='BilgeKeel')
+        for _ in range(7):
+            y = rnd.uniform(-L / 2 + 4, L / 2 - 4)
+            z = rnd.uniform(3.0, 16.0)
+            r = rnd.uniform(0.8, 2.2)
+            pts = []
+            for k in range(7):
+                ang = 2 * math.pi * k / 7 + rnd.uniform(-0.3, 0.3)
+                rr = r * rnd.uniform(0.6, 1.0)
+                for e in (0.03, -0.05):
+                    pts.append((s * (W + e), y + math.cos(ang) * rr * 1.4, z + math.sin(ang) * rr))
+            armour(D, 'Black', pts, bevel=0.0, seams=False, groove=None, name='Rust')
+    # Torn ends: plating carries on past the last frame in ragged strips
+    for yend, d in ((-L / 2, -1), (L / 2, 1)):
+        for i in range(nseg):
+            (x0, z0), (x1, z1) = outline[i], outline[i + 1]
+            nx, nz = inward(i)
+            zc = (z0 + z1) / 2
+            for u0 in (0.0, 0.5):
+                if rnd.random() < 0.25:
+                    continue
+                pa = (x0 + (x1 - x0) * u0, z0 + (z1 - z0) * u0)
+                pb = (x0 + (x1 - x0) * (u0 + 0.5), z0 + (z1 - z0) * (u0 + 0.5))
+                la, lb = rnd.uniform(0.5, 5.0), rnd.uniform(0.5, 5.0)
+                bend = -rnd.uniform(0.0, 1.2)
+                pts = []
+                for (px, pz), ll in ((pa, la), (pb, lb)):
+                    for e in (0.0, T * 0.6):
+                        pts.append((px + nx * e, yend, pz + nz * e))
+                        pts.append((px + nx * (e + bend), yend + d * ll, pz + nz * (e + bend)))
+                armour(B, 'Secondary' if zc > 17 else 'Primary', pts, bevel=0.0, seams=False, groove=None, name='Torn')
+        for i in range(nseg):
+            (x0, z0), (x1, z1) = outline[i], outline[i + 1]
+            nx, nz = inward(i)
+            beam(D, 'Dark', (x0 + nx * 1.2, yend - d * 0.6, z0 + nz * 1.2), (x1 + nx * 1.2, yend - d * 0.6, z1 + nz * 1.2), 0.6, 1.4, up=(0, 1, 0), name='EndFrame')
+    # Sand: drifted against the inside of the walls, and spilling out of both ends
+    for s in (-1, 1):
+        for y in (-30.0, -4.0, 22.0, 40.0):
+            drift(s * (W - 2.5), y + rnd.uniform(-4, 4), rnd.uniform(5.5, 7.5), rnd.uniform(9, 14), rnd.uniform(2.2, 4.0))
+        drift(s * (W + 5.0), rnd.uniform(-20, 20), 7.0, 30.0, 4.5)
+    drift(-6.0, L / 2 + 4.0, 14.0, 9.0, 2.2)
+    drift(9.0, -L / 2 - 3.0, 12.0, 8.0, 1.8)
+    # Physics: each wall and roof facet as a solid slab the full length of the tunnel
+    for i in range(nseg):
+        slab(i, -L / 2, L / 2, C, 'Dark', t=1.2, seams=False, name='Col')
+
+
 ALL = [('Freighter', freighter, {'view_target': (0, 0, 6), 'dist': 120}),
        ('TankerBow', tanker_bow, {'view_target': (0, 0, 8), 'dist': 110}),
        ('TankerStern', tanker_stern, {'view_target': (0, 0, 10), 'dist': 150}),
-       ('FallenWalker', fallen_walker, {'view_target': (0, 0, 5), 'dist': 75})]
+       ('FallenWalker', fallen_walker, {'view_target': (0, 0, 5), 'dist': 75}),
+       ('CapsizedHull', capsized_hull, {'view_target': (0, 0, 12), 'dist': 160})]
 
 if __name__ == '__main__':
     import structures

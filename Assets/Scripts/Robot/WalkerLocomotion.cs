@@ -279,7 +279,7 @@ namespace RobotArena
             }
             // Heavy side-to-side weight shift onto the standing foot.
             if (grounded)
-                targetUp = Quaternion.AngleAxis(-weightShift * (legs.Length <= 2 ? 1.3f : 0.4f), flatForward) * targetUp;
+                targetUp = Quaternion.AngleAxis(-weightShift * (legs.Length <= 2 ? 3f : 0.8f), flatForward) * targetUp;
             // The walk cycle nods the hull forward on each push-off and back as the heel strikes.
             if (grounded && Mathf.Abs(gaitPitch) > 0.01f)
                 targetUp = Quaternion.AngleAxis(gaitPitch, Vector3.Cross(Vector3.up, flatForward)) * targetUp;

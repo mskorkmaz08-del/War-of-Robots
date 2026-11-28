@@ -180,4 +180,7 @@ cam=bpy.data.cameras.new('C'); cam.lens=float(E('LENS','50')); co=link(bpy.data.
 yaw=math.radians(float(E('YAW','-10'))); d=float(E('DIST','9.5'))
 co.location=(math.sin(yaw)*d, -math.cos(yaw)*d, float(E('CAMZ','-1.2')))
 co.rotation_euler=(Vector((0,0,0.55))-co.location).to_track_quat('-Z','Y').to_euler()
+if E('ORTHO','0')=='1':   # flat, straight-on view: the lettering reads as 2D
+    cam.type='ORTHO'; cam.ortho_scale=float(E('OSCALE','6.4'))
+    co.location=(0,-20,float(E('CAMZ','0.62'))); co.rotation_euler=(math.radians(90),0,0)
 sc.render.filepath=out; bpy.ops.render.render(write_still=True)

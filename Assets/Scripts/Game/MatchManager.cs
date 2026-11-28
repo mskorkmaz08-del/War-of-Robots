@@ -390,6 +390,7 @@ namespace RobotArena
             var playerGo = RobotFactory.Build(type, pos, FacingCentre(pos, 0), 0, Livery.Player, true, RobotCatalog.Get(type).name, loadout);
             var input = playerGo.AddComponent<RobotInput>();
             hud.ConnectControls(input);
+            WeaponHalo.AttachAll(playerGo);
             var playerTurret = playerGo.GetComponent<Turret>();
             if (playerTurret != null) playerTurret.aimCamera = FollowCamera.Main;
             Player = playerGo.GetComponent<Damageable>();

@@ -228,6 +228,7 @@ namespace RobotArena
                 case RobotType.Colossus: p = go.AddComponent<ReactorOverdrive>(); break;
                 case RobotType.Scarab: p = go.AddComponent<NanoRepair>(); break;
                 case RobotType.Warden: p = go.AddComponent<ShieldBrace>(); break;
+                case RobotType.Zephyr: p = go.AddComponent<Skylift>(); break;
                 default: p = go.AddComponent<FortressMode>(); break;
             }
             return p;
@@ -251,6 +252,7 @@ namespace RobotArena
                 case RobotType.Colossus: return "REACTOR OVERDRIVE: turbines howl, guns fire faster and harder";
                 case RobotType.Scarab: return "NANO REPAIR: a swarm of nanites rebuilds a third of its armour";
                 case RobotType.Warden: return "BRACE: rebuilds its shield and throws an energy wall across its front";
+                case RobotType.Zephyr: return "SKYLIFT: the fans roar and it climbs high to fire over cover, then glides back down";
             }
             return "";
         }

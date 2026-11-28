@@ -93,7 +93,7 @@ namespace RobotArena
             self = GetComponent<Damageable>();
             weapons = GetComponents<Weapon>();
             locomotion = GetComponent<Locomotion>();
-            walker = locomotion is WalkerLocomotion;
+            walker = locomotion is WalkerLocomotion || locomotion is HoverLocomotion;   // both move any way and face the enemy
             strafeSign = Random.value < 0.5f ? -1f : 1f;
             followOffset = new Vector3(Random.Range(-1f, 1f), 0f, Random.Range(-1f, -0.3f)).normalized * Random.Range(26f, 40f);
             thinkTimer = Random.Range(0f, 0.3f);

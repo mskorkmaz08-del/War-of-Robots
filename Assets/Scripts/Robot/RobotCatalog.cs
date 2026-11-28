@@ -217,6 +217,20 @@ namespace RobotArena
                 camDistance = 34f, camHeight = -2f, camPivot = 3f,
                 aiPreferredRange = 55f, aiFireRange = 180f, aiSpecialRange = 160f, aiAggression = 0.7f
             },
+            new RobotInfo
+            {
+                type = RobotType.Zephyr,
+                name = "ZEPHYR",
+                role = "HOVER GUNSHIP",
+                description = "Rides two metres up on four lift fans. It slides through turns and can climb high to shoot over cover.",
+                primary = "Twin gatlings",
+                special = "Tesla storm",
+                mobility = "SKYLIFT climb",
+                armour = 0.45f, speed = 0.8f, firepower = 0.65f, range = 0.6f,
+                previewDistance = 34f, previewHeight = 5f,
+                camDistance = 28f, camHeight = -1f, camPivot = 2.5f,
+                aiPreferredRange = 60f, aiFireRange = 170f, aiSpecialRange = 140f, aiAggression = 0.65f
+            },
         };
 
         public static RobotInfo Get(RobotType type)

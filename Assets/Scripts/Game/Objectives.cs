@@ -51,6 +51,10 @@ namespace RobotArena
         }
 
         MeshRenderer ring;
+        MeshRenderer sweep;
+        Mesh sweepMesh;
+        int[] ringTris, sweepTris;
+        int sweepShown = -1, sweepSide;
         MeshRenderer beacon;
         MeshRenderer column;
         Material neutralMat, allyMat, enemyMat;
@@ -84,10 +88,20 @@ namespace RobotArena
 
             var ringGo = new GameObject("Ring");
             ringGo.transform.SetParent(transform, false);
-            ringGo.transform.localPosition = new Vector3(0f, 0.16f, 0f);
-            ringGo.AddComponent<MeshFilter>().sharedMesh = RingMesh(radius - 0.9f, radius, 72);
+            int segs = Mathf.Clamp(Mathf.RoundToInt(radius * 5f), 72, 240);
+            ringGo.AddComponent<MeshFilter>().sharedMesh = RingMesh(transform.position, radius - 0.9f, radius, segs, out ringTris);
             ring = ringGo.AddComponent<MeshRenderer>();
             ring.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+
+            // Capture progress: an inner band that sweeps round from the north as the
+            // point changes hands, in the colour of the team taking it.
+            var sweepGo = new GameObject("Sweep");
+            sweepGo.transform.SetParent(transform, false);
+            sweepMesh = RingMesh(transform.position, radius - 2.6f, radius - 1.5f, segs, out sweepTris);
+            sweepGo.AddComponent<MeshFilter>().sharedMesh = sweepMesh;
+            sweep = sweepGo.AddComponent<MeshRenderer>();
+            sweep.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+            sweep.enabled = false;
 
             // Beacon post at the centre (on top of whatever is there, e.g. the Foundry tower).
             float baseY = 0f;
@@ -178,27 +192,54 @@ namespace RobotArena
             column.transform.localScale = new Vector3(wide, 1f, 1f);
         }
 
-        static Mesh RingMesh(float inner, float outer, int segments)
+        /// <summary>
+        /// A flat band that lies on the ground: every vertex sits just above the terrain
+        /// under it, so the ring follows mounds and dips instead of floating or vanishing
+        /// into them. Segments run clockwise from the north so a partial draw is a sweep.
+        /// </summary>
+        static Mesh RingMesh(Vector3 centre, float inner, float outer, int segments, out int[] tris)
         {
-            var verts = new Vector3[segments * 2];
-            var tris = new int[segments * 6];
-            for (int i = 0; i < segments; i++)
+            var verts = new Vector3[(segments + 1) * 2];
+            var normals = new Vector3[verts.Length];
+            tris = new int[segments * 6];
+            float baseY = centre.y;
+            for (int i = 0; i <= segments; i++)
             {
                 float ang = i * Mathf.PI * 2f / segments;
-                var dir = new Vector3(Mathf.Cos(ang), 0f, Mathf.Sin(ang));
-                verts[i * 2] = dir * inner;
-                verts[i * 2 + 1] = dir * outer;
-                int n = (i + 1) % segments;
-                int t = i * 6;
-                tris[t] = i * 2; tris[t + 1] = n * 2; tris[t + 2] = i * 2 + 1;
-                tris[t + 3] = i * 2 + 1; tris[t + 4] = n * 2; tris[t + 5] = n * 2 + 1;
+                var dir = new Vector3(Mathf.Sin(ang), 0f, Mathf.Cos(ang));
+                for (int k = 0; k < 2; k++)
+                {
+                    Vector3 v = dir * (k == 0 ? inner : outer);
+                    float ground = BattleGround.HeightAt(centre.x + v.x, centre.z + v.z);
+                    v.y = ground - baseY + 0.18f;
+                    verts[i * 2 + k] = v;
+                    normals[i * 2 + k] = Vector3.up;
+                }
+                if (i == segments) break;
+                int t = i * 6, a = i * 2, b = (i + 1) * 2;
+                tris[t] = a; tris[t + 1] = a + 1; tris[t + 2] = b;
+                tris[t + 3] = a + 1; tris[t + 4] = b + 1; tris[t + 5] = b;
             }
-            var m = new Mesh { name = "ZoneRing", vertices = verts, triangles = tris };
-            var normals = new Vector3[verts.Length];
-            for (int i = 0; i < normals.Length; i++) normals[i] = Vector3.up;
-            m.normals = normals;
+            var m = new Mesh { name = "ZoneRing", vertices = verts, normals = normals, triangles = tris };
             m.RecalculateBounds();
             return m;
+        }
+
+        void UpdateSweep()
+        {
+            if (sweep == null || sweepTris == null) return;
+            float p = Mathf.Abs(Progress);
+            bool show = p > 0.01f && p < 0.999f;
+            int side = Progress >= 0f ? 0 : 1;
+            int segs = sweepTris.Length / 6;
+            int n = show ? Mathf.Clamp(Mathf.CeilToInt(p * segs), 1, segs) : 0;
+            if (n == sweepShown && side == sweepSide) return;
+            sweepShown = n;
+            sweepSide = side;
+            sweep.enabled = n > 0;
+            if (n == 0) return;
+            sweep.sharedMaterial = side == 0 ? allyMat : enemyMat;
+            sweepMesh.SetTriangles(sweepTris, 0, n * 6, 0);
         }
 
         void Update()
@@ -240,6 +281,7 @@ namespace RobotArena
 
         void Refresh()
         {
+            UpdateSweep();
             if (ring == null || shown == Owner) return;
             shown = Owner;
             var m = Owner == 0 ? allyMat : Owner == 1 ? enemyMat : neutralMat;

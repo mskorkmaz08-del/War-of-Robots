@@ -41,6 +41,9 @@ namespace RobotArena
             {
                 // Big sand dunes all round the old seabed, rising gently from its shore.
                 Mountains(root, map, RockMat(new Color(0.8f, 0.64f, 0.46f)), Half + 10f, 160f, 45f, 120f, 0.2f, 7);
+                // A flat sand floor through the two capsized hulls (MapBuilder4), so no dune rises inside them.
+                BattleGround.FlatRects.Add(new GroundShape.FlatRect { min = new Vector2(-206f, 136f), max = new Vector2(-154f, 244f) });
+                BattleGround.FlatRects.Add(new GroundShape.FlatRect { min = new Vector2(154f, -244f), max = new Vector2(206f, -136f) });
             }
             else if (map == MapId.FrozenPass)
             {

@@ -37,6 +37,11 @@ namespace RobotArena
                 // Canyon walls rise straight from the edge of the battlefield.
                 Mountains(root, map, RockMat(new Color(0.6f, 0.43f, 0.32f)), Half - 4f, 70f, 120f, 150f, 0.75f, 5);
             }
+            else if (map == MapId.DrySea)
+            {
+                // Big sand dunes all round the old seabed, rising gently from its shore.
+                Mountains(root, map, RockMat(new Color(0.8f, 0.64f, 0.46f)), Half + 10f, 160f, 45f, 120f, 0.2f, 7);
+            }
             else if (map == MapId.FrozenPass)
             {
                 // Snow-covered ridges close in on the pass.
@@ -88,6 +93,7 @@ namespace RobotArena
             switch (map)
             {
                 case MapId.Canyon: return a.Tinted(a.floorMat, new Color(0.86f, 0.7f, 0.52f));
+                case MapId.DrySea: return a.Tinted(a.floorMat, new Color(0.9f, 0.76f, 0.56f));
                 case MapId.FrozenPass: return a.Tinted(a.floorMat, new Color(0.9f, 0.93f, 0.97f));
                 case MapId.RuinedCity: return a.Tinted(a.floorMat, new Color(0.6f, 0.59f, 0.57f));
                 case MapId.Refinery: return a.Tinted(a.floorMat, new Color(0.62f, 0.58f, 0.52f));
@@ -294,6 +300,7 @@ namespace RobotArena
                 switch (map)
                 {
                     case MapId.Canyon:
+                    case MapId.DrySea:
                     case MapId.FrozenPass:
                         var r1 = map == MapId.FrozenPass ? a.Tinted(a.wallMat, new Color(0.82f, 0.88f, 0.95f)) : rock;
                         var r2 = map == MapId.FrozenPass ? a.Tinted(a.wallMat, new Color(0.62f, 0.7f, 0.8f)) : rockDark;

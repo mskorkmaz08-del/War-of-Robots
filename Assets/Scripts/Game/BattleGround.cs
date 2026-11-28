@@ -74,6 +74,7 @@ namespace RobotArena
             {
                 case MapId.Dockyard: return 1;
                 case MapId.Canyon: return 2;
+                case MapId.DrySea: return 2;
                 case MapId.FrozenPass: return 3;
                 case MapId.RuinedCity: return 4;
                 default: return 0;
@@ -116,6 +117,7 @@ namespace RobotArena
             switch (map)
             {
                 case MapId.Canyon: amp = 7f; scale = 0.016f; dunes = true; break;
+                case MapId.DrySea: amp = 9f; scale = 0.011f; dunes = true; break;
                 case MapId.FrozenPass: amp = 5f; scale = 0.014f; dunes = true; break;
                 case MapId.Dockyard: amp = 1.2f; scale = 0.02f; dunes = false; break;
                 case MapId.RuinedCity: amp = 1.6f; scale = 0.02f; dunes = false; break;

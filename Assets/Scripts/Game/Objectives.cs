@@ -52,7 +52,10 @@ namespace RobotArena
 
         MeshRenderer ring;
         MeshRenderer beacon;
+        MeshRenderer column;
         Material neutralMat, allyMat, enemyMat;
+        Material neutralBeam, allyBeam, enemyBeam;
+        static Texture2D beamTex;
         int shown = -2;
 
         public static Color TeamColor(int owner) => owner == 0 ? UiKit.Cyan : owner == 1 ? UiKit.Red : new Color(0.9f, 0.9f, 0.85f);
@@ -106,7 +109,73 @@ namespace RobotArena
             cap.transform.localPosition = new Vector3(0f, baseY + 0.4f, 0f);
             cap.transform.localScale = new Vector3(3f, 0.8f, 3f);
             cap.GetComponent<Renderer>().sharedMaterial = a.Paint(new Color(0.16f, 0.17f, 0.19f), 0.7f, 0.4f);
+            BuildColumn(a, baseY);
             Refresh();
+        }
+
+        /// <summary>
+        /// A tall column of light in the owner's colour, so every point can be found from
+        /// anywhere on the map. One soft quad that turns to face the camera.
+        /// </summary>
+        void BuildColumn(GameAssets a, float baseY)
+        {
+            if (a.particleAdditive == null) return;
+            neutralBeam = BeamMat(a, new Color(1f, 0.97f, 0.9f), 0.32f);
+            allyBeam = BeamMat(a, UiKit.Cyan, 0.42f);
+            enemyBeam = BeamMat(a, UiKit.Red, 0.42f);
+            const float width = 10f, height = 150f;
+            var mesh = new Mesh { name = "ZoneColumn" };
+            mesh.vertices = new[] { new Vector3(-width * 0.5f, 0f, 0f), new Vector3(width * 0.5f, 0f, 0f), new Vector3(-width * 0.5f, height, 0f), new Vector3(width * 0.5f, height, 0f) };
+            mesh.uv = new[] { new Vector2(0f, 0f), new Vector2(1f, 0f), new Vector2(0f, 1f), new Vector2(1f, 1f) };
+            mesh.colors = new[] { Color.white, Color.white, Color.white, Color.white };
+            mesh.triangles = new[] { 0, 2, 1, 1, 2, 3, 0, 1, 2, 1, 3, 2 };
+            mesh.RecalculateBounds();
+            var go = new GameObject("LightColumn");
+            go.transform.SetParent(transform, false);
+            go.transform.localPosition = new Vector3(0f, baseY + 1f, 0f);
+            go.AddComponent<MeshFilter>().sharedMesh = mesh;
+            column = go.AddComponent<MeshRenderer>();
+            column.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+            column.receiveShadows = false;
+        }
+
+        static Material BeamMat(GameAssets a, Color c, float strength)
+        {
+            if (beamTex == null)
+            {
+                // Bright narrow core inside a wide soft glow, fading out towards the sky.
+                const int w = 32, h = 128;
+                beamTex = new Texture2D(w, h, TextureFormat.RGBA32, false) { wrapMode = TextureWrapMode.Clamp, name = "ZoneBeam" };
+                var px = new Color32[w * h];
+                for (int y = 0; y < h; y++)
+                for (int x = 0; x < w; x++)
+                {
+                    float u = (x + 0.5f) / w * 2f - 1f, v = (y + 0.5f) / h;
+                    float across = 0.85f * Mathf.Exp(-u * u / 0.006f) + 0.3f * Mathf.Exp(-u * u / 0.12f);
+                    float up = Mathf.Pow(1f - v, 1.6f) * Mathf.Clamp01(v * 40f);
+                    px[y * w + x] = new Color32(255, 255, 255, (byte)(Mathf.Clamp01(across * up) * 255f));
+                }
+                beamTex.SetPixels32(px);
+                beamTex.Apply();
+            }
+            var m = new Material(a.particleAdditive) { name = "ZoneBeam", mainTexture = beamTex };
+            if (m.HasProperty("_TintColor")) m.SetColor("_TintColor", new Color(c.r * 0.5f, c.g * 0.5f, c.b * 0.5f, strength));
+            return m;
+        }
+
+        void LateUpdate()
+        {
+            if (column == null) return;
+            var cam = Camera.main;
+            if (cam == null) return;
+            // Turn about the vertical axis only, so the column stays upright.
+            Vector3 to = cam.transform.position - column.transform.position;
+            to.y = 0f;
+            if (to.sqrMagnitude > 0.01f) column.transform.rotation = Quaternion.LookRotation(-to);
+            // Throbs while the point is changing hands.
+            bool changing = Mathf.Abs(Progress) < 1f && (Count0 > 0 || Count1 > 0);
+            float wide = changing ? 1f + 0.3f * Mathf.Sin(Time.time * 7f) : 1f;
+            column.transform.localScale = new Vector3(wide, 1f, 1f);
         }
 
         static Mesh RingMesh(float inner, float outer, int segments)
@@ -176,6 +245,7 @@ namespace RobotArena
             var m = Owner == 0 ? allyMat : Owner == 1 ? enemyMat : neutralMat;
             ring.sharedMaterial = m;
             if (beacon != null) beacon.sharedMaterial = m;
+            if (column != null) column.sharedMaterial = Owner == 0 ? allyBeam : Owner == 1 ? enemyBeam : neutralBeam;
         }
     }
 

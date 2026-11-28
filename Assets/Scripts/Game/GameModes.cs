@@ -20,6 +20,8 @@ namespace RobotArena
         public readonly List<WorldMarker> Markers = new List<WorldMarker>();
         /// <summary>Seconds until the player's robot comes back, or below zero when alive.</summary>
         public float RespawnIn = -1f;
+        /// <summary>Progress of each side towards the score that wins (0..1), or below zero when the mode has no score race.</summary>
+        public float AllyScore01 = -1f, EnemyScore01 = -1f;
         public bool Over { get; private set; }
 
         public virtual bool IsMission => false;

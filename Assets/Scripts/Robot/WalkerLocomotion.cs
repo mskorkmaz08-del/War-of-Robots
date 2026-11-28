@@ -611,7 +611,7 @@ namespace RobotArena
             float heavy = Mathf.Clamp01((SizeScale - 0.6f) / 0.9f);
             float pace = Mathf.Clamp01(new Vector3(Compat.GetVelocity(rb).x, 0f, Compat.GetVelocity(rb).z).magnitude / Mathf.Max(1f, walkSpeed));
             GameAudio.Play(Sfx.Footstep, p, Mathf.Lerp(0.8f, 1f, heavy), Random.Range(0.93f, 1.03f) * Mathf.Lerp(1.08f, 0.82f, heavy));
-            Fx.Dust(p, 1.0f + 0.6f * heavy + 0.4f * bounce * pace);
+            Fx.Dust(p, (1.0f + 0.6f * heavy + 0.4f * bounce * pace) * Fx.FootDust);
             FollowCamera.Shake((0.06f + 0.05f * SizeScale) * (1f + 0.5f * bounce * pace), p, 100f);
             // The hull settles under its weight on every footfall (heavier robots, harder steps;
             // bouncy ones come down from higher and sink deeper).

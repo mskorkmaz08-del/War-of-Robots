@@ -65,13 +65,15 @@ namespace RobotArena
                     if (collide) go.AddComponent<MeshCollider>().sharedMesh = part.mesh;
                     continue;
                 }
+                // Walk* parts (sand drifts, ramps) are drawn and walked on: their own mesh is the collider.
+                if (collide && f.name.StartsWith("Walk")) go.AddComponent<MeshCollider>().sharedMesh = part.mesh;
                 go.AddComponent<MeshFilter>().sharedMesh = part.mesh;
                 var r = go.AddComponent<MeshRenderer>();
                 var list = new Material[part.materials.Length];
                 for (int i = 0; i < list.Length; i++) list[i] = mats[Mathf.Clamp(part.materials[i], 0, mats.Length - 1)];
                 r.sharedMaterials = list;
                 // Glow-only parts (lamps, screens) don't need a collider of their own.
-                if (collide && !hull && part.mesh.vertexCount > 24 && !f.name.StartsWith("NoCol"))
+                if (collide && !hull && part.mesh.vertexCount > 24 && !f.name.StartsWith("NoCol") && !f.name.StartsWith("Walk"))
                     go.AddComponent<MeshCollider>().sharedMesh = part.mesh;
             }
             return true;

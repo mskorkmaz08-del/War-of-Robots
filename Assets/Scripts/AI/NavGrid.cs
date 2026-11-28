@@ -314,6 +314,8 @@ namespace RobotArena
             if (rb != null && !rb.isKinematic) return false;
             // The walkable ground itself (rolling hills) never blocks.
             if (c.gameObject.name == "BattleGround") return false;
+            // Sand drifted against wrecks: robots walk up and over it.
+            if (c.gameObject.name.StartsWith("Walk")) return false;
             // Low kerbs and slabs a giant just steps over.
             if (c.bounds.max.y < BattleGround.HeightAt(c.bounds.center.x, c.bounds.center.z) + 3f) return false;
             return true;

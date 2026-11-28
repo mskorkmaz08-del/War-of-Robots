@@ -201,6 +201,8 @@ namespace RobotArena
         void UpdateText()
         {
             Status = Mathf.FloorToInt(score[0]) + "   VS   " + Mathf.FloorToInt(score[1]) + "      " + Clock(clock);
+            AllyScore01 = score[0] / ScoreToWin;
+            EnemyScore01 = score[1] / ScoreToWin;
             int own = 0;
             foreach (var z in zones) if (z.Owner == 0) own++;
             Objective = RespawnIn > 0f ? "Respawning in " + Mathf.CeilToInt(RespawnIn) : "Capture and hold points  " + own + " / " + zones.Count + " held";
@@ -324,6 +326,8 @@ namespace RobotArena
         void UpdateText()
         {
             Status = Mathf.FloorToInt(score[0]) + "   VS   " + Mathf.FloorToInt(score[1]) + "      " + Clock(clock);
+            AllyScore01 = score[0] / ScoreToWin;
+            EnemyScore01 = score[1] / ScoreToWin;
             string state = hill == null ? "" : hill.Contested ? "CONTESTED" : hill.Owner == 0 ? "YOU HOLD IT" : hill.Owner == 1 ? "ENEMY HOLDS IT" : "UNCLAIMED";
             Objective = RespawnIn > 0f ? "Respawning in " + Mathf.CeilToInt(RespawnIn)
                 : "Hold the hill  " + state + "   moves in " + Mathf.CeilToInt(moveTimer);

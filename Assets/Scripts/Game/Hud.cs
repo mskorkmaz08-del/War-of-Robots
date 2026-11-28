@@ -41,6 +41,11 @@ namespace RobotArena
         float lastHealth = -1f;
         float lastHitSound, lastAlarm;
         Damageable lastTarget;
+        // Readout beside the lock brackets: name, health and range of the locked robot.
+        Text lockName, lockRange;
+        RectTransform lockHealth;
+        Image lockHealthImg;
+        int lockRangeKey = -1;
 
         // Touch controls
         GameObject touchControls;
@@ -398,6 +403,13 @@ namespace RobotArena
                 UiKit.Image(c, UiKit.Corner, UiKit.Red);
                 c.localRotation = Quaternion.Euler(0f, 0f, k == 0 ? 0f : k == 1 ? -90f : k == 2 ? 90f : 180f);
             }
+            // Name, health bar and distance to the right of the brackets, so you can judge a fight at a glance.
+            var info = UiKit.Rect("LockInfo", targetMarker, new Vector2(0.5f, 0.5f), new Vector2(205f, 32f), new Vector2(240f, 86f));
+            lockName = UiKit.Label(UiKit.Rect("Name", info, new Vector2(0f, 1f), new Vector2(120f, -16f), new Vector2(240f, 30f)), "", 22, new Color(1f, 0.78f, 0.72f), TextAnchor.MiddleLeft, true);
+            lockName.horizontalOverflow = HorizontalWrapMode.Overflow;
+            lockHealth = UiKit.Bar(info, new Vector2(0f, 1f), new Vector2(100f, -42f), new Vector2(200f, 10f), UiKit.Red, out lockHealthImg);
+            lockRange = UiKit.Label(UiKit.Rect("Range", info, new Vector2(0f, 1f), new Vector2(120f, -66f), new Vector2(240f, 30f)), "", 24, UiKit.TextBright, TextAnchor.MiddleLeft, true);
+            lockRange.horizontalOverflow = HorizontalWrapMode.Overflow;
 
             // FPS counter (optional)
             fpsText = UiKit.Label(Place(fightPanel.transform, 0.5f, 0.02f, 300f, 40f), "", 24, UiKit.TextDim);
@@ -662,15 +674,34 @@ namespace RobotArena
                 return;
             }
             targetMarker.gameObject.SetActive(true);
-            if (turret.Target != lastTarget)
+            var t = turret.Target;
+            if (t != lastTarget)
             {
-                lastTarget = turret.Target;
+                lastTarget = t;
+                lockName.text = t.displayName;
+                lockRangeKey = -1;
+            }
+            SetFill(lockHealth, t.HealthFraction);
+            lockHealthImg.color = Color.Lerp(new Color(1f, 0.55f, 0.15f), UiKit.Red, t.HealthFraction);
+            int metres = Mathf.RoundToInt(Vector3.Distance(p.transform.position, t.Center));
+            if (metres != lockRangeKey)
+            {
+                lockRangeKey = metres;
+                lockRange.text = RangeString(metres);
             }
             var parentRt = (RectTransform)targetMarker.parent;
             if (RectTransformUtility.ScreenPointToLocalPointInRectangle(parentRt, sp, null, out Vector2 local))
                 targetMarker.anchoredPosition = local;
             float pulse = 1f + Mathf.Sin(Time.unscaledTime * 8f) * 0.04f;
             targetMarker.localScale = new Vector3(pulse, pulse, 1f);
+        }
+
+        static readonly System.Collections.Generic.Dictionary<int, string> rangeStrings = new System.Collections.Generic.Dictionary<int, string>();
+
+        static string RangeString(int metres)
+        {
+            if (!rangeStrings.TryGetValue(metres, out var s)) rangeStrings[metres] = s = metres + " m";
+            return s;
         }
 
         static void SetFill(RectTransform fill, float fraction)

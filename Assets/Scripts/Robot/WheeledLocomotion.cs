@@ -201,6 +201,22 @@ namespace RobotArena
                 thrustAudio.volume = Mathf.MoveTowards(thrustAudio.volume, IsBoosting ? 1f : 0f, Time.deltaTime * 4f);
 
             if (IsBoosting) FollowCamera.Shake(0.02f, transform.position, 40f);
+            SandSpray(speed);
+        }
+
+        float sprayTimer;
+
+        /// <summary>On loose sand the wheels throw up a trail of dust, more the faster you go.</summary>
+        void SandSpray(float speed)
+        {
+            if (Fx.FootDust <= 1f || groundedCount == 0 || speed < 6f || wheels.Length == 0) return;
+            sprayTimer -= Time.deltaTime;
+            if (sprayTimer > 0f) return;
+            sprayTimer = Mathf.Lerp(0.22f, 0.1f, Mathf.Clamp01(speed / boostMaxSpeed));
+            var w = wheels[Random.Range(0, wheels.Length)];
+            if (w.anchor == null || !w.grounded) return;
+            Vector3 p = w.anchor.position - transform.up * (suspensionTravel - w.compression + wheelRadius);
+            Fx.Dust(p, (0.5f + speed / 40f) * (Fx.FootDust - 0.4f));
         }
 
         int brokenSide;

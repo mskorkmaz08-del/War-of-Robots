@@ -20,6 +20,7 @@ namespace RobotArena
         {
             if (A == null) return;
             NavGrid.Reset();
+            Fx.FootDust = map == MapId.DrySea ? 1.6f : 1f;
             if (map == MapId.Foundry)
             {
                 Frontier.Build(map, Layout(map));
@@ -43,6 +44,7 @@ namespace RobotArena
                 case MapId.Highlands: BuildHighlands(root, layout); break;
                 case MapId.LaunchSite: BuildLaunchSite(root, layout); break;
                 case MapId.Airbase: BuildAirbase(root, layout); break;
+                case MapId.DrySea: BuildDrySea(root, layout); break;
                 default: BuildRefinery(root, layout); break;
             }
             StaticBatchingUtility.Combine(root.gameObject);

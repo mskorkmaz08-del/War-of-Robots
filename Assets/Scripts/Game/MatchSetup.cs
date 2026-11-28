@@ -4,7 +4,7 @@ using UnityEngine;
 namespace RobotArena
 {
     public enum GameMode { TeamBattle, Domination, Survival, Mission, KingOfTheHill, Siege, Escort, FreeForAll }
-    public enum MapId { Foundry, Dockyard, Canyon, FrozenPass, RuinedCity, Refinery, Highlands, LaunchSite, Airbase }
+    public enum MapId { Foundry, Dockyard, Canyon, FrozenPass, RuinedCity, Refinery, Highlands, LaunchSite, Airbase, DrySea }
 
     public class ModeInfo
     {
@@ -81,6 +81,7 @@ namespace RobotArena
             new MapInfo { map = MapId.Highlands, name = "HIGHLAND DAM", description = "A 95 m arch dam over a green valley: turbine halls, switchyards and power lines." },
             new MapInfo { map = MapId.LaunchSite, name = "LAUNCH SITE", description = "A rocket on its launch pad, fuel spheres, tracking radars and bunkers." },
             new MapInfo { map = MapId.Airbase, name = "AIRBASE", description = "A runway down the middle, arched hangars, parked jets and a control tower." },
+            new MapInfo { map = MapId.DrySea, name = "DRY SEA", description = "Dunes on a dried-up seabed. Stranded ships and a broken tanker for cover, long lanes between." },
         };
 
         public static readonly List<MissionInfo> Missions = new List<MissionInfo>

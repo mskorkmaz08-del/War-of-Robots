@@ -53,6 +53,9 @@ namespace RobotArena
         TouchButton fireButton, specialButton, boostButton;
         Text powerLabel;
         Superpower playerPower;
+        ShieldBrace playerShield;
+        RectTransform shieldFill;
+        GameObject shieldBar;
         Image specialCharge, boostCharge, fireCharge;
         Damageable turretOwner;
         Turret playerTurret;
@@ -363,6 +366,10 @@ namespace RobotArena
             playerName.alignment = TextAnchor.MiddleLeft;
             healthText = UiKit.Label(Place(status, 0.78f, 0.82f, 200f, 50f), "", 30, Color.white, TextAnchor.MiddleRight, true);
             healthFill = UiKit.Bar(status, new Vector2(0.5f, 0.57f), Vector2.zero, new Vector2(510f, 40f), UiKit.Green, out healthImg);
+            // WARDEN's arm shield: a thin strip under the health bar.
+            shieldFill = UiKit.Bar(status, new Vector2(0.5f, 0.425f), Vector2.zero, new Vector2(510f, 12f), new Color(1f, 0.72f, 0.3f), out _);
+            shieldBar = shieldFill.parent.gameObject;
+            shieldBar.SetActive(false);
             powerLabel = UiKit.Label(Place(status, 0.14f, 0.32f, 120f, 30f), "POWER", 22, UiKit.TextDim, TextAnchor.MiddleLeft, true);
             powerLabel.horizontalOverflow = HorizontalWrapMode.Overflow;
             fuelFill = UiKit.Bar(status, new Vector2(0.6f, 0.32f), Vector2.zero, new Vector2(370f, 22f), UiKit.Cyan, out _);
@@ -504,6 +511,8 @@ namespace RobotArena
             primary = null;
             lastAmmo = -2;
             playerLoco = null;
+            playerShield = null;
+            if (shieldBar != null) shieldBar.SetActive(false);
             lastSpecialText = null;
             lastHealth = -1f;
             var p = match.Player;
@@ -511,6 +520,8 @@ namespace RobotArena
             {
                 playerLoco = p.GetComponent<Locomotion>();
                 playerPower = p.GetComponent<Superpower>();
+                playerShield = playerPower as ShieldBrace;
+                if (shieldBar != null) shieldBar.SetActive(playerShield != null);
                 string powerName = playerPower != null ? playerPower.button : "BOOST";
                 if (boostButton != null)
                 {
@@ -587,6 +598,7 @@ namespace RobotArena
             {
                 float hp = p.HealthFraction;
                 SetFill(healthFill, hp);
+                if (playerShield != null) SetFill(shieldFill, playerShield.Shield01);
                 healthImg.color = Color.Lerp(UiKit.Red, UiKit.Green, Mathf.InverseLerp(0.2f, 0.7f, hp));
                 string hpText = Mathf.CeilToInt(hp * 100f) + "%";
                 if (healthText.text != hpText) healthText.text = hpText;

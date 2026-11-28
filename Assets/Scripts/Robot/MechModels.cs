@@ -24,6 +24,8 @@ namespace RobotArena
             public float maxDown = 25f;          // how far the arms may aim down before they hit the hull or legs
             public float armScale = 1f, shoulderScale = 1f, backScale = 1f;
             public string[] detach;
+            public bool singleArm;               // one gun arm (MountR); the other arm carries something else
+            public string shieldPart;            // a model part that gets its own collider so shots stop on it
         }
 
         static Chassis TryModel(RobotType type, Vector3 groundPos, Quaternion rotation, int team, bool player, string name, float k)
@@ -156,6 +158,18 @@ namespace RobotArena
                         armScale = 0.85f, shoulderScale = 0.85f, backScale = 0.95f,
                         detach = new[] { "ChestL", "Antenna", "ChestR" }
                     };
+                case RobotType.Warden:
+                    return new ModelSpec
+                    {
+                        mass = 52000f, health = 3000f, size = 2.5f,
+                        boxes = new[] { new Vector3(0f, 3.4f, 0.2f), new Vector3(7.2f, 7.2f, 5.6f), new Vector3(0f, -3.7f, 0f), new Vector3(5.4f, 5.2f, 3.6f) },
+                        walker = w => { w.strideLength = 5.2f; w.bounce = 0.2f; w.stepDuration = 0.5f; w.walkSpeed = 7.5f; w.acceleration = 3f; w.turnRate = 0.75f; w.jetAccel = 18f; w.fuelDrain = 20f; w.sprintBoost = true; },
+                        // The shield's lower inner corner reaches the left thigh if the arms dip far.
+                        yawSpeed = 55f, pitchSpeed = 30f, maxYaw = 110f, maxDown = 8f, cone = 75f,
+                        armScale = 1.05f, shoulderScale = 1f, backScale = 0.9f,
+                        detach = new[] { "PauldronR", "ChestL", "PauldronL", "ChestR" },
+                        singleArm = true, shieldPart = "Shield"
+                    };
                 case RobotType.Raptor:
                     return Wheeled(30000f, true, 2000f, 2f, 0.3f, new Vector3(0f, 2.85f, -0.6f), 0.85f, new Vector3(0f, 0.8f, 0.2f), new Vector3(5.4f, 2.0f, 10.4f),
                         new Vector3(0f, 0.3f, 0.2f), d => { d.extraAirGravity = 0.6f; d.wheelRadius = 1.4f; d.suspensionTravel = 1.1f; }, 90f, 45f, 150f);
@@ -229,11 +243,21 @@ namespace RobotArena
             var anchors = new Dictionary<string, Transform>();
             var made = PlaceModel(m, t, upper, arms, anchors);
 
-            var mounts = new[]
+            var mounts = spec.singleArm
+                ? new[] { AnchorOr(anchors, "MountR", arms, new Vector3(2f, -2f, 1.5f)) }
+                : new[]
+                {
+                    AnchorOr(anchors, "MountL", arms, new Vector3(-2f, -2f, 1.5f)),
+                    AnchorOr(anchors, "MountR", arms, new Vector3(2f, -2f, 1.5f))
+                };
+            if (spec.shieldPart != null && made.TryGetValue(spec.shieldPart, out var shieldT))
             {
-                AnchorOr(anchors, "MountL", arms, new Vector3(-2f, -2f, 1.5f)),
-                AnchorOr(anchors, "MountR", arms, new Vector3(2f, -2f, 1.5f))
-            };
+                // The shield turns with the arms and catches shots before they reach the hull.
+                var mesh = shieldT.GetComponent<MeshFilter>().sharedMesh;
+                var box = shieldT.gameObject.AddComponent<BoxCollider>();
+                box.center = mesh.bounds.center;
+                box.size = mesh.bounds.size;
+            }
             var shoulder = AnchorOr(anchors, "Shoulder", arms, new Vector3(-2f, 1.5f, -0.2f));
             Transform[] backs;
             if (anchors.TryGetValue("Back", out var back)) backs = new[] { back };

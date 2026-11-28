@@ -203,6 +203,20 @@ namespace RobotArena
                 camDistance = 32f, camHeight = -1f, camPivot = 3f,
                 aiPreferredRange = 90f, aiFireRange = 210f, aiSpecialRange = 170f, aiAggression = 0.45f
             },
+            new RobotInfo
+            {
+                type = RobotType.Warden,
+                name = "WARDEN",
+                role = "SHIELD WALKER",
+                description = "A heavy walker that carries a slab shield on its left arm. It walks into fire and holds the line for its team.",
+                primary = "Heavy autocannon",
+                special = "12-missile homing swarm",
+                mobility = "Thruster charge (sprint)",
+                armour = 0.9f, speed = 0.3f, firepower = 0.6f, range = 0.65f,
+                previewDistance = 42f, previewHeight = 9f,
+                camDistance = 34f, camHeight = -2f, camPivot = 3f,
+                aiPreferredRange = 55f, aiFireRange = 180f, aiSpecialRange = 160f, aiAggression = 0.7f
+            },
         };
 
         public static RobotInfo Get(RobotType type)

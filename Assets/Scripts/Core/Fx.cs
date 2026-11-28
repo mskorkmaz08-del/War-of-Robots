@@ -25,6 +25,8 @@ namespace RobotArena
         /// </summary>
         /// <summary>Colour of dust on the current map (set by WorldDetail).</summary>
         public static Color DustTint = new Color(0.5f, 0.46f, 0.4f);
+        /// <summary>How much dust footfalls throw up: loose sand maps throw big plumes.</summary>
+        public static float FootDust = 1f;
 
         /// <summary>
         /// A fiery blast. metal = it went off on a machine, so torn armour flies out;

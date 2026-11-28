@@ -136,6 +136,7 @@ namespace RobotArena
             new Color(0.35f, 0.42f, 0.5f), new Color(0.2f, 0.45f, 0.5f), new Color(0.72f, 0.5f, 0.28f),
             new Color(0.6f, 0.72f, 0.85f), new Color(0.5f, 0.46f, 0.42f), new Color(0.78f, 0.45f, 0.25f),
             new Color(0.35f, 0.6f, 0.35f), new Color(0.55f, 0.62f, 0.72f), new Color(0.58f, 0.58f, 0.5f),
+            new Color(0.82f, 0.62f, 0.36f),
         };
 
         Text mapModeCaption;
@@ -150,16 +151,25 @@ namespace RobotArena
             {
                 var info = maps[i];
                 var tint = MapTints[i % MapTints.Length];
-                // Three rows of three cards.
-                var card = Card(mapPanel.transform, new Vector2((i % 3 - 1f) * 590f, 205f - (i / 3) * 262f), new Vector2(560f, 248f), () => PickMap(info.map));
-                var view = UiKit.Rect("View", card, new Vector2(0.5f, 1f), new Vector2(0f, -62f), new Vector2(500f, 96f));
+                // Rows of three cards; four per row once there are more than nine maps.
+                int cols = maps.Count > 9 ? 4 : 3;
+                float cw = cols == 4 ? 430f : 560f, gap = cols == 4 ? 446f : 590f;
+                var card = Card(mapPanel.transform, new Vector2((i % cols - (cols - 1) * 0.5f) * gap, 205f - (i / cols) * 262f), new Vector2(cw, 248f), () => PickMap(info.map));
+                var view = UiKit.Rect("View", card, new Vector2(0.5f, 1f), new Vector2(0f, -62f), new Vector2(cw - 60f, 96f));
                 UiKit.Image(view, UiKit.Chamfer, new Color(tint.r * 0.5f, tint.g * 0.5f, tint.b * 0.5f, 1f));
                 var grad = UiKit.Child(view, "Grad", UiKit.VGrad, new Color(0f, 0f, 0f, 0.55f), 2f);
                 grad.rectTransform.anchorMax = new Vector2(1f, 0.7f);
                 UiKit.Child(view, "Edge", UiKit.ChamferOutline, new Color(tint.r, tint.g, tint.b, 0.8f));
                 DrawMapSketch(view, info.map, tint);
-                UiKit.Title(Place(card, 0.5f, 0.36f, 520f, 48f), info.name, 34, UiKit.TextBright);
-                UiKit.Label(Place(card, 0.5f, 0.13f, 510f, 64f), info.description, 21, UiKit.TextDim);
+                UiKit.Title(Place(card, 0.5f, 0.36f, cw - 40f, 48f), info.name, 34, UiKit.TextBright);
+                var desc = UiKit.Label(Place(card, 0.5f, 0.13f, cw - 50f, 64f), info.description, 21, UiKit.TextDim);
+                if (cols == 4)
+                {
+                    // Narrower cards: let long descriptions shrink to fit.
+                    desc.resizeTextForBestFit = true;
+                    desc.resizeTextMinSize = 16;
+                    desc.resizeTextMaxSize = 21;
+                }
             }
         }
 
@@ -167,9 +177,11 @@ namespace RobotArena
         static void DrawMapSketch(RectTransform view, MapId map, Color tint)
         {
             var c = new Color(Mathf.Min(1f, tint.r * 1.6f), Mathf.Min(1f, tint.g * 1.6f), Mathf.Min(1f, tint.b * 1.6f), 0.75f);
+            // Sketches are drawn for a 500 px wide view; narrower cards squeeze them sideways.
+            float squeeze = view.sizeDelta.x / 500f;
             void Block(float x, float y, float w, float h)
             {
-                var b = UiKit.Rect("B", view, new Vector2(0.5f, 0.5f), new Vector2(x, y), new Vector2(w, h));
+                var b = UiKit.Rect("B", view, new Vector2(0.5f, 0.5f), new Vector2(x * squeeze, y), new Vector2(w * squeeze, h));
                 UiKit.Image(b, null, c);
             }
             switch (map)
@@ -206,6 +218,12 @@ namespace RobotArena
                     Block(0f, 12f, 420f, 14f); Block(0f, -30f, 300f, 6f);
                     for (int k = -2; k <= 2; k++) Block(k * 70f, 40f, 40f, 14f);
                     Block(-180f, -36f, 14f, 30f);
+                    break;
+                case MapId.DrySea:
+                    // The broken tanker across the middle, freighters and the fallen walker on the flanks.
+                    Block(-60f, 0f, 76f, 14f); Block(46f, -2f, 46f, 14f);
+                    Block(-140f, 26f, 14f, 50f); Block(140f, -26f, 14f, 50f);
+                    Block(-110f, -24f, 22f, 16f); Block(110f, 24f, 22f, 16f);
                     break;
                 default:
                     Block(-120f, 22f, 90f, 34f); Block(110f, -18f, 110f, 40f); Block(0f, 0f, 12f, 12f);
@@ -352,6 +370,12 @@ namespace RobotArena
         readonly List<Image> enemyPips = new List<Image>();
         readonly List<(RectTransform rt, Image diamond, Text label, Text dist)> markerViews = new List<(RectTransform, Image, Text, Text)>();
         readonly List<(RectTransform rt, Text name, RectTransform fill, Image fillImg)> tagViews = new List<(RectTransform, Text, RectTransform, Image)>();
+        // Red arrows on the screen edge pointing at nearby enemies you can't see.
+        readonly List<RectTransform> edgeArrows = new List<RectTransform>();
+        const float TagRange = 520f, EdgeWarnRange = 320f;
+        // Capture points strip under the team panel: one lettered tile per point plus both teams' score race.
+        RectTransform zoneStrip, allyScoreFill, enemyScoreFill;
+        readonly List<(RectTransform rt, Image tile, Image fill, Text letter)> zoneTiles = new List<(RectTransform, Image, Image, Text)>();
         const int MaxPips = 8;
 
         void BuildTeamHud(RectTransform statusCard)
@@ -377,6 +401,14 @@ namespace RobotArena
                 enemyPips.Add(UiKit.Image(e, UiKit.Chamfer, UiKit.Red));
             }
 
+            zoneStrip = UiKit.Rect("Points", fightPanel.transform, new Vector2(0.5f, 1f), new Vector2(0f, -176f), new Vector2(620f, 56f));
+            allyScoreFill = UiKit.Bar(zoneStrip, new Vector2(0f, 0.5f), new Vector2(75f, 0f), new Vector2(150f, 14f), UiKit.Cyan, out _);
+            enemyScoreFill = UiKit.Bar(zoneStrip, new Vector2(1f, 0.5f), new Vector2(-75f, 0f), new Vector2(150f, 14f), UiKit.Red, out _);
+            // The enemy bar grows from the right, towards the middle.
+            var ebar = (RectTransform)enemyScoreFill.parent;
+            ebar.localScale = new Vector3(-1f, 1f, 1f);
+            zoneStrip.gameObject.SetActive(false);
+
             // Objective strip under the status card.
             var obj = UiKit.Panel("Objective", fightPanel.transform, new Vector2(0f, 1f), new Vector2(300f, -258f), new Vector2(560f, 92f));
             UiKit.Label(Place(obj, 0.5f, 0.74f, 500f, 30f), UiKit.Spaced("OBJECTIVE"), 18, UiKit.Orange, TextAnchor.MiddleLeft, true);
@@ -393,6 +425,7 @@ namespace RobotArena
             respawnText.text = "";
             foreach (var m in markerViews) m.rt.gameObject.SetActive(false);
             foreach (var t in tagViews) t.rt.gameObject.SetActive(false);
+            foreach (var a in edgeArrows) a.gameObject.SetActive(false);
         }
 
         /// <summary>Big centred message that fades out ("WAVE 2", "POINT B").</summary>
@@ -448,10 +481,63 @@ namespace RobotArena
                 if (enemyPips[i].gameObject.activeSelf != eon) enemyPips[i].gameObject.SetActive(eon);
             }
 
+            UpdateZoneStrip(rules);
+
             var cam = Camera.main;
             if (cam == null) return;
             UpdateMarkers(cam, rules);
             UpdateTags(cam);
+        }
+
+        void UpdateZoneStrip(ModeController rules)
+        {
+            var zones = CaptureZone.All;
+            bool race = rules != null && rules.AllyScore01 >= 0f;
+            bool show = zones.Count > 0 || race;
+            if (zoneStrip.gameObject.activeSelf != show) zoneStrip.gameObject.SetActive(show);
+            if (!show) return;
+            allyScoreFill.parent.gameObject.SetActive(race);
+            enemyScoreFill.parent.gameObject.SetActive(race);
+            if (race)
+            {
+                SetFill(allyScoreFill, rules.AllyScore01);
+                SetFill(enemyScoreFill, rules.EnemyScore01);
+            }
+            int n = Mathf.Min(zones.Count, 5);
+            while (zoneTiles.Count < n)
+            {
+                var rt = UiKit.Rect("Point", zoneStrip, new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(46f, 46f));
+                var tile = UiKit.Image(rt, UiKit.Chamfer, new Color(0f, 0f, 0f, 0.55f));
+                // Fills up from the bottom in the colour of whoever is taking the point.
+                var fill = UiKit.Child(rt, "Fill", UiKit.Chamfer, Color.white);
+                fill.type = Image.Type.Filled;
+                fill.fillMethod = Image.FillMethod.Vertical;
+                fill.fillOrigin = (int)Image.OriginVertical.Bottom;
+                UiKit.Child(rt, "Edge", UiKit.ChamferOutline, new Color(1f, 1f, 1f, 0.5f));
+                var letter = UiKit.Label(rt, "", 26, UiKit.TextBright, TextAnchor.MiddleCenter, true);
+                zoneTiles.Add((rt, tile, fill, letter));
+            }
+            for (int i = 0; i < zoneTiles.Count; i++)
+            {
+                var t = zoneTiles[i];
+                bool on = i < n;
+                if (t.rt.gameObject.activeSelf != on) t.rt.gameObject.SetActive(on);
+                if (!on) continue;
+                var z = zones[i];
+                t.rt.anchoredPosition = new Vector2((i - (n - 1) * 0.5f) * 56f, 0f);
+                // Short labels fit the tile ("A"); long ones ("UPLINK") use their first letter.
+                string l = z.label.Length <= 2 ? z.label : z.label.Substring(0, 1);
+                if (t.letter.text != l) t.letter.text = l;
+                Color owner = CaptureZone.TeamColor(z.Owner);
+                t.tile.color = z.Owner >= 0 ? new Color(owner.r * 0.55f, owner.g * 0.55f, owner.b * 0.55f, 0.9f) : new Color(0f, 0f, 0f, 0.55f);
+                float prog = z.Progress;
+                bool taking = z.Owner < 0 || (z.Owner == 0 ? prog < 1f : prog > -1f);
+                t.fill.fillAmount = taking ? Mathf.Abs(prog) : 0f;
+                t.fill.color = prog >= 0f ? new Color(UiKit.Cyan.r, UiKit.Cyan.g, UiKit.Cyan.b, 0.75f) : new Color(UiKit.Red.r, UiKit.Red.g, UiKit.Red.b, 0.75f);
+                // Pulse while contested so you notice a point under attack.
+                float k = z.Contested ? 1f + 0.08f * Mathf.Sin(Time.unscaledTime * 10f) : 1f;
+                t.rt.localScale = new Vector3(k, k, 1f);
+            }
         }
 
         bool ToLocal(RectTransform root, Camera cam, Vector3 world, bool clampToEdge, out Vector2 local, out float dist)
@@ -522,8 +608,9 @@ namespace RobotArena
 
         void UpdateTags(Camera cam)
         {
-            int used = 0;
+            int used = 0, arrows = 0;
             Vector3 from = cam.transform.position;
+            Vector3 me = match.Player != null ? match.Player.transform.position : from;
             for (int side = 0; side < 2; side++)
             {
                 var list = side == 0 ? match.Allies : match.Enemies;
@@ -531,8 +618,14 @@ namespace RobotArena
                 {
                     if (d == null || d.IsDead) continue;
                     Vector3 head = d.Center + Vector3.up * (d.size * 3.2f + 2f);
-                    if ((head - from).sqrMagnitude > 240f * 240f) continue;
-                    if (!ToLocal(tagRoot, cam, head, false, out var local, out _)) continue;
+                    float sq = (head - from).sqrMagnitude;
+                    if (sq > TagRange * TagRange) continue;
+                    if (!ToLocal(tagRoot, cam, head, false, out var local, out _))
+                    {
+                        if (side == 1 && (d.Center - me).sqrMagnitude < EdgeWarnRange * EdgeWarnRange)
+                            ShowEdgeArrow(arrows++, cam, d.Center);
+                        continue;
+                    }
                     if (used >= tagViews.Count)
                     {
                         var rt = UiKit.Rect("Tag", tagRoot, new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(180f, 50f));
@@ -544,6 +637,9 @@ namespace RobotArena
                     var v = tagViews[used++];
                     if (!v.rt.gameObject.activeSelf) v.rt.gameObject.SetActive(true);
                     v.rt.anchoredPosition = local;
+                    // Far tags shrink a little so a crowded horizon stays readable.
+                    float k = Mathf.Lerp(1f, 0.68f, Mathf.InverseLerp(140f, TagRange, Mathf.Sqrt(sq)));
+                    v.rt.localScale = new Vector3(k, k, 1f);
                     Color c = d.team == 0 ? UiKit.Cyan : UiKit.Red;
                     if (v.name.text != d.displayName) v.name.text = d.displayName;
                     v.name.color = d.team == 0 ? new Color(0.75f, 0.92f, 1f) : new Color(1f, 0.75f, 0.68f);
@@ -553,6 +649,34 @@ namespace RobotArena
             }
             for (int i = used; i < tagViews.Count; i++)
                 if (tagViews[i].rt.gameObject.activeSelf) tagViews[i].rt.gameObject.SetActive(false);
+            for (int i = arrows; i < edgeArrows.Count; i++)
+                if (edgeArrows[i].gameObject.activeSelf) edgeArrows[i].gameObject.SetActive(false);
+        }
+
+        /// <summary>Points from the screen edge towards an off-screen enemy.</summary>
+        void ShowEdgeArrow(int index, Camera cam, Vector3 world)
+        {
+            while (edgeArrows.Count <= index)
+            {
+                var rt = UiKit.Rect("EdgeArrow", tagRoot, new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(34f, 30f));
+                UiKit.Image(rt, UiKit.Triangle, new Color(UiKit.Red.r, UiKit.Red.g, UiKit.Red.b, 0.85f));
+                edgeArrows.Add(rt);
+            }
+            var a = edgeArrows[index];
+            // Direction to the enemy in camera space, flattened onto the screen.
+            Vector3 lp = cam.transform.InverseTransformPoint(world);
+            // Enemies behind you point down and to their side.
+            var dir = lp.z >= 0f ? new Vector2(lp.x, lp.y) : new Vector2(lp.x, -Mathf.Abs(lp.z) * 0.6f);
+            if (dir.sqrMagnitude < 1e-4f) dir = Vector2.down;
+            dir.Normalize();
+            var size = tagRoot.rect.size * 0.5f;
+            float mx = size.x - 60f, my = size.y - 90f;
+            // Push the point out along the direction until it hits the inset screen border.
+            float t = Mathf.Min(Mathf.Abs(dir.x) > 1e-4f ? mx / Mathf.Abs(dir.x) : float.MaxValue,
+                                Mathf.Abs(dir.y) > 1e-4f ? my / Mathf.Abs(dir.y) : float.MaxValue);
+            if (!a.gameObject.activeSelf) a.gameObject.SetActive(true);
+            a.anchoredPosition = dir * t;
+            a.localRotation = Quaternion.Euler(0f, 0f, Mathf.Atan2(dir.y, dir.x) * Mathf.Rad2Deg - 90f);
         }
     }
 }

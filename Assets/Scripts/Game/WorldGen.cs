@@ -125,6 +125,7 @@ namespace RobotArena
             switch (map)
             {
                 case MapId.Canyon: return Biome.Desert;
+                case MapId.DrySea: return Biome.Desert;
                 case MapId.FrozenPass: return Biome.Snow;
                 case MapId.RuinedCity: return Biome.Ruined;
                 default: return Biome.Temperate;

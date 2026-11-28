@@ -57,6 +57,7 @@ namespace RobotArena
             switch (map)
             {
                 case MapId.Canyon: amp = 38f; break;
+                case MapId.DrySea: amp = 26f; break;
                 case MapId.FrozenPass: amp = 34f; break;
                 case MapId.Foundry: amp = 24f; break;
                 case MapId.Refinery: amp = 20f; break;

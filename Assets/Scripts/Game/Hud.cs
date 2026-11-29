@@ -42,10 +42,13 @@ namespace RobotArena
         float lastHitSound;
         Damageable lastTarget;
         // Readout beside the lock brackets: name, health and range of the locked robot.
-        Text lockName, lockRange;
+        // It is the only health bar a locked robot gets: its floating name tag hides while locked.
+        Text lockName, lockRange, lockHp;
         RectTransform lockHealth;
         Image lockHealthImg;
-        int lockRangeKey = -1;
+        int lockRangeKey = -1, lockHpKey = -1;
+        /// <summary>The robot the lock readout is showing this frame (null when nothing is locked on screen).</summary>
+        Damageable lockShown;
 
         // Touch controls
         GameObject touchControls;
@@ -411,11 +414,14 @@ namespace RobotArena
                 c.localRotation = Quaternion.Euler(0f, 0f, k == 0 ? 0f : k == 1 ? -90f : k == 2 ? 90f : 180f);
             }
             // Name, health bar and distance to the right of the brackets, so you can judge a fight at a glance.
-            var info = UiKit.Rect("LockInfo", targetMarker, new Vector2(0.5f, 0.5f), new Vector2(205f, 32f), new Vector2(240f, 86f));
-            lockName = UiKit.Label(UiKit.Rect("Name", info, new Vector2(0f, 1f), new Vector2(120f, -16f), new Vector2(240f, 30f)), "", 22, new Color(1f, 0.78f, 0.72f), TextAnchor.MiddleLeft, true);
+            // Row 1: name on the left, hit points as a number on the right. Row 2: the bar. Row 3: range.
+            var info = UiKit.Rect("LockInfo", targetMarker, new Vector2(0.5f, 0.5f), new Vector2(205f, 32f), new Vector2(240f, 90f));
+            lockName = UiKit.Label(UiKit.Rect("Name", info, new Vector2(0f, 1f), new Vector2(110f, -16f), new Vector2(220f, 30f)), "", 22, new Color(1f, 0.78f, 0.72f), TextAnchor.MiddleLeft, true);
             lockName.horizontalOverflow = HorizontalWrapMode.Overflow;
-            lockHealth = UiKit.Bar(info, new Vector2(0f, 1f), new Vector2(100f, -42f), new Vector2(200f, 10f), UiKit.Red, out lockHealthImg);
-            lockRange = UiKit.Label(UiKit.Rect("Range", info, new Vector2(0f, 1f), new Vector2(120f, -66f), new Vector2(240f, 30f)), "", 24, UiKit.TextBright, TextAnchor.MiddleLeft, true);
+            lockHp = UiKit.Label(UiKit.Rect("Hp", info, new Vector2(0f, 1f), new Vector2(110f, -16f), new Vector2(220f, 30f)), "", 24, UiKit.TextBright, TextAnchor.MiddleRight, true);
+            lockHp.horizontalOverflow = HorizontalWrapMode.Overflow;
+            lockHealth = UiKit.Bar(info, new Vector2(0f, 1f), new Vector2(110f, -43f), new Vector2(220f, 14f), UiKit.Red, out lockHealthImg);
+            lockRange = UiKit.Label(UiKit.Rect("Range", info, new Vector2(0f, 1f), new Vector2(120f, -70f), new Vector2(240f, 30f)), "", 22, new Color(1f, 1f, 1f, 0.75f), TextAnchor.MiddleLeft, true);
             lockRange.horizontalOverflow = HorizontalWrapMode.Overflow;
 
             // FPS counter (optional)
@@ -642,9 +648,9 @@ namespace RobotArena
                 lastHealth = hp;
             }
 
-            UpdateTeamHud();
-
+            // Lock first: the name tags read which robot it is showing so they never draw a second bar for it.
             UpdateTargetMarker(p);
+            UpdateTeamHud();
             UpdateFps();
         }
 
@@ -670,6 +676,7 @@ namespace RobotArena
             if (p != turretOwner) { turretOwner = p; playerTurret = p != null ? p.GetComponent<Turret>() : null; }
             var turret = p != null && !p.IsDead ? playerTurret : null;
             var cam = Camera.main;
+            lockShown = null;
             if (turret == null || turret.Target == null || cam == null)
             {
                 if (targetMarker.gameObject.activeSelf) targetMarker.gameObject.SetActive(false);
@@ -681,6 +688,7 @@ namespace RobotArena
                 targetMarker.gameObject.SetActive(false);
                 return;
             }
+            lockShown = turret.Target;
             targetMarker.gameObject.SetActive(true);
             var t = turret.Target;
             if (t != lastTarget)
@@ -688,8 +696,15 @@ namespace RobotArena
                 lastTarget = t;
                 lockName.text = t.displayName;
                 lockRangeKey = -1;
+                lockHpKey = -1;
             }
             SetFill(lockHealth, t.HealthFraction);
+            int hp = Mathf.CeilToInt(Mathf.Max(0f, t.Health));
+            if (hp != lockHpKey)
+            {
+                lockHpKey = hp;
+                lockHp.text = HpString(hp);
+            }
             lockHealthImg.color = Color.Lerp(new Color(1f, 0.55f, 0.15f), UiKit.Red, t.HealthFraction);
             int metres = Mathf.RoundToInt(Vector3.Distance(p.transform.position, t.Center));
             if (metres != lockRangeKey)
@@ -705,6 +720,19 @@ namespace RobotArena
         }
 
         static readonly System.Collections.Generic.Dictionary<int, string> rangeStrings = new System.Collections.Generic.Dictionary<int, string>();
+
+        static readonly System.Collections.Generic.Dictionary<int, string> hpStrings = new System.Collections.Generic.Dictionary<int, string>();
+
+        /// <summary>"4,210" style hit points, cached so the readout makes no garbage.</summary>
+        static string HpString(int hp)
+        {
+            if (!hpStrings.TryGetValue(hp, out var s))
+            {
+                if (hpStrings.Count > 4096) hpStrings.Clear();
+                hpStrings[hp] = s = hp.ToString("N0", System.Globalization.CultureInfo.InvariantCulture);
+            }
+            return s;
+        }
 
         static string RangeString(int metres)
         {

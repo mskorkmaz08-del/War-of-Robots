@@ -608,17 +608,26 @@ namespace RobotArena
             }
         }
 
+        // Tags waiting to be placed this frame, nearest first, and the boxes already taken on screen.
+        readonly List<(Damageable d, Vector2 local, float sq)> tagCands = new List<(Damageable, Vector2, float)>();
+        readonly List<Vector4> tagBoxes = new List<Vector4>();
+        static readonly System.Comparison<(Damageable d, Vector2 local, float sq)> NearestFirst = (a, b) => a.sq.CompareTo(b.sq);
+
         void UpdateTags(Camera cam)
         {
             int used = 0, arrows = 0;
             Vector3 from = cam.transform.position;
             Vector3 me = match.Player != null ? match.Player.transform.position : from;
+            tagCands.Clear();
             for (int side = 0; side < 2; side++)
             {
                 var list = side == 0 ? match.Allies : match.Enemies;
                 foreach (var d in list)
                 {
                     if (d == null || d.IsDead) continue;
+                    // The locked robot already has its name, health and range beside the lock brackets:
+                    // one health bar per robot, never two.
+                    if (d == lockShown) continue;
                     Vector3 head = d.Center + Vector3.up * (d.size * 3.2f + 2f);
                     float sq = (head - from).sqrMagnitude;
                     if (sq > TagRange * TagRange) continue;
@@ -628,26 +637,57 @@ namespace RobotArena
                             ShowEdgeArrow(arrows++, cam, d.Center);
                         continue;
                     }
-                    if (used >= tagViews.Count)
-                    {
-                        var rt = UiKit.Rect("Tag", tagRoot, new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(180f, 50f));
-                        var name = UiKit.Label(Place(rt, 0.5f, 0.7f, 260f, 30f), "", 22, Color.white, TextAnchor.MiddleCenter, true);
-                        name.horizontalOverflow = HorizontalWrapMode.Overflow;
-                        var fill = UiKit.Bar(rt, new Vector2(0.5f, 0.2f), Vector2.zero, new Vector2(130f, 9f), UiKit.Red, out var img);
-                        tagViews.Add((rt, name, fill, img));
-                    }
-                    var v = tagViews[used++];
-                    if (!v.rt.gameObject.activeSelf) v.rt.gameObject.SetActive(true);
-                    v.rt.anchoredPosition = local;
-                    // Far tags shrink a little so a crowded horizon stays readable.
-                    float k = Mathf.Lerp(1f, 0.68f, Mathf.InverseLerp(140f, TagRange, Mathf.Sqrt(sq)));
-                    v.rt.localScale = new Vector3(k, k, 1f);
-                    Color c = d.team == 0 ? UiKit.Cyan : UiKit.Red;
-                    if (v.name.text != d.displayName) v.name.text = d.displayName;
-                    v.name.color = d.team == 0 ? new Color(0.75f, 0.92f, 1f) : new Color(1f, 0.75f, 0.68f);
-                    v.fillImg.color = c;
-                    SetFill(v.fill, d.HealthFraction);
+                    tagCands.Add((d, local, sq));
                 }
+            }
+
+            // Nearest robots keep their spot; farther tags that would cover one slide up above it.
+            tagCands.Sort(NearestFirst);
+            tagBoxes.Clear();
+            if (lockShown != null && targetMarker.gameObject.activeSelf)
+            {
+                // Keep tags off the lock brackets and the readout beside them.
+                Vector2 m = targetMarker.anchoredPosition;
+                tagBoxes.Add(new Vector4(m.x, m.y, 80f, 80f));
+                tagBoxes.Add(new Vector4(m.x + 205f, m.y + 32f, 125f, 48f));
+            }
+            foreach (var c in tagCands)
+            {
+                var d = c.d;
+                if (used >= tagViews.Count)
+                {
+                    var rt = UiKit.Rect("Tag", tagRoot, new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(180f, 50f));
+                    var name = UiKit.Label(Place(rt, 0.5f, 0.7f, 260f, 30f), "", 22, Color.white, TextAnchor.MiddleCenter, true);
+                    name.horizontalOverflow = HorizontalWrapMode.Overflow;
+                    var fill = UiKit.Bar(rt, new Vector2(0.5f, 0.2f), Vector2.zero, new Vector2(130f, 9f), UiKit.Red, out var img);
+                    tagViews.Add((rt, name, fill, img));
+                }
+                var v = tagViews[used++];
+                if (!v.rt.gameObject.activeSelf) v.rt.gameObject.SetActive(true);
+                // Far tags shrink a little so a crowded horizon stays readable.
+                float k = Mathf.Lerp(1f, 0.68f, Mathf.InverseLerp(140f, TagRange, Mathf.Sqrt(c.sq)));
+                float hw = Mathf.Max(72f, d.displayName.Length * 8f + 8f) * k, hh = 27f * k;
+                Vector2 pos = c.local;
+                for (int pass = 0; pass < 6; pass++)
+                {
+                    bool moved = false;
+                    for (int b = 0; b < tagBoxes.Count; b++)
+                    {
+                        var box = tagBoxes[b];
+                        if (Mathf.Abs(pos.x - box.x) >= hw + box.z || Mathf.Abs(pos.y - box.y) >= hh + box.w) continue;
+                        pos.y = box.y + box.w + hh + 2f;
+                        moved = true;
+                    }
+                    if (!moved) break;
+                }
+                tagBoxes.Add(new Vector4(pos.x, pos.y, hw, hh));
+                v.rt.anchoredPosition = pos;
+                v.rt.localScale = new Vector3(k, k, 1f);
+                Color col = d.team == 0 ? UiKit.Cyan : UiKit.Red;
+                if (v.name.text != d.displayName) v.name.text = d.displayName;
+                v.name.color = d.team == 0 ? new Color(0.75f, 0.92f, 1f) : new Color(1f, 0.75f, 0.68f);
+                v.fillImg.color = col;
+                SetFill(v.fill, d.HealthFraction);
             }
             for (int i = used; i < tagViews.Count; i++)
                 if (tagViews[i].rt.gameObject.activeSelf) tagViews[i].rt.gameObject.SetActive(false);

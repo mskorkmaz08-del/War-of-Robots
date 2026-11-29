@@ -29,7 +29,8 @@ namespace RobotArena
         Gatling,
         Tesla,
         Hiss,
-        FlameStart
+        FlameStart,
+        Stomp
     }
 
     /// <summary>
@@ -60,7 +61,8 @@ namespace RobotArena
             { Sfx.UiClick, new[] { "ui_click" } },
             { Sfx.Debris, new[] { "debris_0", "debris_1", "debris_2" } },
             { Sfx.Whoosh, new[] { "boost_0" } },
-            { Sfx.Alarm, new[] { "alarm_0" } }, // generated warning beep (Tools/make_alarm.py), used when a robot is about to blow
+            { Sfx.Alarm, new string[0] }, // the old warning beeps are gone: dying robots no longer beep
+            { Sfx.Stomp, new[] { "stomp_0", "stomp_1", "stomp_2", "stomp_3", "stomp_4" } },
             { Sfx.LockOn, new string[0] },
             { Sfx.Victory, new[] { "victory" } },
             { Sfx.Defeat, new[] { "defeat" } },
@@ -189,7 +191,7 @@ namespace RobotArena
                     yield return null;
                 }
             }
-            foreach (var l in new[] { "engine_loop", "thrust_loop", "flame_loop", "gatling_loop", "ambience_battle", "music_menu" })
+            foreach (var l in new[] { "engine_loop", "thrust_loop", "flame_loop", "gatling_loop", "ambience_battle", "music_menu", "bigexplosion_0", "bigexplosion_1", "bigexplosion_2" })
             {
                 Loop(l);
                 yield return null;
@@ -270,6 +272,67 @@ namespace RobotArena
                     r.Play();
                 }
             }
+        }
+
+        /// <summary>
+        /// The weight of a giant machine meeting the ground: the recorded footfall with a deep,
+        /// pitched-down boom under it, and for hard landings the structural impact and a rumble
+        /// on top. strength 0 is a light step, 1 a fall from a cliff.
+        /// </summary>
+        public static void Impact(Vector3 position, float strength, float heavy)
+        {
+            strength = Mathf.Clamp01(strength);
+            heavy = Mathf.Clamp01(heavy);
+            Play(Sfx.Footstep, position, 1f, Mathf.Lerp(1.02f, 0.8f, heavy) * Random.Range(0.95f, 1.03f));
+            Play(Sfx.Stomp, position, Mathf.Lerp(0.75f, 1f, Mathf.Max(heavy, strength)), Mathf.Lerp(1f, 0.82f, heavy) * Random.Range(0.96f, 1.04f));
+            if (strength <= 0f) return;
+            Play(Sfx.Landing, position, Mathf.Lerp(0.8f, 1f, strength), Mathf.Lerp(0.95f, 0.75f, strength));
+            if (strength > 0.35f) Play(Sfx.Debris, position, Mathf.Lerp(0.4f, 0.8f, strength), 0.8f);
+            if (strength > 0.6f)
+            {
+                // A drop from height: the ground itself booms.
+                var a = Instance;
+                var rumble = Loop("bigexplosion_2");
+                if (rumble != null)
+                {
+                    var r = a.NextSource();
+                    r.transform.position = position;
+                    r.pitch = 0.8f;
+                    r.volume = Mathf.Lerp(0.4f, 0.8f, (strength - 0.6f) / 0.4f);
+                    r.clip = rumble;
+                    r.Play();
+                }
+            }
+        }
+
+        /// <summary>A robot's reactor going up: a sharp crack, the big blast and a long rumble.</summary>
+        public static void RobotBlast(Vector3 position, float size)
+        {
+            float deep = Mathf.Clamp01((size - 1f) / 2f);
+            Play(Sfx.Explosion, position, 1f, Mathf.Lerp(1f, 0.85f, deep));
+            var a = Instance;
+            foreach (var name in new[] { "bigexplosion_1", "bigexplosion_0" })
+            {
+                var clip = Loop(name);
+                if (clip == null) continue;
+                var s = a.NextSource();
+                s.transform.position = position;
+                s.pitch = Mathf.Lerp(0.95f, 0.8f, deep) * Random.Range(0.96f, 1.04f);
+                s.volume = 1f;
+                s.clip = clip;
+                s.Play();
+            }
+            var rumble = Loop("bigexplosion_2");
+            if (rumble != null)
+            {
+                var r = a.NextSource();
+                r.transform.position = position;
+                r.pitch = 0.85f;
+                r.volume = 0.9f;
+                r.clip = rumble;
+                r.Play();
+            }
+            Play(Sfx.Debris, position, 1f, 0.8f);
         }
 
         AudioSource NextSource()

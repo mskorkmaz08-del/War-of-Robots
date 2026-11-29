@@ -245,9 +245,8 @@ namespace RobotArena
             Vector3 c = Center;
             Fx.Explosion(c, 3.5f * size);
             Fx.Explosion(c + Random.insideUnitSphere * 3f * size, 2f * size);
-            GameAudio.Play(Sfx.BigExplosion, c, 1f, 0.8f);
-            GameAudio.Play(Sfx.Debris, c, 1f, 0.8f);
-            FollowCamera.Shake(0.9f, c, 200f);
+            GameAudio.RobotBlast(c, size);
+            FollowCamera.Shake(1.1f, c, 240f);
             Explosions.ApplyForce(c, 25f * size, 8f, this);
 
             // Throw the remaining detachable parts.
@@ -271,6 +270,32 @@ namespace RobotArena
 
             if (damageSmoke == null && smokePoint != null)
                 damageSmoke = Fx.SmokeTrail(smokePoint, 3f * size, new Color(0.08f, 0.08f, 0.08f, 0.8f));
+        }
+
+        /// <summary>
+        /// The other way to die: no blast, the power just goes. Every light on the machine
+        /// goes dark with a shower of sparks, and the wreck smokes. The collapse that follows
+        /// (see DeathSequence) carries the crash to the ground.
+        /// </summary>
+        public void PowerDown()
+        {
+            Vector3 c = Center;
+            var assets = GameAssets.Get();
+            Material off = assets != null ? assets.Paint(new Color(0.05f, 0.05f, 0.055f), 0.5f, 0.35f, false) : null;
+            foreach (var r in GetComponentsInChildren<Renderer>())
+            {
+                if (r is ParticleSystemRenderer || !r.enabled) continue;
+                var m = r.sharedMaterial;
+                // Only the self-lit parts (visors, vents, team lights) built by GameAssets.Glow.
+                if (m == null || off == null || !m.name.StartsWith("glow_")) continue;
+                r.sharedMaterial = off;
+                Fx.Sparks(r.bounds.center, Vector3.up + Random.insideUnitSphere * 0.5f, 6, 10f, 60f);
+            }
+            Fx.Sparks(c, Vector3.up, 30, 18f, 120f);
+            GameAudio.Play(Sfx.Sizzle, c, 0.8f, 0.8f);
+            GameAudio.Play(Sfx.MetalHit, c, 0.9f, 0.6f);
+            if (damageSmoke == null && smokePoint != null)
+                damageSmoke = Fx.SmokeTrail(smokePoint, 2.4f * size, new Color(0.1f, 0.1f, 0.1f, 0.75f));
         }
 
         /// <summary>

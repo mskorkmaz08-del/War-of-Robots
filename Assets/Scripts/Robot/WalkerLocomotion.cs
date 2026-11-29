@@ -133,6 +133,10 @@ namespace RobotArena
         float strideSpeedCap = float.MaxValue;
         float backward01;    // 0 walking forward, 1 walking straight backwards
         float gaitMoving;    // 0 standing .. 1 walking: how much the feet roll through each step
+        // ---- Bounding stride and weight transfer ----
+        float run01;         // 0 walking .. 1 full-speed bounding stride
+        float gaitBobAcc;    // the walk cycle's vertical acceleration, fed forward to the stance spring
+        float sway, swayVel, swayAcc;   // sideways shift of the hull over the standing leg (m, m/s, m/s²)
         float walkCrouch;    // knees bend while walking: longer reach, heavier look
 
         // ---- Landing: the legs take the weight, the machine stops dead and settles, then rises ----
@@ -187,7 +191,10 @@ namespace RobotArena
         public override bool Settled => dead && grounded && (knock == Knock.Down || DeathDown) && deadDownTime > 0.8f;
         // Share of the cycle a foot spends in the air. Bouncy robots go over a half on two legs,
         // so both feet are briefly off the ground between steps.
-        float SwingFraction => Biped ? Mathf.Lerp(0.42f, 0.56f, bounce) : Mathf.Lerp(0.40f, 0.48f, bounce);
+        // At full stride it bounds: each foot is in the air for longer than half the cycle, so the
+        // whole machine is briefly airborne between one landing and the next.
+        float SwingFraction => Mathf.Lerp(Biped ? Mathf.Lerp(0.42f, 0.56f, bounce) : Mathf.Lerp(0.40f, 0.48f, bounce),
+                                          Biped ? 0.6f : 0.54f, run01);
 
         public override bool IsGrounded => grounded;
 
@@ -256,7 +263,7 @@ namespace RobotArena
             unsupported = reach ? 0f : unsupported + dt;
             grounded = reach || (wasGrounded && !jetting && hasGround && unsupported < 0.12f && height < standHeight + slack * 2f);
             // Jets lit and climbing: the feet have left the ground.
-            if (jetting && velocity.y > 2f) grounded = false;
+            if (jetting && (velocity.y > 2f || (!wasGrounded && velocity.y > -1f))) grounded = false;
 
             if (dying)
             {
@@ -280,7 +287,7 @@ namespace RobotArena
                 float error = targetHeight - height;
                 float k = heightStiffness * 5f;
                 float c = 1.7f * Mathf.Sqrt(k) * (heightDamping / 10f);
-                float accel = k * error + c * (gaitBobVel + terrainVelY - velocity.y) + Physics.gravity.magnitude;
+                float accel = k * error + c * (gaitBobVel + terrainVelY - velocity.y) + Physics.gravity.magnitude + gaitBobAcc;
                 // Legs push, they don't pull: the hull can only be let down (a little faster than a
                 // free fall when it is stepping down a slope), and the push is capped so no bump
                 // can throw 40 tonnes into the air.
@@ -296,6 +303,8 @@ namespace RobotArena
             Vector3 flatVel = new Vector3(velocity.x, 0f, velocity.z);
             Vector3 flatAcc = (flatVel - prevFlatVel) / Mathf.Max(dt, 0.001f);
             prevFlatVel = flatVel;
+            // (The side-to-side weight shift is the gait, not a change of course: it doesn't lean the hull.)
+            if (grounded) flatAcc -= Vector3.Cross(Vector3.up, Vector3.ProjectOnPlane(transform.forward, Vector3.up).normalized) * swayAcc;
             smoothAccel = Vector3.Lerp(smoothAccel, Vector3.ClampMagnitude(flatAcc, 12f), 1f - Mathf.Exp(-5f * dt));
 
             // Slope along the way we're walking: lean into climbs, back on descents.
@@ -311,7 +320,10 @@ namespace RobotArena
             }
             // Heavy side-to-side weight shift onto the standing foot.
             if (grounded)
-                targetUp = Quaternion.AngleAxis(-weightShift * (legs.Length <= 2 ? 1.7f : 0.5f), flatForward) * targetUp;
+                targetUp = Quaternion.AngleAxis(-weightShift * (legs.Length <= 2 ? 3.4f : 0.7f), flatForward) * targetUp;
+            // Backing up, the hull leans forward over its knees as a counterweight, feeling for the ground behind.
+            if (grounded && backward01 > 0.01f)
+                targetUp = Quaternion.AngleAxis(3.5f * backward01 * gaitMoving, Vector3.Cross(Vector3.up, flatForward)) * targetUp;
             // The walk cycle nods the hull forward on each push-off and back as the heel strikes.
             if (grounded && Mathf.Abs(gaitPitch) > 0.01f)
                 targetUp = Quaternion.AngleAxis(gaitPitch, Vector3.Cross(Vector3.up, flatForward)) * targetUp;
@@ -389,7 +401,12 @@ namespace RobotArena
                 rb.AddForce(-flatVel * Mathf.Lerp(4.5f, 7.5f, landStrength), ForceMode.Acceleration);
             }
             if (staggerTime > 0f) control *= 0.6f;
+            // Weight transfer: the hull moves sideways over whichever leg it is standing on.
+            bool swaying = grounded && landHold <= 0f && staggerTime <= 0f && knock == Knock.None;
+            Vector3 flatRight = Vector3.Cross(Vector3.up, flatForward);
+            if (swaying) wanted += flatRight * swayVel;
             Vector3 change = Vector3.ClampMagnitude(wanted - flatVel, 50f) * control;
+            if (swaying) change += flatRight * swayAcc;
             rb.AddForce(change, ForceMode.Acceleration);
 
             // Turn: toward the aim direction, or by the steering input.
@@ -642,6 +659,10 @@ namespace RobotArena
             backward01 = Mathf.Lerp(backward01, Mathf.Clamp01(-forwardness), 1f - Mathf.Exp(-4f * dt));
             float moving01 = Mathf.Clamp01(speed / 2.5f);
             gaitMoving = moving01;
+            // Near full speed going forward on fairly level ground, the walk becomes a bounding stride.
+            float runTarget = Mathf.Clamp01((speed / Mathf.Max(1f, walkSpeed * moveScale) - 0.6f) / 0.3f)
+                              * Mathf.Clamp01(forwardness * 1.5f - 0.2f) * Mathf.Clamp01(1.4f - Mathf.Abs(GradeAlong(flatVel)) / 0.35f);
+            run01 = Mathf.Lerp(run01, runTarget, 1f - Mathf.Exp(-1.5f * dt));
             // Walking, the knees stay bent under the weight: the hull rides lower and the legs
             // get the reach for long strides.
             walkCrouch = Mathf.Lerp(walkCrouch, moving01 * 0.13f * standHeight, 1f - Mathf.Exp(-2.5f * dt));
@@ -672,7 +693,8 @@ namespace RobotArena
             if (strain > 0.93f && rate > 0f) rate *= 1f + (strain - 0.93f) * 14f;
             gaitPhase = Mathf.Repeat(gaitPhase + rate * dt, 1f);
 
-            float lift = stepHeight * (1f + Mathf.Clamp01(uphill * 3f) * 0.8f) * Mathf.Lerp(1f, 0.7f, backward01);
+            float lift = stepHeight * (1f + Mathf.Clamp01(uphill * 3f) * 0.8f) * Mathf.Lerp(1f, 0.7f, backward01)
+                         * Mathf.Lerp(1f, 1.35f, run01);   // bounding, the knee tucks the foot up high
             // The ground the body covers while a foot is down, and where in that a foot lands:
             // the split follows what the legs can reach (on a climb, short ahead and long behind).
             float stanceLen = rate > 0.01f ? Mathf.Min(speed * (1f - sf) / rate, stanceMax) : 0f;
@@ -681,7 +703,6 @@ namespace RobotArena
             leadLocal.y = 0f;
             float rise = -0.15f;   // no foot in the air: the hull sits down on both legs
             float surge = 0f; int swingers = 0;
-            float shift = 0f;
 
             foreach (var leg in legs)
             {
@@ -721,7 +742,6 @@ namespace RobotArena
                     if (swingers == 0) rise = -1f;
                     rise = Mathf.Max(rise, Key(BodyRise, s));
                     surge += Key(Surge, s); swingers++;
-                    shift += -leg.side * Mathf.Sin(s * Mathf.PI) * moving01;
                 }
                 else
                 {
@@ -737,16 +757,70 @@ namespace RobotArena
                     if (rate > 0f) leg.stance01 = Mathf.Clamp01((p - sf) / (1f - sf));
                 }
             }
-            float amp = (0.2f + 0.16f * bounce) * SizeScale * moving01 * Mathf.Lerp(1f, 0.6f, backward01);
-            float newBob = Mathf.Lerp(gaitBob, rise * amp, 1f - Mathf.Exp(-14f * dt));
-            gaitBobVel = dt > 0f ? (newBob - gaitBob) / dt : 0f;
+            // Backing up it rises over each standing leg and settles hard onto each foot it puts down behind it.
+            float amp = (0.2f + 0.16f * bounce) * SizeScale * moving01 * Mathf.Lerp(1f, 1.1f, backward01);
+            // Bounding: each landing sinks the whole weight into the leg, the leg drives it back up
+            // and off the toes into a short flight, and it comes down on the other leg.
+            float u = Mathf.Repeat((gaitPhase - sf) * 2f, 1f);   // 0 = a foot lands .. 1 = the next one lands
+            float runRise = RunRise(u, 2f * (1f - sf));
+            float runAmp = 0.065f * standHeight * moving01;
+            float wantBob = Mathf.Lerp(rise * amp, runRise * runAmp, run01);
+            float newBob = Mathf.Lerp(gaitBob, wantBob, 1f - Mathf.Exp(-14f * dt));
+            float newBobVel = dt > 0f ? (newBob - gaitBob) / dt : 0f;
+            gaitBobAcc = Mathf.Lerp(gaitBobAcc, Mathf.Clamp(dt > 0f ? (newBobVel - gaitBobVel) / dt : 0f, -18f, 18f), 1f - Mathf.Exp(-20f * dt));
+            gaitBobVel = newBobVel;
             gaitBob = newBob;
+            UpdateSway(rate, sf, moving01, dt);
             float wantSurge = swingers > 0 ? surge / swingers * moving01 : 0f;
             gaitSurge = Mathf.Lerp(gaitSurge, wantSurge, 1f - Mathf.Exp(-12f * dt));
             // The hull nods into each push-off (backing up, it rocks back over the reaching leg).
             gaitPitch = gaitSurge * (1.1f + 0.9f * bounce) * Mathf.Lerp(1f, -0.6f, backward01);
-            float swingCount = Mathf.Max(1f, legs.Length * 0.5f);
-            weightShift = Mathf.Lerp(weightShift, Mathf.Clamp(shift / swingCount, -1f, 1f), 1f - Mathf.Exp(-3f * dt));
+        }
+
+        /// <summary>Hull height through one step of the bounding stride (-1 deepest .. +1 highest).</summary>
+        static float RunRise(float u, float stance)
+        {
+            if (u < stance)
+            {
+                // Foot down: the weight drops into the knee, then the leg straightens and drives it up.
+                float x = u / stance;
+                return -Mathf.Sin(Mathf.PI * Mathf.Pow(x, 0.85f)) + 0.6f * Smooth((x - 0.5f) / 0.5f);
+            }
+            // Both feet off the ground: carried up a little further, then down onto the next foot.
+            float v = (u - stance) / Mathf.Max(0.01f, 1f - stance);
+            return Mathf.Lerp(0.6f, 0f, v) + 1.4f * v * (1f - v);
+        }
+
+        /// <summary>
+        /// The hull's weight moves sideways onto the standing leg, peaking as the body passes over
+        /// that foot, and rolls with it. Worked out from the gait rhythm, so position, speed and
+        /// acceleration all agree and the physics can follow it exactly.
+        /// </summary>
+        void UpdateSway(float rate, float sf, float moving01, float dt)
+        {
+            float s = 0f, ds = 0f, n = 0f, lat = 0f, roll = 0f;
+            float mid = (sf + 1f) * 0.5f;                  // middle of a leg's stance
+            float w = 2f * Mathf.PI;
+            foreach (var leg in legs)
+            {
+                float p = Mathf.Repeat(gaitPhase + leg.phaseOffset, 1f);
+                s += leg.side * Mathf.Cos(w * (p - mid));
+                ds += -leg.side * Mathf.Sin(w * (p - mid)) * w * rate;
+                // The roll is asked for a little early: the hull takes a moment to tip over.
+                roll += leg.side * Mathf.Cos(w * (p - mid + 0.12f));
+                n += 1f;
+                lat += Mathf.Abs(transform.InverseTransformPoint(leg.hip.position).x);
+            }
+            if (n < 1f) return;
+            s /= n; ds /= n; lat /= n; roll /= n;
+            // Two legs: the whole hull shifts well over each foot. More legs: a slight shift.
+            float amp = lat * (Biped ? 0.24f : 0.07f) * Mathf.Lerp(1f, 1.15f, backward01) * moving01;
+            float k = rate > 0.01f ? 1f : 0f;
+            sway = s * amp * k;
+            swayVel = Mathf.Lerp(swayVel, ds * amp * k, 1f - Mathf.Exp(-20f * dt));
+            swayAcc = Mathf.Lerp(swayAcc, -w * w * rate * rate * sway, 1f - Mathf.Exp(-20f * dt));
+            float wantShift = Mathf.Clamp(roll * moving01 * k, -1f, 1f);
+            weightShift = Mathf.Lerp(weightShift, wantShift, 1f - Mathf.Exp(-8f * dt));
         }
 
         /// <summary>
@@ -788,7 +862,7 @@ namespace RobotArena
         void UpdateLanded(float dt)
         {
             float k = 1f - Mathf.Exp(-8f * dt);
-            gaitBob = Mathf.Lerp(gaitBob, 0f, k); gaitBobVel = 0f;
+            gaitBob = Mathf.Lerp(gaitBob, 0f, k); gaitBobVel = 0f; gaitBobAcc = 0f; swayVel = 0f; swayAcc = 0f; run01 = 0f;
             gaitSurge = Mathf.Lerp(gaitSurge, 0f, k); gaitPitch = Mathf.Lerp(gaitPitch, 0f, k);
             weightShift = Mathf.Lerp(weightShift, 0f, k);
             walkCrouch = Mathf.Lerp(walkCrouch, 0f, 1f - Mathf.Exp(-2f * dt));
@@ -799,8 +873,8 @@ namespace RobotArena
         /// <summary>Still leg poses in the air, held relative to the hull and blended smoothly.</summary>
         void UpdateAirPose(Vector3 velocity, Vector3 flatVel, float dt)
         {
-            gaitBob = 0f; gaitBobVel = 0f; gaitSurge = 0f; gaitPitch = 0f;
-            weightShift = 0f; gaitMoving = 0f;
+            gaitBob = 0f; gaitBobVel = 0f; gaitSurge = 0f; gaitPitch = 0f; gaitBobAcc = 0f;
+            weightShift = 0f; gaitMoving = 0f; swayVel = 0f; swayAcc = 0f;
             float reach = thighLength + shinLength;
             Vector3 localVel = transform.InverseTransformDirection(flatVel);
             foreach (var leg in legs)
@@ -848,7 +922,7 @@ namespace RobotArena
             FollowCamera.Shake((0.025f + 0.02f * SizeScale) * (1f + 0.3f * bounce * pace), p, 100f);
             // The hull settles under its weight on every footfall (heavier robots, harder steps;
             // bouncy ones come down from higher and sink deeper).
-            dipVel += (0.35f + 0.45f * pace) * SizeScale * (1f + 0.4f * bounce);
+            dipVel += (0.35f + 0.45f * pace) * SizeScale * (1f + 0.4f * bounce) * Mathf.Lerp(1f, 0.6f, run01) * Mathf.Lerp(1f, 1.4f, backward01);
             Explosions.ApplyForce(p, 5f, 3f, GetComponent<Damageable>());
         }
 

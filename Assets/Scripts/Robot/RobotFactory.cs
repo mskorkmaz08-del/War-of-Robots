@@ -37,6 +37,35 @@ namespace RobotArena
             glow = new Color(0.3f, 1f, 0.85f)
         };
 
+        /// <summary>
+        /// Every robot wears its own factory paint: two-tone armour and an accent colour
+        /// that make it recognisable at a glance. Which side it is on shows in its lights
+        /// (the team livery's glow), the markers and the minimap, not in the paint.
+        /// </summary>
+        public static Livery Scheme(RobotType type, Livery team)
+        {
+            Color p, s, a;
+            switch (type)
+            {
+                case RobotType.Titan: p = new Color(0.34f, 0.36f, 0.3f); s = new Color(0.19f, 0.2f, 0.2f); a = new Color(0.86f, 0.64f, 0.12f); break;
+                case RobotType.Raptor: p = new Color(0.52f, 0.14f, 0.1f); s = new Color(0.18f, 0.18f, 0.19f); a = new Color(0.86f, 0.82f, 0.72f); break;
+                case RobotType.Arachne: p = new Color(0.15f, 0.15f, 0.16f); s = new Color(0.34f, 0.34f, 0.36f); a = new Color(0.85f, 0.22f, 0.14f); break;
+                case RobotType.Hornet: p = new Color(0.78f, 0.6f, 0.12f); s = new Color(0.15f, 0.15f, 0.16f); a = new Color(0.12f, 0.12f, 0.12f); break;
+                case RobotType.Juggernaut: p = new Color(0.72f, 0.38f, 0.1f); s = new Color(0.2f, 0.2f, 0.21f); a = new Color(0.88f, 0.84f, 0.74f); break;
+                case RobotType.Lancer: p = new Color(0.56f, 0.61f, 0.65f); s = new Color(0.2f, 0.22f, 0.25f); a = new Color(0.18f, 0.48f, 0.85f); break;
+                case RobotType.Bastion: p = new Color(0.22f, 0.3f, 0.4f); s = new Color(0.3f, 0.31f, 0.33f); a = new Color(0.82f, 0.56f, 0.12f); break;
+                case RobotType.Vanguard: p = new Color(0.6f, 0.5f, 0.36f); s = new Color(0.24f, 0.22f, 0.19f); a = new Color(0.55f, 0.13f, 0.08f); break;
+                case RobotType.Mammoth: p = new Color(0.42f, 0.34f, 0.25f); s = new Color(0.23f, 0.2f, 0.16f); a = new Color(0.86f, 0.6f, 0.14f); break;
+                case RobotType.Strider: p = new Color(0.25f, 0.33f, 0.22f); s = new Color(0.16f, 0.17f, 0.15f); a = new Color(0.86f, 0.7f, 0.2f); break;
+                case RobotType.Colossus: p = new Color(0.23f, 0.24f, 0.26f); s = new Color(0.12f, 0.12f, 0.13f); a = new Color(0.92f, 0.46f, 0.1f); break;
+                case RobotType.Scarab: p = new Color(0.5f, 0.34f, 0.21f); s = new Color(0.18f, 0.16f, 0.15f); a = new Color(0.2f, 0.6f, 0.56f); break;
+                case RobotType.Warden: p = new Color(0.74f, 0.72f, 0.66f); s = new Color(0.44f, 0.45f, 0.47f); a = new Color(0.12f, 0.46f, 0.6f); break;
+                case RobotType.Zephyr: p = new Color(0.78f, 0.8f, 0.82f); s = new Color(0.25f, 0.27f, 0.3f); a = new Color(0.95f, 0.45f, 0.1f); break;
+                default: return team;
+            }
+            return new Livery { primary = p, secondary = s, accent = a, glow = team.glow };
+        }
+
         public static Livery Enemy2 => new Livery
         {
             primary = new Color(0.27f, 0.29f, 0.18f),
@@ -84,7 +113,7 @@ namespace RobotArena
         public static GameObject Build(RobotType type, Vector3 groundPos, Quaternion rotation, int team, Livery livery, bool player, string name, Loadout? loadout = null,
             float scale = BattleScale, int weaponLevel = -1)
         {
-            PrepareMaterials(livery);
+            PrepareMaterials(Livery.Scheme(type, livery));
             segDims.Clear();
             footDims.Clear();
             // Sculpted models first; the procedural builders remain as a fallback.

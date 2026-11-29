@@ -27,7 +27,7 @@ namespace RobotArena
                 float edge = HexEdgeDistance(x + 0.5f, y + 0.5f, size, w, h);
                 float line = Mathf.Clamp01(1f - edge / 2.2f);
                 float glow = Mathf.Clamp01(1f - edge / 10f) * 0.35f;
-                float a = Mathf.Clamp01(line + glow + 0.06f);
+                float a = Mathf.Clamp01(line + glow + 0.13f);
                 byte v = (byte)(a * 255f);
                 px[y * w + x] = new Color32(v, v, v, v);
             }
@@ -70,7 +70,8 @@ namespace RobotArena
         public static void SetTint(Material m, Color color, float strength)
         {
             if (m == null) return;
-            var c = new Color(color.r * 0.5f, color.g * 0.5f, color.b * 0.5f, 0.5f * Mathf.Clamp01(strength));
+            // Strong enough to read in daylight on a phone screen: a solid-looking shield, not a faint haze.
+            var c = new Color(color.r * 0.85f, color.g * 0.85f, color.b * 0.85f, 0.85f * Mathf.Clamp01(strength));
             if (m.HasProperty("_TintColor")) m.SetColor("_TintColor", c);
             else m.color = c;
         }
@@ -235,8 +236,8 @@ namespace RobotArena
         void Update()
         {
             strength = Mathf.MoveTowards(strength, target, Time.deltaTime * (target > 0f ? 3f : 2.2f));
-            flare = Mathf.MoveTowards(flare, 0f, Time.deltaTime * 4f);
-            float shimmer = 0.55f + 0.12f * Mathf.Sin(Time.time * 7f) + 0.06f * Mathf.Sin(Time.time * 23f);
+            flare = Mathf.MoveTowards(flare, 0f, Time.deltaTime * 3f);
+            float shimmer = 0.72f + 0.1f * Mathf.Sin(Time.time * 7f) + 0.05f * Mathf.Sin(Time.time * 23f);
             var m = rend != null ? rend.sharedMaterial : null;
             PowerFx.SetTint(m, color, strength * (shimmer + flare));
             spin += Time.deltaTime * 0.04f;

@@ -170,7 +170,7 @@ namespace RobotArena
                     return new ModelSpec
                     {
                         mass = 52000f, health = 3000f, size = 2.5f,
-                        boxes = new[] { new Vector3(0f, 3.4f, 0.2f), new Vector3(7.2f, 7.2f, 5.6f), new Vector3(0f, -3.7f, 0f), new Vector3(5.4f, 5.2f, 3.6f) },
+                        boxes = new[] { new Vector3(0f, 4.6f, 0.7f), new Vector3(7.2f, 6.2f, 6.0f), new Vector3(0f, -3.9f, 0.3f), new Vector3(5.6f, 6.4f, 4.2f) },
                         walker = w => { w.strideLength = 5.2f; w.bounce = 0.2f; w.stepDuration = 0.5f; w.walkSpeed = 7.5f; w.acceleration = 3f; w.turnRate = 0.75f; w.jetAccel = 18f; w.fuelDrain = 20f; w.sprintBoost = true; },
                         // The shield's lower inner corner reaches the left thigh if the arms dip far.
                         yawSpeed = 55f, pitchSpeed = 30f, maxYaw = 110f, maxDown = 8f, cone = 75f,

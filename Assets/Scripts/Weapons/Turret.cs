@@ -42,6 +42,8 @@ namespace RobotArena
         float keepLockUntil;
         float yaw;
         float pitch;
+        float lastHullYaw;
+        bool hasHullYaw;
 
         void Awake()
         {
@@ -96,6 +98,12 @@ namespace RobotArena
 
             if (yawPivot != null)
             {
+                // The upper body holds its aim in the world while the hull turns under it (a
+                // walker's hips swing round to face the way it walks), then tracks at its own speed.
+                Vector3 hullFwd = transform.forward;
+                float hullYaw = Mathf.Atan2(hullFwd.x, hullFwd.z) * Mathf.Rad2Deg;
+                if (hasHullYaw) yaw = Mathf.Clamp(Mathf.DeltaAngle(0f, yaw - Mathf.DeltaAngle(lastHullYaw, hullYaw)), -maxYaw, maxYaw);
+                lastHullYaw = hullYaw; hasHullYaw = true;
                 Vector3 local = transform.InverseTransformDirection(AimPoint - yawPivot.position);
                 float wantedYaw = Mathf.Clamp(Mathf.Atan2(local.x, local.z) * Mathf.Rad2Deg, -maxYaw, maxYaw);
                 yaw = Mathf.MoveTowardsAngle(yaw, wantedYaw, yawSpeed * Time.deltaTime);

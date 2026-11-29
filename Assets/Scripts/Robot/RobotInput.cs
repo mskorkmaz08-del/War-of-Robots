@@ -156,12 +156,11 @@ namespace RobotArena
 
         /// <summary>
         /// Turns the stick (relative to the camera) into movement. Walkers walk in that direction
-        /// (forward, back or sideways) while the hull turns to face where you look. Wheeled robots
+        /// (forward, back or sideways), their hips turning to face it, while the upper body
+        /// aims where you look. Wheeled robots
         /// steer toward it, or reverse when it is behind them. The direction is fixed in the world
         /// while the stick is held, so the robot doesn't chase the camera round in circles.
         /// </summary>
-        float firmHold;
-
         void DriveTowards(Vector2 move, FollowCamera cam, bool shooting, bool looking)
         {
             Vector3 fwd = Vector3.ProjectOnPlane(transform.forward, Vector3.up).normalized;
@@ -204,15 +203,10 @@ namespace RobotArena
             {
                 commands.hasMove = true;
                 commands.move = wanted * mag;
+                // The hips turn to face the way the stick points and the legs always walk
+                // forward (sideways and back too); the torso keeps aiming where you look.
                 commands.hasFace = true;
-                // Small or short sideways pushes crab-walk (legs step sideways, hips stay).
-                // A firm push held for a moment turns the hips toward the walk direction
-                // and the legs walk straight, while the torso keeps aiming where you look.
-                // Pulling back back-pedals (the torso can't turn all the way round).
-                float off = Vector3.Angle(wanted, camFwd);
-                bool firm = mag > 0.6f && off > 20f && off <= 100f;
-                firmHold = firm ? firmHold + Time.deltaTime : 0f;
-                commands.face = firmHold > 0.3f ? wanted : camFwd;
+                commands.face = camFwd;
                 commands.throttle = Vector3.Dot(wanted, fwd) * mag;
                 commands.steer = 0f;
                 return;

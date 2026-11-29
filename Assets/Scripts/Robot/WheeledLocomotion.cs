@@ -116,7 +116,7 @@ namespace RobotArena
                 float compressionSpeed = (w.compression - w.lastCompression) / dt;
                 float springAccel = Mathf.Max(0f, springStiffness * w.compression + springDamping * compressionSpeed);
                 // Destroyed: the suspension gives out and the hull sags, more on one side.
-                if (collapsing) springAccel *= Mathf.Lerp(1f, CollapseSag(wi), Mathf.Clamp01((Time.time - collapseTime) / 0.6f));
+                if (collapsing) springAccel *= Mathf.Lerp(1f, CollapseSag(wi), Mathf.Clamp01((Time.time - collapseTime) / 1.8f));
                 float normalForce = springAccel * massShare;
                 rb.AddForceAtPosition(up * normalForce, origin, ForceMode.Force);
 

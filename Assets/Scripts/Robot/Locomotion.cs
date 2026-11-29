@@ -35,6 +35,9 @@ namespace RobotArena
 
         /// <summary>The robot is destroyed: slump down where it stands (see DeathSequence).</summary>
         public virtual void Collapse(Vector3 awayFromHit) { collapsing = true; collapseTime = Time.time; }
+        /// <summary>Seconds after death when the reactor goes up (DeathSequence). Walkers fight their
+        /// failing legs first, so theirs comes later.</summary>
+        public virtual float FinalBlastAt => 2.2f;
         protected bool collapsing;
         protected float collapseTime;
         /// <summary>Destroyed and come to rest, so the wreck can be frozen in place.</summary>

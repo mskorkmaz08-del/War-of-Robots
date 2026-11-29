@@ -74,7 +74,7 @@ namespace RobotArena
             GameAudio.Configure3D(fanAudio, 20f, 240f);
             fanAudio.clip = GameAudio.EngineLoop();
             fanAudio.loop = true;
-            fanAudio.volume = 0.4f;
+            fanAudio.volume = 0.05f;
             fanAudio.pitch = 1.4f;
             fanAudio.Play();
 
@@ -192,10 +192,10 @@ namespace RobotArena
             {
                 float targetPitch = dead ? 0.3f : 1.25f + speed / maxSpeed * 0.35f + lift * 0.02f;
                 fanAudio.pitch = Mathf.MoveTowards(fanAudio.pitch, targetPitch, Time.deltaTime * (dead ? 0.6f : 2f));
-                fanAudio.volume = dead ? Mathf.MoveTowards(fanAudio.volume, 0f, Time.deltaTime * 0.3f) : 0.4f;
+                fanAudio.volume = dead ? Mathf.MoveTowards(fanAudio.volume, 0f, Time.deltaTime * 0.3f) : 0.05f;
             }
             if (thrustAudio != null)
-                thrustAudio.volume = Mathf.MoveTowards(thrustAudio.volume, dead ? 0f : Mathf.Clamp01(lastPush.magnitude / 8f) * 0.7f + (lift > 1f ? 0.4f : 0f), Time.deltaTime * 3f);
+                thrustAudio.volume = Mathf.MoveTowards(thrustAudio.volume, dead ? 0f : Mathf.Clamp01(lastPush.magnitude / 8f) * 0.15f + (lift > 1f ? 0.35f : 0f), Time.deltaTime * 3f);
 
             // Downwash: the fans blast dust off the ground underneath, more on sand.
             dustTimer -= Time.deltaTime;
@@ -217,7 +217,7 @@ namespace RobotArena
             float strength = Mathf.Clamp01((fallSpeed - 5f) / 20f);
             Vector3 pos = rb.position;
             if (GroundProbe.Cast(pos, Vector3.down, 20f, rb, out RaycastHit g, true)) pos = g.point;
-            GameAudio.Play(Sfx.Landing, pos, Mathf.Lerp(0.4f, 0.9f, strength), 1.15f);
+            GameAudio.Impact(pos, Mathf.Lerp(0.3f, 1f, strength), Mathf.Clamp01((SizeScale - 0.6f) / 0.9f));
             Fx.ImpactDust(pos, 1.4f * SizeScale, strength);
             FollowCamera.Shake(Mathf.Lerp(0.15f, 0.7f, strength), pos, 140f);
         }

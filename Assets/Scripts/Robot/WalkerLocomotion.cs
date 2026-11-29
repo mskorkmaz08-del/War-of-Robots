@@ -199,13 +199,7 @@ namespace RobotArena
             jetAudio.volume = 0f;
             jetAudio.Play();
 
-            humAudio = gameObject.AddComponent<AudioSource>();
-            GameAudio.Configure3D(humAudio, 15f, 160f);
-            humAudio.clip = GameAudio.EngineLoop();
-            humAudio.loop = true;
-            humAudio.volume = 0.14f;
-            humAudio.pitch = 0.6f;
-            humAudio.Play();
+            // No motor hum: a walker is heard through its footfalls, not an engine drone.
         }
 
         void FixedUpdate()
@@ -368,7 +362,13 @@ namespace RobotArena
                 {
                     dipTarget = 0f;
                     // The legs straighten hard and throw the hull up as the jets light.
-                    if (legPush && grounded) rb.AddForce(Vector3.up * (3.2f + 0.6f * SizeScale), ForceMode.VelocityChange);
+                    if (legPush && grounded)
+                    {
+                        rb.AddForce(Vector3.up * (3.2f + 0.6f * SizeScale), ForceMode.VelocityChange);
+                        // The ground takes the push-off: a deep thump as the legs kick.
+                        GameAudio.Impact(new Vector3(rb.position.x, groundY, rb.position.z), 0.15f, Heavy);
+                        FollowCamera.Shake(0.15f + 0.05f * SizeScale, rb.position, 120f);
+                    }
                     legPush = false;
                 }
             }
@@ -406,9 +406,8 @@ namespace RobotArena
             dipTarget = 0f;
             landStun = Mathf.Lerp(0.15f, 0.9f, strength) * Mathf.Sqrt(SizeScale);
             // The higher the fall, the bigger the boom, the shake, the dust and the broken ground.
-            GameAudio.Play(Sfx.Landing, pos, Mathf.Lerp(0.55f, 1f, strength), Mathf.Lerp(1.05f, 0.75f, strength) * Random.Range(0.95f, 1.05f));
-            if (strength > 0.45f) GameAudio.Play(Sfx.Debris, pos, 0.6f * strength, 0.8f);
-            GameAudio.Play(Sfx.Hiss, pos + Vector3.up * 6f, 0.35f);
+            // Even a short hop lands with a real boom; a cliff drop shakes the ground.
+            GameAudio.Impact(pos, Mathf.Lerp(0.4f, 1f, strength), Heavy);
             Fx.ImpactDust(pos, 1.4f * Mathf.Sqrt(SizeScale), strength);
             FollowCamera.Shake(Mathf.Lerp(0.3f, 1.4f, strength), pos, 160f + 80f * strength);
 
@@ -451,7 +450,7 @@ namespace RobotArena
             foreach (var leg in legs) SolveLeg(leg);
 
             foreach (var j in jets) Fx.SetRate(j, jetThrottle > 0.05f ? 260f * jetThrottle : 0f);
-            if (jetAudio != null) jetAudio.volume = Mathf.MoveTowards(jetAudio.volume, jetThrottle, dt * 4f);
+            if (jetAudio != null) jetAudio.volume = Mathf.MoveTowards(jetAudio.volume, jetThrottle * 0.45f, dt * 4f);
             if (humAudio != null) humAudio.pitch = Mathf.Lerp(0.6f, 0.9f, flatVel.magnitude / walkSpeed);
         }
 
@@ -529,7 +528,6 @@ namespace RobotArena
                         leg.swinging = true;
                         leg.planted = false;
                         leg.stepFrom = leg.footPos;
-                        GameAudio.Play(Sfx.Servo, leg.hip.position, 0.3f, Random.Range(0.85f, 1.05f));
                     }
                     leg.stepT = s;
                     Vector3 legLead = leadLocal;
@@ -603,14 +601,17 @@ namespace RobotArena
             }
         }
 
+        /// <summary>0 for the lightest walkers, 1 for the giants: how deep their footfalls boom.</summary>
+        float Heavy => Mathf.Clamp01((SizeScale - 0.6f) / 0.9f);
+
         void Footfall(Leg leg)
         {
             leg.planted = true;
             Vector3 p = leg.footPos;
             // A low boom with every footfall: bigger machines sound deeper.
-            float heavy = Mathf.Clamp01((SizeScale - 0.6f) / 0.9f);
+            float heavy = Heavy;
             float pace = Mathf.Clamp01(new Vector3(Compat.GetVelocity(rb).x, 0f, Compat.GetVelocity(rb).z).magnitude / Mathf.Max(1f, walkSpeed));
-            GameAudio.Play(Sfx.Footstep, p, Mathf.Lerp(0.8f, 1f, heavy), Random.Range(0.93f, 1.03f) * Mathf.Lerp(1.08f, 0.82f, heavy));
+            GameAudio.Impact(p, 0f, heavy);
             Fx.Dust(p, (1.0f + 0.6f * heavy + 0.4f * bounce * pace) * Fx.FootDust);
             FollowCamera.Shake((0.025f + 0.02f * SizeScale) * (1f + 0.3f * bounce * pace), p, 100f);
             // The hull settles under its weight on every footfall (heavier robots, harder steps;
@@ -719,8 +720,7 @@ namespace RobotArena
             lastKnock = Time.time;
             jumpCrouch = 0f; legPush = false; dipTarget = 0f; jetThrottle = 0f;
             foreach (var leg in legs) { leg.swinging = false; leg.stepT = 1f; leg.planted = true; }
-            GameAudio.Play(Sfx.Servo, transform.position + Vector3.up * standHeight, 0.8f, 0.55f);
-            GameAudio.Play(Sfx.Hiss, transform.position + Vector3.up * standHeight, 0.6f, 0.7f);
+            GameAudio.Play(Sfx.Hiss, transform.position + Vector3.up * standHeight, 0.1f, 0.7f);
         }
 
         static float Smooth(float x) { x = Mathf.Clamp01(x); return x * x * (3f - 2f * x); }
@@ -752,7 +752,7 @@ namespace RobotArena
                         knock = Knock.Down; knockT = 0f;
                         Vector3 pos = rb.worldCenterOfMass;
                         pos.y = groundY;
-                        GameAudio.Play(Sfx.Landing, pos, 1f, 0.7f);
+                        GameAudio.Impact(pos, dead ? 1f : 0.75f, Heavy);
                         GameAudio.Play(Sfx.MetalHit, pos, 1f, 0.6f);
                         Fx.Dust(pos, 4f * SizeScale);
                         Fx.Dust(pos + knockAway * standHeight * 0.5f, 3f * SizeScale);
@@ -771,7 +771,7 @@ namespace RobotArena
                     if (knockT >= DownTime)
                     {
                         knock = Knock.Rising; knockT = 0f; risePlaced = false;
-                        GameAudio.Play(Sfx.Hiss, transform.position, 0.8f, 0.8f);
+                        GameAudio.Play(Sfx.Hiss, transform.position, 0.1f, 0.8f);
                     }
                     break;
                 }
@@ -795,14 +795,13 @@ namespace RobotArena
                     if (u >= 0.4f && !risePlaced)
                     {
                         risePlaced = true;
-                        GameAudio.Play(Sfx.Servo, transform.position + Vector3.up * 2f, 0.9f, 0.6f);
                     }
                     if (u >= 1f)
                     {
                         knock = Knock.None;
                         supportY = float.NaN;
                         foreach (var leg in legs) { leg.planted = true; leg.swinging = false; leg.stepT = 1f; }
-                        GameAudio.Play(Sfx.Footstep, transform.position, 1f, 0.8f);
+                        GameAudio.Impact(new Vector3(transform.position.x, groundY, transform.position.z), 0.2f, Heavy);
                     }
                     break;
                 }

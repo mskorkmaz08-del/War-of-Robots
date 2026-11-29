@@ -111,7 +111,7 @@ namespace RobotArena
             reloadEnd = Time.time + reloadTime * k / Mathf.Max(0.1f, RateMul);
             reloadPending = true;
             if (muzzles.Length > 0 && muzzles[0] != null)
-                GameAudio.Play(Sfx.Servo, muzzles[0].position, IsPlayer ? 0.5f : 0.3f, 0.8f);
+                GameAudio.Play(Sfx.Servo, muzzles[0].position, IsPlayer ? 0.06f : 0.03f, 0.8f);
         }
 
         protected abstract void Fire();

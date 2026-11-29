@@ -281,8 +281,8 @@ namespace RobotArena
             Vector3 feet = transform.position + Vector3.down * (walker != null ? walker.standHeight : 2f);
             Fx.Dust(feet, 2.2f * Size);
             PowerFx.Shockwave(feet, 6f * Size, new Color(1f, 0.6f, 0.2f));
-            GameAudio.Play(Sfx.Landing, feet, 1f, 0.6f);
-            GameAudio.Play(Sfx.Hiss, transform.position, 0.9f, 0.7f);
+            GameAudio.Impact(feet, 0.6f, 1f);
+            GameAudio.Play(Sfx.Hiss, transform.position, 0.15f, 0.7f);
             FollowCamera.Shake(0.35f, transform.position, 90f);
         }
 
@@ -300,7 +300,7 @@ namespace RobotArena
             if (self != null) { self.DamageTakenMul = 1f; self.DamageDealtMul = 1f; }
             if (loco != null) loco.moveScale = 1f;
             if (shell != null) shell.Dismiss();
-            GameAudio.Play(Sfx.Hiss, transform.position, 0.6f, 0.9f);
+            GameAudio.Play(Sfx.Hiss, transform.position, 0.12f, 0.9f);
         }
 
         public override bool AiWants(Damageable target, float dist) => dist < 170f && HealthFraction < 0.85f;
@@ -462,8 +462,8 @@ namespace RobotArena
             rb.AddForce(want - v, ForceMode.VelocityChange);
             Vector3 feet = transform.position + Vector3.down * walker.standHeight;
             Fx.Dust(feet, 1.8f * Size);
-            GameAudio.Play(Sfx.Servo, transform.position, 1f, 0.6f);
-            GameAudio.Play(Sfx.Hiss, transform.position, 0.8f, 1.1f);
+            GameAudio.Impact(feet, 0.3f, 1f);
+            GameAudio.Play(Sfx.Hiss, transform.position, 0.12f, 1.1f);
         }
 
         protected override void FixedTick(float dt)
@@ -490,7 +490,7 @@ namespace RobotArena
             PowerFx.Shockwave(pos, radius, new Color(0.55f, 0.9f, 1f));
             Fx.Dust(pos, 3f * Size);
             WorldDetail.Blast(pos, radius, 300f);
-            GameAudio.Play(Sfx.Landing, pos, 1f, 0.7f);
+            GameAudio.Impact(pos, 1f, 1f);
             GameAudio.Play(Sfx.Explosion, pos, 0.8f, 0.6f);
             FollowCamera.Shake(0.8f, pos, 120f);
             Stop();
@@ -758,8 +758,7 @@ namespace RobotArena
             // Rear up: the front lifts as the hull heaves upward.
             rb.AddForce(Vector3.up * 5.5f, ForceMode.VelocityChange);
             rb.AddTorque(-transform.right * 0.6f, ForceMode.VelocityChange);
-            GameAudio.Play(Sfx.Servo, transform.position, 1f, 0.5f);
-            GameAudio.Play(Sfx.Hiss, transform.position, 1f, 0.6f);
+            GameAudio.Play(Sfx.Hiss, transform.position, 0.15f, 0.6f);
         }
 
         protected override void FixedTick(float dt)
@@ -794,7 +793,7 @@ namespace RobotArena
             WorldDetail.Blast(pos, radius, 420f);
             Explosions.ApplyForce(pos, radius, 6f, self);
             GameAudio.Play(Sfx.BigExplosion, pos, 1f, 0.55f);
-            GameAudio.Play(Sfx.Landing, pos, 1f, 0.5f);
+            GameAudio.Impact(pos, 1f, 1f);
             FollowCamera.Shake(1.1f, pos, 160f);
         }
 

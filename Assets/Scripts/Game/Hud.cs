@@ -39,7 +39,7 @@ namespace RobotArena
         float fpsTimer;
         int fpsFrames;
         float lastHealth = -1f;
-        float lastHitSound, lastAlarm;
+        float lastHitSound;
         Damageable lastTarget;
         // Readout beside the lock brackets: name, health and range of the locked robot.
         Text lockName, lockRange;
@@ -285,7 +285,7 @@ namespace RobotArena
             Loadout.SavePlayer(type, hLoadout);
             ShowLoadout(special ? hLoadout.special : hLoadout.primary);
             match.PreviewRobot(RobotCatalog.All[hangarIndex]);
-            GameAudio.Play2D(Sfx.Servo, 0.6f);
+            GameAudio.Play2D(Sfx.Servo, 0.15f);
         }
 
         void ShowLoadout(WeaponId focus)
@@ -310,7 +310,7 @@ namespace RobotArena
         {
             if (Upgrades.TryBuy(hFocus))
             {
-                GameAudio.Play2D(Sfx.Servo, 0.8f);
+                GameAudio.Play2D(Sfx.Servo, 0.2f);
                 Announce("UPGRADED " + Loadout.Info(hFocus).name, UiKit.Yellow);
             }
             ShowLoadout(hFocus);
@@ -323,7 +323,7 @@ namespace RobotArena
             var info = RobotCatalog.All[hangarIndex];
             FillHangar(info);
             match.PreviewRobot(info);
-            GameAudio.Play2D(Sfx.Servo, 0.5f);
+            GameAudio.Play2D(Sfx.Servo, 0.12f);
         }
 
         void FillHangar(RobotInfo info)
@@ -636,10 +636,6 @@ namespace RobotArena
                 {
                     lastHitSound = Time.unscaledTime;
                     GameAudio.Play2D(Sfx.HitTaken, Mathf.Clamp01(0.35f + (lastHealth - hp) * 8f));
-                }
-                if (hp > 0f && hp < 0.25f && Time.unscaledTime - lastAlarm > 1.6f)
-                {
-                    lastAlarm = Time.unscaledTime;
                 }
                 if (lastHealth >= 0f && hp < lastHealth)
                     damageFlash.color = new Color(1f, 0.1f, 0f, Mathf.Min(0.35f, damageFlash.color.a + (lastHealth - hp) * 4f));

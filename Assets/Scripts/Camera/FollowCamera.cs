@@ -109,8 +109,12 @@ namespace RobotArena
         /// so strafing or backing up doesn't slide the aim off it. Only pulls when the
         /// enemy is already near the centre, so it never yanks the view around.
         /// </summary>
+        /// <summary>Testing aid (DevCapture "?noassist"): the view never swings toward targets by itself.</summary>
+        public static bool AssistOff;
+
         public void Assist(Vector3 point, float strength)
         {
+            if (AssistOff) return;
             Vector3 dir = point - transform.position;
             if (dir.sqrMagnitude < 1f) return;
             dir.Normalize();

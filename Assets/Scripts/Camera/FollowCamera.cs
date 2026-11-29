@@ -43,6 +43,7 @@ namespace RobotArena
         float seed;
         Camera cam;
         Rigidbody targetBody;
+        bool recenter = true;
 
         void Awake()
         {
@@ -58,6 +59,9 @@ namespace RobotArena
             height = newHeight;
             lookHeight = newLookHeight;
             targetBody = target != null ? target.GetComponent<Rigidbody>() : null;
+            // A walker's hips turn to face whichever way it walks while its upper body aims
+            // where you look, so the view stays where you put it instead of swinging round.
+            recenter = target == null || target.GetComponent<WalkerLocomotion>() == null;
             if (target != null) FrameRobot();
             if (target != null)
             {
@@ -142,7 +146,7 @@ namespace RobotArena
 
             // Drift back behind the robot when the player stops looking around and drives.
             float speedNow = targetBody != null ? Compat.GetVelocity(targetBody).magnitude : 0f;
-            if (Time.unscaledTime - lastLookTime > recenterDelay && Time.unscaledTime - lastAssistTime > 1f && speedNow > 3f)
+            if (recenter && Time.unscaledTime - lastLookTime > recenterDelay && Time.unscaledTime - lastAssistTime > 1f && speedNow > 3f)
             {
                 Vector3 flatForward = Vector3.ProjectOnPlane(target.forward, Vector3.up);
                 if (flatForward.sqrMagnitude > 0.01f)

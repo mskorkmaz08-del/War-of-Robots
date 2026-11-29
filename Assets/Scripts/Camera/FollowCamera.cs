@@ -65,8 +65,8 @@ namespace RobotArena
             if (target != null) FrameRobot();
             if (target != null)
             {
-                yaw = target.eulerAngles.y;
-                pitch = defaultPitch;
+                yaw = target.eulerAngles.y + DevYaw;
+                pitch = float.IsNaN(DevPitch) ? defaultPitch : Mathf.Clamp(DevPitch, minPitch, maxPitch);
                 transform.position = target.position + Quaternion.Euler(0f, yaw, 0f) * new Vector3(shoulder, lookHeight + height, -distance);
             }
         }
@@ -111,6 +111,8 @@ namespace RobotArena
         /// </summary>
         /// <summary>Testing aid (DevCapture "?noassist"): the view never swings toward targets by itself.</summary>
         public static bool AssistOff;
+        /// <summary>Testing aid ("?campitch=" / "?camyaw="): starting view angle for filming the legs.</summary>
+        public static float DevPitch = float.NaN, DevYaw;
 
         public void Assist(Vector3 point, float strength)
         {

@@ -23,7 +23,7 @@ namespace RobotArena
     /// proportion to the fall and leave the robot briefly sluggish while it recovers;
     /// boosting pitches the body into the thrust.
     /// </summary>
-    public class WalkerLocomotion : Locomotion
+    public partial class WalkerLocomotion : Locomotion
     {
         [System.Serializable]
         public class Leg
@@ -164,7 +164,7 @@ namespace RobotArena
         bool dead;
         float deadDownTime;
         /// <summary>Destroyed and finished falling: the wreck can be frozen where it lies.</summary>
-        public override bool Settled => dead && grounded && knock == Knock.Down && deadDownTime > 0.8f;
+        public override bool Settled => dead && grounded && (knock == Knock.Down || DeathDown) && deadDownTime > 0.8f;
         // Share of the cycle a foot spends in the air. Bouncy robots go over a half on two legs,
         // so both feet are briefly off the ground between steps.
         float SwingFraction => Biped ? Mathf.Lerp(0.42f, 0.56f, bounce) : Mathf.Lerp(0.40f, 0.48f, bounce);
@@ -220,6 +220,12 @@ namespace RobotArena
                 groundNormal = hit.normal;
             }
 
+            if (dying)
+            {
+                UpdateDeath(dt, velocity, hasGround ? height : standHeight, hasGround);
+                lastFallSpeed = velocity.y;
+                return;
+            }
             if (knock != Knock.None)
             {
                 UpdateKnock(dt, velocity, hasGround ? height : standHeight);
@@ -443,7 +449,8 @@ namespace RobotArena
             Vector3 flatVel = new Vector3(velocity.x, 0f, velocity.z);
 
             if (dead && humAudio != null) humAudio.volume = Mathf.MoveTowards(humAudio.volume, 0f, dt * 0.3f);
-            if (knock != Knock.None) UpdateKnockLegs(dt);
+            if (dying) UpdateDeathLegs(dt);
+            else if (knock != Knock.None) UpdateKnockLegs(dt);
             else if (grounded) UpdateSteps(flatVel, dt);
             else UpdateAirPose(velocity, flatVel, dt);
 
@@ -695,13 +702,17 @@ namespace RobotArena
             return true;
         }
 
-        /// <summary>The robot is destroyed: it falls the way a knock-down does and never gets up.</summary>
+        /// <summary>
+        /// The robot is destroyed. Already on the ground from a knock-down: it never gets up.
+        /// Otherwise it fights its failing legs before it goes down (see WalkerDeath.cs).
+        /// </summary>
         public override void Collapse(Vector3 awayFromHit)
         {
             dead = true;
             deadDownTime = 0f;
             if (knock == Knock.Down || knock == Knock.Falling) return;
-            StartFall(awayFromHit);
+            if (knock == Knock.Rising) { StartFall(awayFromHit); return; }
+            BeginDeath(awayFromHit);
         }
 
         void StartFall(Vector3 awayFromHit)

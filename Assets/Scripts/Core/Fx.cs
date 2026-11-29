@@ -710,6 +710,91 @@ namespace RobotArena
             return ps;
         }
 
+        /// <summary>
+        /// Flames licking out of a wrecked machine: rolling puffs that come out yellow-white,
+        /// turn orange and deep red as they climb, and cool into soot. Attached to a part,
+        /// so the fire rides along when the wreck falls. Stop it with Detach.
+        /// </summary>
+        public static ParticleSystem Burning(Transform parent, Vector3 pos, float size)
+        {
+            var assets = GameAssets.Get();
+            if (assets == null || parent == null) return null;
+            var ps = FxPool.AcquireContinuous("Burning");
+            Place(ps, pos, Quaternion.LookRotation(Vector3.up));
+            ps.transform.SetParent(parent, true);
+            Setup(ps, assets.FireBillow());
+            Billows(ps);
+            Spin(ps, 1.2f);
+            Drag(ps, 1.5f);
+            var m = ps.main;
+            m.loop = true;
+            m.duration = 1f;
+            m.simulationSpace = ParticleSystemSimulationSpace.World;
+            m.startLifetime = new ParticleSystem.MinMaxCurve(0.55f, 1.1f);
+            m.startSpeed = new ParticleSystem.MinMaxCurve(1.2f * size, 3.2f * size);
+            m.startSize = new ParticleSystem.MinMaxCurve(0.7f * size, 1.4f * size);
+            m.startRotation = new ParticleSystem.MinMaxCurve(0f, Mathf.PI * 2f);
+            m.startColor = Color.white;
+            m.gravityModifier = -0.25f;   // hot gas climbs
+            m.maxParticles = 120;
+            var shape = ps.shape;
+            shape.enabled = true;
+            shape.shapeType = ParticleSystemShapeType.Sphere;
+            shape.radius = 0.45f * size;
+            var col = ps.colorOverLifetime;
+            col.enabled = true;
+            var g = new Gradient();
+            g.SetKeys(
+                new[] { new GradientColorKey(new Color(1f, 0.92f, 0.65f), 0f), new GradientColorKey(new Color(1f, 0.5f, 0.12f), 0.25f),
+                        new GradientColorKey(new Color(0.55f, 0.13f, 0.03f), 0.55f), new GradientColorKey(new Color(0.12f, 0.1f, 0.09f), 1f) },
+                new[] { new GradientAlphaKey(0f, 0f), new GradientAlphaKey(1f, 0.08f), new GradientAlphaKey(0.85f, 0.55f), new GradientAlphaKey(0f, 1f) });
+            col.color = new ParticleSystem.MinMaxGradient(g);
+            SizeCurve(ps, 0.5f, 1.6f);
+            SetRate(ps, 26f);
+            ps.Play();
+            return ps;
+        }
+
+        /// <summary>
+        /// A burst line has let go: hydraulic fluid jets out of a joint in a hissing spray
+        /// that arcs down. Used when a destroyed walker's knee gives way.
+        /// </summary>
+        public static void Spurt(Vector3 pos, Vector3 dir, float size)
+        {
+            var assets = GameAssets.Get();
+            if (assets == null) return;
+            if (!FxPool.TryAcquire("Spurt", out var ps, out bool isNew)) return;
+            Place(ps, pos, Quaternion.LookRotation(dir.sqrMagnitude > 0.001f ? dir : Vector3.up));
+            if (isNew)
+            {
+                Setup(ps, assets.ParticleAlpha());
+                var sr = ps.GetComponent<ParticleSystemRenderer>();
+                sr.renderMode = ParticleSystemRenderMode.Stretch;
+                sr.velocityScale = 0.05f;
+                sr.lengthScale = 2f;
+                AlphaFade(ps, Color.white);
+                SizeCurve(ps, 0.6f, 1.8f);
+            }
+            var m = ps.main;
+            m.duration = 0.45f;
+            m.startLifetime = new ParticleSystem.MinMaxCurve(0.4f, 0.9f);
+            m.startSpeed = new ParticleSystem.MinMaxCurve(9f * size, 18f * size);
+            m.startSize = new ParticleSystem.MinMaxCurve(0.12f * size, 0.3f * size);
+            m.startColor = new ParticleSystem.MinMaxGradient(new Color(0.78f, 0.66f, 0.42f, 0.8f), new Color(0.45f, 0.38f, 0.28f, 0.7f));
+            m.gravityModifier = 1.6f;
+            var shape = ps.shape;
+            shape.enabled = true;
+            shape.shapeType = ParticleSystemShapeType.Cone;
+            shape.angle = 9f;
+            shape.radius = 0.08f * size;
+            // A spray that lasts a moment, not a single puff.
+            var e = ps.emission;
+            e.enabled = true;
+            e.SetBursts(System.Array.Empty<ParticleSystem.Burst>(), 0);
+            e.rateOverTime = 110f;
+            Play(ps, 1.4f);
+        }
+
         /// <summary>Stops a continuous effect, lets its particles fade, then removes it.</summary>
         public static void Detach(ParticleSystem ps, float linger = 3f)
         {

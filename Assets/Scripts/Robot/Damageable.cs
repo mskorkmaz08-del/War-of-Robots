@@ -174,6 +174,10 @@ namespace RobotArena
         void BlowOff(Transform part, Vector3 hitPoint, bool ownBlast = true)
         {
             if (part == null) return;
+            // A ram whose sleeve or rod goes with this part stops being driven, so it flies free.
+            foreach (var ram in GetComponentsInChildren<HydraulicRam>())
+                if ((ram.sleeve != null && ram.sleeve.IsChildOf(part)) || (ram.rod != null && ram.rod.IsChildOf(part)))
+                    ram.enabled = false;
             part.SetParent(null, true);
             var col = part.GetComponent<Collider>();
             if (col == null)
@@ -273,36 +277,17 @@ namespace RobotArena
         }
 
         /// <summary>
-        /// The other way to die: no blast, the power just goes. Every light on the machine
-        /// goes dark with a shower of sparks, and the wreck smokes. The collapse that follows
-        /// (see DeathSequence) carries the crash to the ground.
-        /// </summary>
-        public void PowerDown()
-        {
-            Vector3 c = Center;
-            var assets = GameAssets.Get();
-            Material off = assets != null ? assets.Paint(new Color(0.05f, 0.05f, 0.055f), 0.5f, 0.35f, false) : null;
-            foreach (var r in GetComponentsInChildren<Renderer>())
-            {
-                if (r is ParticleSystemRenderer || !r.enabled) continue;
-                var m = r.sharedMaterial;
-                // Only the self-lit parts (visors, vents, team lights) built by GameAssets.Glow.
-                if (m == null || off == null || !m.name.StartsWith("glow_")) continue;
-                r.sharedMaterial = off;
-                Fx.Sparks(r.bounds.center, Vector3.up + Random.insideUnitSphere * 0.5f, 6, 10f, 60f);
-            }
-            Fx.Sparks(c, Vector3.up, 30, 18f, 120f);
-            GameAudio.Play(Sfx.Sizzle, c, 0.8f, 0.8f);
-            GameAudio.Play(Sfx.MetalHit, c, 0.9f, 0.6f);
-            if (damageSmoke == null && smokePoint != null)
-                damageSmoke = Fx.SmokeTrail(smokePoint, 2.4f * size, new Color(0.1f, 0.1f, 0.1f, 0.75f));
-        }
-
-        /// <summary>
         /// Picks real parts of this robot that could plausibly tear loose in the blast
         /// (mid-sized pieces, not the hull itself) and throws them as burning wreckage.
         /// </summary>
-        void BreakApart(Vector3 centre)
+        void BreakApart(Vector3 centre) => TearOff(centre, Mathf.RoundToInt(4f + size * 1.5f));
+
+        /// <summary>
+        /// Throws up to <paramref name="count"/> of this robot's own mid-sized pieces nearest
+        /// a point (a blast inside the wreck). Legs and the joints the legs still move are
+        /// never taken, so a dying walker keeps whole legs to fall on.
+        /// </summary>
+        public int TearOff(Vector3 centre, int count)
         {
             var candidates = new List<Transform>();
             float robotSize = 1f;
@@ -313,30 +298,45 @@ namespace RobotArena
                 foreach (var r in all) rb.Encapsulate(r.bounds);
                 robotSize = rb.size.magnitude;
             }
-            // The wreck's joints are frozen: stop the rams so a torn-off cylinder flies free.
-            foreach (var ram in GetComponentsInChildren<HydraulicRam>()) ram.enabled = false;
+            var pinned = new List<Transform>();
+            var walker = GetComponent<WalkerLocomotion>();
+            if (walker != null)
+                foreach (var leg in walker.legs)
+                {
+                    pinned.Add(leg.hip); pinned.Add(leg.thigh); pinned.Add(leg.knee); pinned.Add(leg.shin); pinned.Add(leg.foot);
+                }
+            foreach (var ram in GetComponentsInChildren<HydraulicRam>())
+            {
+                if (!ram.enabled) continue;
+                pinned.Add(ram.anchorA); pinned.Add(ram.anchorB);
+            }
             foreach (var r in all)
             {
                 if (r.GetComponent<MeshFilter>() == null) continue;
                 float s = r.bounds.size.magnitude;
                 if (s < 0.9f || s > robotSize * 0.33f) continue;
+                bool holdsLeg = false;
+                foreach (var p in pinned) if (p != null && p.IsChildOf(r.transform)) { holdsLeg = true; break; }
+                if (holdsLeg) continue;
                 candidates.Add(r.transform);
             }
             // Throw the pieces nearest the blast first, plus a little luck.
             var key = new Dictionary<Transform, float>();
             foreach (var t in candidates) key[t] = Vector3.Distance(t.position, centre) * Random.Range(0.7f, 1.3f);
             candidates.Sort((a, b) => key[a].CompareTo(key[b]));
-            int count = Mathf.Min(candidates.Count, Mathf.RoundToInt(4f + size * 1.5f));
-            for (int i = 0; i < count; i++)
+            int thrown = 0;
+            for (int i = 0; i < candidates.Count && thrown < count; i++)
             {
                 var part = candidates[i];
-                if (part == null) continue;
+                if (part == null || !part.IsChildOf(transform)) continue;
                 // A part that is still inside another thrown part goes with it.
                 bool insideThrown = false;
                 for (int j = 0; j < i; j++) if (candidates[j] != null && part.IsChildOf(candidates[j])) insideThrown = true;
                 if (insideThrown) continue;
                 BlowOff(part, centre, false);
+                thrown++;
             }
+            return thrown;
         }
 
         void OnCollisionEnter(Collision collision)

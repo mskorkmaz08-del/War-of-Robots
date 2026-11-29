@@ -279,7 +279,7 @@ namespace RobotArena
             }
             // Heavy side-to-side weight shift onto the standing foot.
             if (grounded)
-                targetUp = Quaternion.AngleAxis(-weightShift * (legs.Length <= 2 ? 3f : 0.8f), flatForward) * targetUp;
+                targetUp = Quaternion.AngleAxis(-weightShift * (legs.Length <= 2 ? 1.1f : 0.35f), flatForward) * targetUp;
             // The walk cycle nods the hull forward on each push-off and back as the heel strikes.
             if (grounded && Mathf.Abs(gaitPitch) > 0.01f)
                 targetUp = Quaternion.AngleAxis(gaitPitch, Vector3.Cross(Vector3.up, flatForward)) * targetUp;
@@ -325,7 +325,7 @@ namespace RobotArena
             }
             if (jumpCrouch > 0f) wanted *= 0.3f;
             // Momentum from the gait: each push-off drives the hull on, each heel strike checks it.
-            if (grounded) wanted *= 1f + gaitSurge * (0.14f + 0.12f * bounce);
+            if (grounded) wanted *= 1f + gaitSurge * (0.05f + 0.05f * bounce);
             if (sprintBoost && jetThrottle > 0.01f && grounded)
             {
                 // Charge: a longer, faster stride driven by the back thrusters as they spool up.
@@ -555,13 +555,13 @@ namespace RobotArena
                     Footfall(leg);
                 }
             }
-            float amp = (0.16f + 0.26f * bounce) * SizeScale * moving01;
+            float amp = (0.08f + 0.12f * bounce) * SizeScale * moving01;
             float newBob = Mathf.Lerp(gaitBob, rise * amp, 1f - Mathf.Exp(-14f * dt));
             gaitBobVel = dt > 0f ? (newBob - gaitBob) / dt : 0f;
             gaitBob = newBob;
             float wantSurge = swingers > 0 ? surge / swingers * moving01 : 0f;
             gaitSurge = Mathf.Lerp(gaitSurge, wantSurge, 1f - Mathf.Exp(-12f * dt));
-            gaitPitch = gaitSurge * (1.2f + 1.5f * bounce);
+            gaitPitch = gaitSurge * (0.45f + 0.55f * bounce);
             float swingCount = Mathf.Max(1f, legs.Length * 0.5f);
             weightShift = Mathf.Lerp(weightShift, Mathf.Clamp(shift / swingCount, -1f, 1f), 1f - Mathf.Exp(-3f * dt));
         }
@@ -612,10 +612,10 @@ namespace RobotArena
             float pace = Mathf.Clamp01(new Vector3(Compat.GetVelocity(rb).x, 0f, Compat.GetVelocity(rb).z).magnitude / Mathf.Max(1f, walkSpeed));
             GameAudio.Play(Sfx.Footstep, p, Mathf.Lerp(0.8f, 1f, heavy), Random.Range(0.93f, 1.03f) * Mathf.Lerp(1.08f, 0.82f, heavy));
             Fx.Dust(p, (1.0f + 0.6f * heavy + 0.4f * bounce * pace) * Fx.FootDust);
-            FollowCamera.Shake((0.06f + 0.05f * SizeScale) * (1f + 0.5f * bounce * pace), p, 100f);
+            FollowCamera.Shake((0.025f + 0.02f * SizeScale) * (1f + 0.3f * bounce * pace), p, 100f);
             // The hull settles under its weight on every footfall (heavier robots, harder steps;
             // bouncy ones come down from higher and sink deeper).
-            dipVel += (0.6f + 0.9f * pace) * SizeScale * (1f + 0.8f * bounce);
+            dipVel += (0.25f + 0.35f * pace) * SizeScale * (1f + 0.4f * bounce);
             Explosions.ApplyForce(p, 5f, 3f, GetComponent<Damageable>());
         }
 

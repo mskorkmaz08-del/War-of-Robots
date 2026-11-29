@@ -25,6 +25,12 @@ namespace RobotArena
         bool broken;
         float nextSpark, nextSmoke;
         EnergyShell wall;
+        // The two hinged wings: folded over the shield's face while walking, swung out to
+        // the sides when bracing (they're built open, swept back, in the model).
+        Transform wingL, wingR;
+        Quaternion wingLRest, wingRRest;
+        float open01;
+        const float FoldAngle = 202f;   // 180 + the 22 degree sweep the model is built with
 
         /// <summary>For the HUD: 0..1, or 0 while broken.</summary>
         public float Shield01 => broken ? 0f : shieldHp / ShieldMax;
@@ -39,7 +45,12 @@ namespace RobotArena
         {
             base.Start();
             foreach (var t in GetComponentsInChildren<Transform>())
-                if (t.name == "Shield" && t.GetComponent<MeshFilter>() != null) { shield = t; break; }
+            {
+                if (t.name == "Shield" && t.GetComponent<MeshFilter>() != null && shield == null) shield = t;
+                else if (t.name == "ShieldWingL" && wingL == null) { wingL = t; wingLRest = t.localRotation; }
+                else if (t.name == "ShieldWingR" && wingR == null) { wingR = t; wingRRest = t.localRotation; }
+            }
+            PoseWings(0f);
             if (shield != null)
             {
                 shieldBounds = shield.GetComponent<MeshFilter>().sharedMesh.bounds;
@@ -53,6 +64,15 @@ namespace RobotArena
         {
             base.Update();
             if (self == null || self.IsDead) return;
+            // Wings swing out fast when bracing and fold back slower afterwards.
+            float want = Active && !broken ? 1f : 0f;
+            float was = open01;
+            open01 = Mathf.MoveTowards(open01, want, Time.deltaTime * (want > open01 ? 2.6f : 1.2f));
+            if (open01 != was)
+            {
+                PoseWings(open01);
+                if (was == 0f || open01 == 1f) GameAudio.Play(Sfx.MetalHit, shield != null ? shield.position : transform.position, 0.6f, 1.3f);
+            }
             if (broken)
             {
                 if (Time.time >= brokenUntil) Restore(0.6f);
@@ -88,7 +108,29 @@ namespace RobotArena
             return amount * Bleed + through;
         }
 
-        bool OnShield(Vector3 point) => shieldBounds.Contains(shield.InverseTransformPoint(point));
+        bool OnShield(Vector3 point)
+        {
+            Vector3 p = shield.InverseTransformPoint(point);
+            if (shieldBounds.Contains(p)) return true;
+            // Open wings widen the shield to the sides.
+            if (open01 > 0.8f)
+            {
+                var wide = shieldBounds;
+                wide.Expand(new Vector3(shieldBounds.size.x * 1.9f, 0f, 0.6f));
+                return wide.Contains(p);
+            }
+            return false;
+        }
+
+        /// <summary>0 = wings folded over the face, 1 = open to the sides.</summary>
+        void PoseWings(float t)
+        {
+            float e = t * t * (3f - 2f * t);
+            float fold = FoldAngle * (1f - e);
+            // Right wing swings forward (towards +z) as it folds, the left one mirrors it.
+            if (wingR != null) wingR.localRotation = wingRRest * Quaternion.Euler(0f, -fold, 0f);
+            if (wingL != null) wingL.localRotation = wingLRest * Quaternion.Euler(0f, fold, 0f);
+        }
 
         bool FromFront(Vector3 point)
         {

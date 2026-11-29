@@ -200,7 +200,57 @@ def walker_leg(R, s, hip, ank, thigh_len, shin_len, ankle_z, k=1.0, st=None, tag
     R.frames[S_] = frame_look(U((knee + ank) / 2), U(ank - knee), (0, 0, 1)); R.parents[S_] = S_
 
     # ---------------- FOOT (at the ankle, yaw only) ----------------
+    def digi_foot():
+        # Digitigrade: the ankle rides high and a long armoured pastern runs down and
+        # forward to a toe knuckle, so the machine stands on its toes with a rear spur
+        # for support. Built at the ankle, like the flat foot.
+        g = -ankle_z
+        fl, fw = o['foot_len'] * k, o['foot_w'] * k
+        kn = Vector((0, 0.62 * ankle_z * fl / k, g + 0.62 * k))       # toe knuckle
+        drum(F, (0, 0, 0), (1, 0, 0), 0.62 * k, 1.1 * k, bolts=6)
+        # Pastern: a box girder from the ankle to the knuckle with a front armour plate
+        ax = (kn - Vector((0, 0, 0))).normalized()
+        Mp = Matrix.Translation(kn * 0.5) @ Vector((0, 0, 1)).rotation_difference(ax).to_matrix().to_4x4()
+        ln = kn.length
+        armour(F, 'Dark', boxpts((0.95 * fw, 0.8 * k, ln + 0.4 * k), ch=0.22 * k, taper=(1.0, 1.0)), Mp, bevel=0.04, seams=False, groove=None, name='Pastern')
+        pts = sec(-ln / 2 + 0.1, 0.72 * fw, 0.16 * k, 0.14 * k, 0, 0.5 * k) + sec(ln / 2 - 0.1, 0.66 * fw, 0.14 * k, 0.12 * k, 0, 0.46 * k) + \
+              [(0, 0.85 * k, 0.0), (0, 0.8 * k, ln * 0.3)]
+        armour(F, 'Primary', pts, Mp, bevel=0.05, seam_min=0.5, name='PasternGuard')
+        stripe(F, Mp @ Mx((0, 0.62 * k, -ln * 0.1), (0, 0, 0)), 0.14 * k, ln * 0.5)
+        for xs in (-1, 1):
+            slab(F, 'Secondary', [(-0.45 * k, ln / 2 - 0.1), (0.42 * k, ln / 2 - 0.25), (0.35 * k, -ln / 2 + 0.2), (-0.4 * k, -ln / 2 + 0.1)],
+                 0.14 * k, Mp @ Mx((xs * 0.52 * fw, 0, 0), (0, 0, 90)), bevel=0.03, seam_min=0.4, name='PasternSide')
+        piston(F, Vector((0, -0.55 * k, -0.2 * k)), kn + Vector((0, -0.45 * k, 0.35 * k)), 0.11 * k)
+        # Knuckle drum and three splayed toes with hinged tips
+        drum(F, kn, (1, 0, 0), 0.5 * k, 1.05 * fw, bolts=6)
+        for i in (-1, 0, 1):
+            ang = i * 24
+            base = kn + Vector((i * 0.32 * fw, 0.1 * k, 0))
+            Mt_ = Matrix.Translation(Vector((base.x, base.y, g))) @ Matrix.Rotation(math.radians(-ang), 4, 'Z')
+            tl = 1.35 * fl * (1.0 if i == 0 else 0.85)
+            pts = sec(0.05, 0.3 * fw, tl * 0.5, 0.1 * fw, 0, tl * 0.5) + sec(0.7 * k, 0.26 * fw, tl * 0.38, 0.1 * fw, 0, tl * 0.4) + \
+                  [(0, tl * 1.05, 0.12 * k), (0, tl * 0.98, 0.4 * k)]
+            armour(F, 'Secondary', pts, Mt_, bevel=0.05, seam_min=0.4, name='Toe')
+            armour(F, 'Primary', sec(0.55 * k, 0.2 * fw, tl * 0.3, 0.08 * fw, 0, tl * 0.45) + sec(0.82 * k, 0.15 * fw, tl * 0.24, 0.06 * fw, 0, tl * 0.42),
+                   Mt_, bevel=0.03, seam_min=0.3, name='ToeCap')
+            armour(F, 'Rubber', sec(0.0, 0.28 * fw, tl * 0.48, 0.1 * fw, 0, tl * 0.5) + sec(0.09, 0.28 * fw, tl * 0.48, 0.1 * fw, 0, tl * 0.5), Mt_,
+                   bevel=0.02, seams=False, groove=None, name='Tread')
+            # Toe knuckle link from the knuckle drum down to the toe
+            armour(F, 'Dark', [tuple(base + Vector((dx, dy, dz))) for dx in (-0.14 * fw, 0.14 * fw) for dy, dz in ((-0.25 * k, 0.25 * k), (0.25 * k, 0.25 * k))] +
+                   [tuple(Mt_ @ Vector((dx, dy, 0.4 * k))) for dx in (-0.14 * fw, 0.14 * fw) for dy in (0.0, 0.5 * k)], bevel=0.02, seams=False, groove=None, name='ToeLink')
+        # Rear spur: a braced claw from the ankle back down to the ground
+        sp = Vector((0, -0.95 * fl, g))
+        axs = (sp - Vector((0, 0, -0.2 * k))).normalized()
+        Ms_ = Matrix.Translation((sp + Vector((0, 0, -0.2 * k))) * 0.5) @ Vector((0, 0, 1)).rotation_difference(axs).to_matrix().to_4x4()
+        lns = (sp - Vector((0, 0, -0.2 * k))).length
+        armour(F, 'Secondary', boxpts((0.8 * fw, 0.75 * k, lns), ch=0.2 * k, taper=(0.75, 0.7)), Ms_, bevel=0.04, seam_min=0.4, name='Spur')
+        armour(F, 'Rubber', sec(g, 0.42 * fw, 0.45 * k, 0.12 * k, 0, -0.95 * fl) + sec(g + 0.1, 0.42 * fw, 0.45 * k, 0.12 * k, 0, -0.95 * fl), bevel=0.02, seams=False, groove=None, name='SpurPad')
+        hose(F, [(-s * 0.4 * k, -0.4 * k, -0.2 * k), (-s * 0.5 * k, 0.1 * k, g * 0.5), (-s * 0.35 * k, kn.y - 0.3 * k, kn.z + 0.3 * k)], 0.07 * k)
+        lamp(F, Mp @ Mx((0, 0.6 * k, ln * 0.32)), 0.3 * k, 0.09 * k)
+
     def foot():
+        if o.get('digi'):
+            return digi_foot()
         g = -ankle_z
         fl, fw = o['foot_len'] * k, o['foot_w'] * k
         drum(F, (0, 0, 0), (1, 0, 0), 0.6 * k, 1.0 * k, bolts=6)
@@ -240,8 +290,9 @@ def walker_leg(R, s, hip, ank, thigh_len, shin_len, ankle_z, k=1.0, st=None, tag
     na = o['ankle_rams']
     xs_a = (0,) if na == 1 else (-0.5 * k, 0.5 * k)
     for i, xo in enumerate(xs_a):
+        foot_pin = (xo, -0.95 * k * o['foot_len'] * fy, -ankle_z + 1.0 * k) if not o.get('digi') else (xo, -0.75 * k, -0.55 * ankle_z)
         live_ram(R, 'RamAnkle%s%d' % (L, i), Ms, (xo, -0.97 * k, 0.1 * hs), S_,
-                 Matrix.Translation(ank), (xo, -0.95 * k * o['foot_len'] * fy, -ankle_z + 1.0 * k), F, 0.15 * k)
+                 Matrix.Translation(ank), foot_pin, F, 0.15 * k)
     R.anchor('Hip' + L, hip, 'Root')
     R.leg(L, hip, ank, o['bend'])
     return knee, Mt, Ms

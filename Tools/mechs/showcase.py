@@ -60,6 +60,20 @@ else:
         else:
             place(W.tesla_coil if i == 0 else W.tesla_bank, a, sc[2], side)
 
+# FOLD=1: shield wings folded over the face, as the game shows them while walking
+if os.environ.get('FOLD') == '1':
+    sweep = R.extra.get('shieldWings', {}).get('sweep', 0)
+    for part, side in (('ShieldWingL', -1), ('ShieldWingR', 1)):
+        fr = R.frames.get(part)
+        if fr is None:
+            continue
+        o = fr[0] if isinstance(fr, (tuple, list)) else fr['origin'] if isinstance(fr, dict) else None
+        u = Vector(o)
+        hinge = Vector((u.x, u.z, u.y))
+        M = Matrix.Translation(hinge) @ Matrix.Rotation(math.radians(side * (180 + sweep)), 4, 'Z') @ Matrix.Translation(-hinge)
+        for ob in ml.PARTS.get(part, []):
+            ob.data.transform(M)
+
 stand = R.stand if not wheeled else ns['STAND']
 tz = {'arachne': 5.0, 'mammoth': 6.5}.get(robot.lower(), stand + (1.8 if wheeled else 0.3))
 dist = float(os.environ.get('DIST', '40' if not wheeled else '32'))

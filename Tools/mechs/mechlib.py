@@ -12,7 +12,7 @@ Building blocks:
   tube()   - hoses and cables along a curve
 Normals are split by angle on export, so bevels and sharp breaks catch the light.
 """
-import bpy, bmesh, math, struct, json
+import os, bpy, bmesh, math, struct, json
 from mathutils import Vector, Matrix
 
 MATS = ['Primary', 'Secondary', 'Dark', 'Metal', 'Chrome', 'Accent', 'Glow', 'Black', 'Rubber', 'Hot']
@@ -23,6 +23,11 @@ PREVIEW = {
     'Glow': ((0.3, 0.85, 1.0), 0.0, 0.3), 'Black': ((0.012, 0.012, 0.014), 0.5, 0.55),
     'Rubber': ((0.02, 0.02, 0.02), 0.0, 0.85), 'Hot': ((1.0, 0.4, 0.1), 0.0, 0.3),
 }
+# Preview a robot in its own factory paint: PAINT="r,g,b;r,g,b;r,g,b" (primary; secondary; accent)
+if os.environ.get('PAINT'):
+    _p = [tuple(float(x) for x in c.split(',')) for c in os.environ['PAINT'].split(';')]
+    for _n, _c in zip(('Primary', 'Secondary', 'Accent'), _p):
+        PREVIEW[_n] = (_c, PREVIEW[_n][1], PREVIEW[_n][2])
 
 # ---------------------------------------------------------------------------
 # Scene and materials

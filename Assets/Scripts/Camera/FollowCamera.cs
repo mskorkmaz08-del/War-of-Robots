@@ -91,6 +91,14 @@ namespace RobotArena
             // High enough to see over the robot's shoulders instead of having it block the view.
             height = h * 0.22f;
             shoulder = Mathf.Clamp(h * 0.3f, 3f, 8f);
+            if (DevLow)
+            {
+                // Testing aid: a low, centred, further-back view that shows the whole legs.
+                lookHeight *= 0.45f;
+                height = 0f;
+                shoulder = 0f;
+                distance *= 1.4f;
+            }
         }
 
         /// <summary>Rotates the view (degrees). Called by mouse, touch drag and gamepad.</summary>
@@ -113,6 +121,8 @@ namespace RobotArena
         public static bool AssistOff;
         /// <summary>Testing aid ("?campitch=" / "?camyaw="): starting view angle for filming the legs.</summary>
         public static float DevPitch = float.NaN, DevYaw;
+        /// <summary>Testing aid ("?camlow"): frames the robot low and centred so the legs show.</summary>
+        public static bool DevLow;
 
         public void Assist(Vector3 point, float strength)
         {

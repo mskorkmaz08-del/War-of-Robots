@@ -20,6 +20,7 @@ namespace RobotArena
             // "?campitch=40&camyaw=90": the view starts tilted down / from the side to film the legs.
             if (ReadInt(url, "campitch=", out int cp)) FollowCamera.DevPitch = cp;
             if (ReadInt(url, "camyaw=", out int cy)) FollowCamera.DevYaw = cy;
+            if (url.Contains("camlow")) FollowCamera.DevLow = true;
             int i = url.IndexOf("capture=");
             if (i < 0) return;
             int j = i + 8, k = j;

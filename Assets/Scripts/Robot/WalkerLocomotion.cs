@@ -161,19 +161,44 @@ namespace RobotArena
         // Drive along the ground: a shove from the push-off, a check as the heel strikes.
         static readonly float[] Surge = { 0f, 0.7f, 0.2f, 1f, 0.45f, 0.35f, 0.7f, -0.25f, 0.9f, -0.7f, 1f, -0.5f };
 
+        /// <summary>
+        /// Reads a keyframe curve with a smooth monotone spline through the keys (Fritsch-Carlson):
+        /// it keeps moving through each key instead of easing to a stop at every one, which made the
+        /// legs move in stop-start jerks, and it never overshoots between keys.
+        /// </summary>
         static float Key(float[] k, float t)
         {
             t = Mathf.Clamp01(t);
-            for (int i = 0; i + 3 < k.Length; i += 2)
+            int n = k.Length / 2;
+            if (t <= k[0]) return k[1];
+            if (t >= k[(n - 1) * 2]) return k[n * 2 - 1];
+            int i = 0;
+            while (i < n - 2 && t > k[(i + 1) * 2]) i++;
+            float x0 = k[i * 2], y0 = k[i * 2 + 1], x1 = k[i * 2 + 2], y1 = k[i * 2 + 3];
+            float h = Mathf.Max(1e-4f, x1 - x0);
+            float d = (y1 - y0) / h;
+            float m0 = Slope(k, i, n), m1 = Slope(k, i + 1, n);
+            if (Mathf.Abs(d) < 1e-6f) { m0 = 0f; m1 = 0f; }
+            else
             {
-                if (t <= k[i + 2])
-                {
-                    float u = (t - k[i]) / Mathf.Max(1e-4f, k[i + 2] - k[i]);
-                    u = u * u * (3f - 2f * u);
-                    return Mathf.Lerp(k[i + 1], k[i + 3], u);
-                }
+                float a = m0 / d, b = m1 / d;
+                if (a < 0f) m0 = 0f;
+                if (b < 0f) m1 = 0f;
+                float s2 = a * a + b * b;
+                if (s2 > 9f) { float tau = 3f / Mathf.Sqrt(s2); m0 = tau * a * d; m1 = tau * b * d; }
             }
-            return k[k.Length - 1];
+            float u = (t - x0) / h, u2 = u * u, u3 = u2 * u;
+            return (2f * u3 - 3f * u2 + 1f) * y0 + (u3 - 2f * u2 + u) * h * m0 + (-2f * u3 + 3f * u2) * y1 + (u3 - u2) * h * m1;
+        }
+
+        /// <summary>The curve's slope at key j: the mean of the segments either side, flat at a peak or dip.</summary>
+        static float Slope(float[] k, int j, int n)
+        {
+            float dl = j > 0 ? (k[j * 2 + 1] - k[j * 2 - 1]) / Mathf.Max(1e-4f, k[j * 2] - k[j * 2 - 2]) : float.NaN;
+            float dr = j < n - 1 ? (k[j * 2 + 3] - k[j * 2 + 1]) / Mathf.Max(1e-4f, k[j * 2 + 2] - k[j * 2]) : float.NaN;
+            if (float.IsNaN(dl)) return dr;
+            if (float.IsNaN(dr)) return dl;
+            return dl * dr <= 0f ? 0f : 0.5f * (dl + dr);
         }
 
         // Knock-down: only a very heavy hit puts a giant on the ground.
@@ -201,7 +226,7 @@ namespace RobotArena
         // foot is down for a little under half, so between steps there is a brief moment with
         // both feet off the ground: a short float, not a jump (a jog's duty factor is ~0.4-0.45).
         float SwingFraction => Mathf.Lerp(Biped ? 0.40f + 0.03f * bounce : Mathf.Lerp(0.40f, 0.48f, bounce),
-                                          Biped ? 0.555f : 0.5f, run01);
+                                          Biped ? 0.6f : 0.5f, run01);
         float LegLength => thighLength + shinLength;
 
         public override bool IsGrounded => grounded;
@@ -223,6 +248,17 @@ namespace RobotArena
             // The upper body aims all the way round on its own: the hips go where it walks.
             var turret = GetComponent<Turret>();
             if (turret != null) turret.maxYaw = 180f;
+            // Two legs stand tall, the knees only a little bent (hip to ankle about 0.86 of the
+            // leg), as a heavy machine carries its weight on its bones, not its knee actuators.
+            if (Biped && legs.Length > 0)
+            {
+                float hipY = 0f;
+                foreach (var leg in legs) hipY += leg.hip.position.y - transform.position.y;
+                hipY /= legs.Length;
+                float reach = standHeight + hipY - ankleHeight;
+                float want = 0.86f * LegLength;
+                if (reach > 0f && reach < want) standHeight += want - reach;
+            }
             foreach (var leg in legs)
             {
                 Vector3 home = FootHome(leg, Vector3.zero);
@@ -713,7 +749,7 @@ namespace RobotArena
             run01 = Mathf.Lerp(run01, runTarget, 1f - Mathf.Exp(-1.5f * dt));
             // Walking, the knees stay a little bent under the weight (people walk on nearly straight
             // legs; a machine this heavy sags a touch more). Not a crouch: that reads as tiptoeing.
-            walkCrouch = Mathf.Lerp(walkCrouch, moving01 * 0.035f * standHeight, 1f - Mathf.Exp(-2.5f * dt));
+            walkCrouch = Mathf.Lerp(walkCrouch, moving01 * (Biped ? 0.012f : 0.035f) * standHeight, 1f - Mathf.Exp(-2.5f * dt));
 
             // Stride: as long as the legs allow without splaying (the leg swings no further than
             // about 28 degrees either side of straight down walking, 33 running, much as people's do),
@@ -726,6 +762,9 @@ namespace RobotArena
             stanceMax = Mathf.Max(stanceMax, 0.8f);
             float minRate = 0.2f;
             float maxRate = 1f / (Mathf.Max(stepDuration, 0.4f) * 2.1f);
+            // Climbing or descending, the steps get shorter: so does the pace, rather than
+            // scurrying. A heavy machine slows down on a hill.
+            maxRate *= Mathf.Lerp(1f, 0.55f, Mathf.Clamp01(Mathf.Abs(GradeAlong(dir)) / 0.7f));
             if (sprintBoost && IsBoosting) maxRate *= 1.45f;
             // Fastest the body can go with these legs: steeper ground, shorter strides, slower walk.
             strideSpeedCap = Mathf.Max(2f, stanceMax * maxRate / (1f - sf) * 1.05f);
@@ -769,7 +808,9 @@ namespace RobotArena
                     {
                         leg.swinging = true;
                         leg.planted = false;
-                        leg.stepFrom = leg.footPos;
+                        // It leaves from where the rolled-up foot is (heel raised, on its toes),
+                        // not from where it stood flat, so the ankle carries straight on.
+                        leg.stepFrom = StanceAnkle(leg) - Vector3.up * ankleHeight;
                     }
                     leg.stepT = s;
                     Vector3 legLead = leadLocal;
@@ -782,8 +823,12 @@ namespace RobotArena
                     for (int tries = 0; ; tries++)
                     {
                         leg.stepTo = FootHome(leg, lead, out leg.stepNormal);
-                        if (tries >= 4 || hipY - (leg.stepTo.y + ankleHeight) >= minDrop) break;
-                        lead *= 0.6f;
+                        // Also within the leg's reach (with the knee still a little bent): a foot
+                        // sent further would land with the leg locked straight and then snap.
+                        bool tooHigh = hipY - (leg.stepTo.y + ankleHeight) < minDrop;
+                        bool tooFar = Vector3.Distance(leg.hip.position, leg.stepTo + Vector3.up * ankleHeight) > 0.95f * legMax;
+                        if (tries >= 6 || (!tooHigh && !tooFar)) break;
+                        lead *= tooHigh ? 0.6f : 0.85f;
                     }
                     // Over the edge of a drop the ground can be out of reach: the foot reaches
                     // as far as the leg goes instead of stretching down to the bottom.
@@ -831,7 +876,7 @@ namespace RobotArena
             // it comes down on the other leg: about 6% of the leg's length from low to high.
             float u = Mathf.Repeat((gaitPhase - sf) * 2f, 1f);   // 0 = a foot lands .. 1 = the next one lands
             float runRise = RunRise(u, 2f * (1f - sf));
-            float runAmp = (Biped ? 0.02f : 0.034f) * bobRef * moving01;
+            float runAmp = (Biped ? 0.038f : 0.034f) * bobRef * moving01;   // running it does leave the ground a little each stride
             float wantBob = Mathf.Lerp(rise * amp, runRise * runAmp, run01);
             float newBob = Mathf.Lerp(gaitBob, wantBob, 1f - Mathf.Exp(-14f * dt));
             float newBobVel = dt > 0f ? (newBob - gaitBob) / dt : 0f;
@@ -1042,6 +1087,22 @@ namespace RobotArena
             float slap = -7f * (1f - Smooth(sp / 0.12f));
             float heel = 26f * Smooth((sp - 0.6f) / 0.4f);
             return (slap + heel) * gaitMoving * Mathf.Lerp(1f, -0.7f, backward01);
+        }
+
+        /// <summary>Where the ankle of a planted foot is, with the foot rolled on its toe or heel.</summary>
+        Vector3 StanceAnkle(Leg leg)
+        {
+            Vector3 ankle = leg.footPos + Vector3.up * ankleHeight;
+            if (!grounded) return ankle;
+            float pitch = StancePitch(leg);
+            if (Mathf.Abs(pitch) <= 0.1f) return ankle;
+            Vector3 flatForward = Vector3.ProjectOnPlane(transform.forward, Vector3.up);
+            Quaternion yaw = Quaternion.LookRotation(flatForward.sqrMagnitude > 0.001f ? flatForward : Vector3.forward, Vector3.up);
+            Quaternion ground = Quaternion.FromToRotation(Vector3.up, leg.groundNormal) * yaw;
+            Quaternion footRot = ground * Quaternion.Euler(pitch, 0f, 0f);
+            float toe = Mathf.Max(0.6f, ankleHeight * 0.95f);
+            Vector3 pivot = leg.footPos + ground * new Vector3(0f, 0f, pitch > 0f ? toe : -toe * 0.8f);
+            return pivot + (footRot * Quaternion.Inverse(ground)) * (ankle - pivot);
         }
 
         /// <summary>Two-bone IK: places thigh, knee, shin and foot between hip and foot target.</summary>

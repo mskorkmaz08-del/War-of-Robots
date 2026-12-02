@@ -29,6 +29,7 @@ namespace RobotArena
         RobotCommands commands;
         Turret turret;
         bool walker;
+        bool legged;   // walks on legs (not hovering): a light push walks, a full push runs
         bool reversing;
         Vector3 latchedDir;
         Vector2 latchedStick;
@@ -38,6 +39,7 @@ namespace RobotArena
             commands = GetComponent<RobotCommands>();
             turret = GetComponent<Turret>();
             walker = GetComponent<WalkerLocomotion>() != null || GetComponent<HoverLocomotion>() != null;
+            legged = GetComponent<WalkerLocomotion>() != null;
             // The player's guns swing faster so shots line up while moving.
             if (turret != null)
             {
@@ -155,6 +157,16 @@ namespace RobotArena
         }
 
         /// <summary>
+        /// How hard a walker is driven for a stick push: most of the stick's travel is a walk
+        /// (half speed at about three quarters out), and only pushing it all the way runs.
+        /// </summary>
+        static float WalkerStick(float mag)
+        {
+            float s = Mathf.Clamp01((mag - 0.12f) / 0.83f);
+            return s < 0.7f ? Mathf.Lerp(0.15f, 0.5f, s / 0.7f) : Mathf.Lerp(0.5f, 1f, (s - 0.7f) / 0.3f);
+        }
+
+        /// <summary>
         /// Turns the stick (relative to the camera) into movement. Walkers walk in that direction
         /// (forward, back or sideways), their hips turning to face it, while the upper body
         /// aims where you look. Wheeled robots
@@ -202,12 +214,12 @@ namespace RobotArena
             if (walker)
             {
                 commands.hasMove = true;
-                commands.move = wanted * mag;
+                commands.move = wanted * (legged ? WalkerStick(mag) : mag);
                 // The hips turn to face the way the stick points and the legs always walk
                 // forward (sideways and back too); the torso keeps aiming where you look.
                 commands.hasFace = true;
                 commands.face = camFwd;
-                commands.throttle = Vector3.Dot(wanted, fwd) * mag;
+                commands.throttle = Vector3.Dot(wanted, fwd) * (legged ? WalkerStick(mag) : mag);
                 commands.steer = 0f;
                 return;
             }

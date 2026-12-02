@@ -16,6 +16,16 @@ namespace RobotArena
         public readonly List<Vector3> n = new List<Vector3>(4096);
         public readonly List<Color32> c = new List<Color32>(4096);
         public readonly List<int> t = new List<int>(8192);
+        /// <summary>Texture coordinates, only for leaf-card meshes (null otherwise).</summary>
+        public List<Vector2> uv;
+
+        /// <summary>Adds texture coordinates for the vertices from baseIndex on (earlier vertices get zeros).</summary>
+        public void AddUV(Vector2[] coords, int baseIndex)
+        {
+            if (uv == null) uv = new List<Vector2>(v.Count + coords.Length);
+            while (uv.Count < baseIndex) uv.Add(Vector2.zero);
+            uv.AddRange(coords);
+        }
 
         Matrix4x4 m = Matrix4x4.identity;
         Quaternion rot = Quaternion.identity;
@@ -334,6 +344,11 @@ namespace RobotArena
             mesh.SetVertices(v);
             mesh.SetNormals(n);
             mesh.SetColors(c);
+            if (uv != null)
+            {
+                while (uv.Count < v.Count) uv.Add(Vector2.zero);
+                mesh.SetUVs(0, uv);
+            }
             mesh.SetTriangles(t, 0);
             mesh.RecalculateBounds();
             return mesh;

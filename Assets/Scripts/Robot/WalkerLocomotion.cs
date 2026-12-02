@@ -115,6 +115,7 @@ namespace RobotArena
         float staggerTime;
         Vector3 prevFlatVel, smoothAccel;
         bool legPush;
+        bool airJetted;      // the jets lifted it off this time: it is coming down from a jump
         float SizeScale => Mathf.Max(0.6f, standHeight / 7f);
         float gaitBobVel;    // how fast the walk cycle is moving the hull up or down (fed to the stance spring)
         float gaitSurge;     // -1..1: braking on the heel strike, driving on the push-off
@@ -532,6 +533,7 @@ namespace RobotArena
             bool thrusting = boosting && (sprintBoost || jumpCrouch <= 0f);
             jetThrottle = Mathf.MoveTowards(jetThrottle, thrusting ? 1f : 0f, dt * (thrusting ? 3f : 4.5f));
             jetTime = thrusting ? jetTime + dt : 0f;
+            if (!sprintBoost && thrusting) airJetted = true;
             if (!sprintBoost && jetThrottle > 0.001f && jumpCrouch <= 0f && (boosting || !grounded))
             {
                 // Extra push for the first moments of a jump, while the legs are still kicking off.
@@ -549,7 +551,7 @@ namespace RobotArena
             float cDip = 2f * (landHold > 0f || landStun > 0f ? 0.95f : 0.5f) * Mathf.Sqrt(kDip);
             dipVel += (-kDip * (bodyDip - dipTarget) - cDip * dipVel) * dt;
             bodyDip += dipVel * dt;
-            float maxDip = standHeight * 0.22f;
+            float maxDip = standHeight * 0.32f;
             if (bodyDip > maxDip) { bodyDip = maxDip; dipVel = Mathf.Min(dipVel, 0f); }
             if (bodyDip < -0.5f) { bodyDip = -0.5f; dipVel = Mathf.Max(dipVel, 0f); }
             landStun -= dt;
@@ -559,31 +561,59 @@ namespace RobotArena
 
         void Land(float fallSpeed)
         {
-            if (fallSpeed < 3f) return;
+            bool fromJump = airJetted && airTime > 0.5f;
+            airJetted = false;
+            if (fallSpeed < 3f && !fromJump) return;
             Vector3 pos = new Vector3(rb.position.x, groundY, rb.position.z);
-            float strength = Mathf.Clamp01((fallSpeed - 3f) / 17f);   // a hop ~0, a drop off a hill 1
-            // The legs take the impact: the hull keeps sinking on bending knees, holds there
-            // while the weight settles, then the hydraulics push it back up (see UpdateLanding).
+            // How hard it came down: from the fall speed (a hop ~0, a drop off a hill 1). Coming
+            // down from a jump, the full weight of the machine slams in: always a big landing.
+            float strength = Mathf.Clamp01((fallSpeed - 3f) / 17f);
+            float impact = fromJump ? Mathf.Max(strength, Mathf.Lerp(0.75f, 1f, strength)) : strength;
+            // The weight behind it: bigger robots are far heavier (mass grows with size cubed),
+            // so their landings throw more dust, break more ground and boom deeper.
+            float mass = Mathf.Pow(SizeScale, 0.75f);
+            float huge = fromJump ? 1.35f : 1f;
+            // The legs take the impact: the hull keeps sinking on bending knees, low over its
+            // legs, holds there while the weight settles, then the hydraulics push it back up
+            // (see UpdateLanding).
             // The legs stop the fall: most of the speed goes into the ground in the first instant,
             // the rest into bending knees (the dip spring and the stance below).
             float keep = Mathf.Min(fallSpeed, 4f + 2f * SizeScale);
             float vy = Compat.GetVelocity(rb).y;
             if (vy < -keep) rb.AddForce(Vector3.up * (-keep - vy), ForceMode.VelocityChange);
-            dipVel += fallSpeed * 0.5f;
-            dipTarget = Mathf.Lerp(0.07f, 0.17f, strength) * standHeight;
-            landStrength = strength;
-            landHoldTotal = landHold = Mathf.Lerp(0.38f, 0.75f, strength) * Mathf.Sqrt(SizeScale / 1.4f);
+            dipVel += Mathf.Max(fallSpeed, 6f) * 0.6f;
+            dipTarget = Mathf.Lerp(0.12f, 0.29f, impact) * standHeight;
+            landStrength = impact;
+            landHoldTotal = landHold = Mathf.Lerp(0.45f, 0.95f, impact) * Mathf.Sqrt(SizeScale / 1.4f);
             landRiseCued = false;
-            landNod = Mathf.Max(landNod, Mathf.Lerp(2.5f, 8f, strength));
+            landNod = Mathf.Max(landNod, Mathf.Lerp(3f, 9f, impact));
             jumpCrouch = 0f; legPush = false;
-            landStun = landHold + Mathf.Lerp(0.15f, 0.45f, strength);
-            // The higher the fall, the bigger the boom, the shake, the dust and the broken ground.
-            // Even a short hop lands with a real boom; a cliff drop shakes the ground.
-            GameAudio.Impact(pos, Mathf.Lerp(0.4f, 1f, strength), Heavy);
-            // The frame takes the hit too: a deep metal clang under the boom.
-            if (strength > 0.25f) GameAudio.Play(Sfx.MetalHit, pos + Vector3.up * standHeight * 0.5f, Mathf.Lerp(0.35f, 0.8f, strength), 0.5f);
-            Fx.ImpactDust(pos, 1.4f * Mathf.Sqrt(SizeScale), strength);
-            FollowCamera.Shake(Mathf.Lerp(0.3f, 1.4f, strength), pos, 160f + 80f * strength);
+            landStun = landHold + Mathf.Lerp(0.15f, 0.45f, impact);
+
+            // The higher the fall and the heavier the robot, the bigger the boom, the shake,
+            // the dust and the broken ground. Even a short hop lands with a real boom; a jump
+            // shakes the whole area.
+            GameAudio.Impact(pos, Mathf.Lerp(0.4f, 1f, impact), Heavy);
+            if (impact > 0.25f) GameAudio.Play(Sfx.MetalHit, pos + Vector3.up * standHeight * 0.5f, Mathf.Lerp(0.35f, 0.85f, impact), 0.5f);
+            if (impact > 0.5f)
+                GameAudio.Play(Sfx.BigExplosion, pos, Mathf.Lerp(0.35f, 0.9f, (impact - 0.5f) / 0.5f) * Mathf.Lerp(0.8f, 1f, Heavy),
+                               Mathf.Lerp(0.7f, 0.5f, Heavy) * Random.Range(0.95f, 1.03f));
+            Fx.ImpactDust(pos, (1.4f + 1.6f * impact) * mass * huge, impact);
+            if (fromJump || impact > 0.6f)
+                Fx.Dust(pos + Vector3.up * standHeight * 0.15f, (2.5f + 3f * impact) * mass * huge);   // the cloud billowing up behind
+            FollowCamera.Shake(Mathf.Lerp(0.35f, 1.6f, impact) * huge, pos, (160f + 140f * impact) * Mathf.Sqrt(mass));
+
+            // Clods of earth and broken ground thrown up around the feet.
+            if (impact > 0.2f)
+            {
+                Color dc = Fx.DustTint;
+                landPalette[0] = new Color32((byte)(dc.r * 150), (byte)(dc.g * 150), (byte)(dc.b * 150), 255);
+                landPalette[1] = new Color32((byte)(dc.r * 110), (byte)(dc.g * 110), (byte)(dc.b * 110), 255);
+                landPalette[2] = new Color32((byte)(dc.r * 80), (byte)(dc.g * 80), (byte)(dc.b * 80), 255);
+                int count = Mathf.RoundToInt((6f + 34f * impact) * mass * (fromJump ? 1.5f : 1f));
+                Rubble.Burst(Rubble.Shape.Chunk, pos + Vector3.up * 0.6f, new Vector3(2.5f, 0.4f, 2.5f) * mass, count, landPalette, 3,
+                             0.25f * mass, 0.9f * mass, (8f + 14f * impact) * Mathf.Sqrt(mass), Vector3.zero, 0.85f);
+            }
 
             foreach (var leg in legs)
             {
@@ -595,22 +625,26 @@ namespace RobotArena
                 leg.planted = true;
                 leg.swinging = false;
                 // Each foot breaks the ground it slams into.
-                if (strength > 0.12f) Fx.GroundCrack(leg.footPos, Mathf.Lerp(1.1f, 2.8f, strength) * SizeScale);
+                if (impact > 0.12f) Fx.GroundCrack(leg.footPos, Mathf.Lerp(1.2f, 3.4f, impact) * SizeScale * huge);
             }
-            if (strength > 0.6f) Fx.GroundCrack(pos, Mathf.Lerp(2.5f, 4.5f, strength) * SizeScale);
+            // A hard enough landing caves in the ground between the feet as well.
+            if (impact > 0.45f) Fx.GroundCrack(pos, Mathf.Lerp(2.8f, 5.5f, impact) * SizeScale * huge);
 
-            if (fallSpeed > landingShockSpeed)
+            if (fallSpeed > landingShockSpeed || fromJump)
             {
                 var self = GetComponent<Damageable>();
-                Explosions.ApplyForce(pos, 22f, 10f * strength + 4f, self);
+                float radius = 18f * Mathf.Sqrt(mass) * huge;
+                Explosions.ApplyForce(pos, radius * 1.2f, (10f * impact + 4f) * mass, self);
                 foreach (var d in Damageable.All)
                 {
                     if (d == self || d.IsDead || (self != null && d.team == self.team)) continue;
                     float dist = Vector3.Distance(d.Center, pos);
-                    if (dist < 18f) d.TakeDamage(Mathf.Lerp(120f, 20f, dist / 18f) * strength, d.Center, self);
+                    if (dist < radius) d.TakeDamage(Mathf.Lerp(120f, 20f, dist / radius) * impact, d.Center, self);
                 }
             }
         }
+
+        static readonly Color32[] landPalette = new Color32[3];
 
         /// <summary>
         /// After the impact: the hull hangs low on its bent legs for a moment, then the hydraulics

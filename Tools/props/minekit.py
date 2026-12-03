@@ -646,20 +646,23 @@ GRAVEL_D = col(0.40, 0.33, 0.26, 0.04)
 
 
 def windrow_piece(seed, length=9.0, h=3.4):
-    """Safety berm segment: a ridge of pushed-up gravel with boulders in it,
+    """Safety berm segment: a ridge of pushed-up gravel and broken rock,
     the kind dozers leave along the open edge of every haul road."""
     rnd = random.Random(seed)
     m = M()
+    from proplib import rock
 
     def cf(p, v):
         t = max(0.0, min(1.0, p.z / h))
-        return vary(mix(GRAVEL_D, GRAVEL, t), rnd, 0.06)
-    blob(m, (0, 0, 0), (length * 0.6, h * 1.05, h), GRAVEL, rnd, lumpy=0.18, sub=3, flatten_bottom=0.02, cols_fn=cf)
-    from proplib import rock
-    for k in range(rnd.randint(2, 4)):
-        r = rock(seed * 7 + k, rnd.uniform(1.2, 2.2), base=(0.45, 0.38, 0.31), top=(0.58, 0.49, 0.38), top_amt=0.5)
-        a = rnd.uniform(0, 6.28)
-        mat = Matrix.Translation((rnd.uniform(-length * 0.4, length * 0.4), rnd.uniform(-h * 0.6, h * 0.6), rnd.uniform(0, h * 0.5))) @ Matrix.Rotation(a, 4, 'Z')
+        return vary(mix(GRAVEL_D, GRAVEL, t), rnd, 0.07)
+    # long, low core that overlaps its neighbours so the ridge reads as one bank
+    blob(m, (0, 0, 0), (length * 0.85, h * 1.7, h * 0.85), GRAVEL, rnd, lumpy=0.12, sub=3, flatten_bottom=0.02, cols_fn=cf)
+    for k in range(rnd.randint(16, 24)):
+        x = rnd.uniform(-length * 0.6, length * 0.6)
+        y = rnd.uniform(-1, 1) * h * 1.5
+        prof = max(0.0, 1 - (y / (h * 1.7)) ** 2) ** 0.5 * max(0.0, 1 - (x / (length * 0.85)) ** 2) ** 0.5
+        r = rock(seed * 7 + k, rnd.uniform(0.5, 1.4), base=(0.45, 0.38, 0.31), top=(0.58, 0.49, 0.38), top_amt=0.5)
+        mat = Matrix.Translation((x, y, h * 0.85 * prof - 0.35)) @ Matrix.Rotation(rnd.uniform(0, 6.28), 4, 'Z')
         m.merge(r, mat)
     return m
 

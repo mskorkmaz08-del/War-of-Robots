@@ -392,7 +392,7 @@ for ci, (kind, x, y, hd_, ex_) in enumerate(mine.covers()):
     if kind == 'windrow':
         x1, y1 = ex_
         L_ = math.hypot(x1 - x, y1 - y)
-        npc = max(1, int(L_ / 7.5))
+        npc = max(1, int(L_ / 5.5))
         head = math.degrees(math.atan2(y1 - y, x1 - x))
         for q in range(npc):
             t = (q + 0.5) / npc

@@ -1,0 +1,1086 @@
+"""
+Detailed look-development renders of map 2 (flooded downtown) in Blender.
+Usage: python render_flood.py out_prefix samples shots [robot.blend ...]
+Buildings: window-grid facades (shader), roofs with plant, slabs; ruins made with
+boolean cuts: storm/flood collapses (top torn off, corner fallen, pancaked floors)
+and explosion damage (blast holes through several floors, soot plumes). Moss,
+flood water lines, grime streaks, cracks; murky water; thick fog.
+"""
+import sys, os, math, random, time
+import numpy as np
+import bpy, bmesh
+from mathutils import Vector, Matrix, noise
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+sys.path.insert(0, HERE)
+import flood as F
+
+prefix = sys.argv[1]
+SAMPLES = int(sys.argv[2]) if len(sys.argv) > 2 else 24
+SHOTS = sys.argv[3].split(',') if len(sys.argv) > 3 else ['aerial']
+ROBOTS = sys.argv[4:]
+TEX = os.path.join(HERE, '..', '..', 'Assets', 'Textures', 'Pbr')
+FAST = os.environ.get('FAST') == '1'
+
+bpy.ops.wm.read_factory_settings(use_empty=True)
+sc = bpy.context.scene
+rnd = random.Random(11)
+FLOOR_H = 3.6
+
+
+def gh(x, z):
+    return float(F.ground(np.array(x), np.array(z)))
+
+
+def link(o):
+    sc.collection.objects.link(o)
+    return o
+
+
+# =========================================================== materials
+def node_mat(name):
+    m = bpy.data.materials.new(name)
+    m.use_nodes = True
+    return m, m.node_tree.nodes, m.node_tree.links, m.node_tree.nodes['Principled BSDF']
+
+
+def mixc(N, L, a, b, fac, blend='MIX'):
+    m = N.new('ShaderNodeMix')
+    m.data_type = 'RGBA'
+    m.blend_type = blend
+    if isinstance(fac, float):
+        m.inputs['Factor'].default_value = fac
+    else:
+        L.new(fac, m.inputs['Factor'])
+    for sock, v in (('A', a), ('B', b)):
+        if isinstance(v, tuple):
+            m.inputs[sock].default_value = (*v, 1)
+        else:
+            L.new(v, m.inputs[sock])
+    return m.outputs['Result']
+
+
+def rng_map(N, L, src, f0, f1, t0=0.0, t1=1.0):
+    r = N.new('ShaderNodeMapRange')
+    r.inputs['From Min'].default_value = f0
+    r.inputs['From Max'].default_value = f1
+    r.inputs['To Min'].default_value = t0
+    r.inputs['To Max'].default_value = t1
+    L.new(src, r.inputs['Value'])
+    return r.outputs['Result']
+
+
+def math_op(N, L, op, a, b):
+    m = N.new('ShaderNodeMath')
+    m.operation = op
+    for i, v in enumerate((a, b)):
+        if isinstance(v, float):
+            m.inputs[i].default_value = v
+        else:
+            L.new(v, m.inputs[i])
+    return m.outputs[0]
+
+
+def weathering(N, L, base_col, pos, normal_z, z_world, wet_line=True):
+    """Shared decay layers: grime streaks, moss on tops and low down, flood water line."""
+    # vertical grime streaks
+    mp = N.new('ShaderNodeMapping')
+    mp.inputs['Scale'].default_value = (0.9, 0.9, 0.06)
+    L.new(pos, mp.inputs['Vector'])
+    st = N.new('ShaderNodeTexNoise')
+    st.inputs['Scale'].default_value = 1.0
+    st.inputs['Detail'].default_value = 5
+    L.new(mp.outputs['Vector'], st.inputs['Vector'])
+    streak = rng_map(N, L, st.outputs['Fac'], 0.45, 0.75, 0.0, 0.55)
+    c = mixc(N, L, base_col, (0.10, 0.10, 0.085), streak, 'MULTIPLY')
+    # moss: patchy noise, strong on up-facing faces, near the water and in the low floors
+    mn = N.new('ShaderNodeTexNoise')
+    mn.inputs['Scale'].default_value = 0.18
+    mn.inputs['Detail'].default_value = 8
+    mn.inputs['Roughness'].default_value = 0.7
+    L.new(pos, mn.inputs['Vector'])
+    patch = rng_map(N, L, mn.outputs['Fac'], 0.42, 0.56)
+    up = rng_map(N, L, normal_z, 0.3, 0.8)
+    low = rng_map(N, L, z_world, 22.0, 2.0)
+    reach = math_op(N, L, 'MAXIMUM', up, math_op(N, L, 'MULTIPLY', low, 0.9))
+    moss_amt = math_op(N, L, 'MULTIPLY', patch, reach)
+    fine = N.new('ShaderNodeTexNoise')
+    fine.inputs['Scale'].default_value = 3.0
+    fine.inputs['Detail'].default_value = 10
+    L.new(pos, fine.outputs and fine.inputs['Vector'])
+    mossc = mixc(N, L, (0.05, 0.075, 0.02), (0.12, 0.14, 0.04), fine.outputs['Fac'])
+    c = mixc(N, L, c, mossc, moss_amt)
+    if wet_line:
+        # dark band where the flood stood higher last winter, and wet darkening just above the water
+        band = math_op(N, L, 'MULTIPLY', rng_map(N, L, z_world, 3.4, 3.0), rng_map(N, L, z_world, 2.0, 2.4))
+        wet = rng_map(N, L, z_world, 1.6, 0.0, 0.0, 0.6)
+        dk = math_op(N, L, 'MAXIMUM', math_op(N, L, 'MULTIPLY', band, 0.55), wet)
+        c = mixc(N, L, c, (0.06, 0.06, 0.05), dk)
+    return c, moss_amt
+
+
+def facade_mat(name, wall, glass=(0.05, 0.06, 0.065), win_w=3.2, win_h=FLOOR_H, mortar=0.55, broken=0.45):
+    m, N, L, b = node_mat(name)
+    uv = N.new('ShaderNodeUVMap')
+    uv.uv_map = 'UVm'
+    geo = N.new('ShaderNodeNewGeometry')
+    sep = N.new('ShaderNodeSeparateXYZ')
+    L.new(geo.outputs['Position'], sep.inputs[0])
+    sepn = N.new('ShaderNodeSeparateXYZ')
+    L.new(geo.outputs['Normal'], sepn.inputs[0])
+    brick = N.new('ShaderNodeTexBrick')
+    brick.offset = 0.0
+    brick.inputs['Scale'].default_value = 1.0
+    brick.inputs['Mortar Size'].default_value = mortar
+    brick.inputs['Mortar Smooth'].default_value = 0.05
+    brick.inputs['Brick Width'].default_value = win_w
+    brick.inputs['Row Height'].default_value = win_h
+    brick.inputs['Bias'].default_value = 0.0
+    brick.inputs['Color1'].default_value = (0.0, 0.0, 0.0, 1)
+    brick.inputs['Color2'].default_value = (1.0, 1.0, 1.0, 1)
+    brick.inputs['Mortar'].default_value = (*wall, 1)
+    L.new(uv.outputs['UV'], brick.inputs['Vector'])
+    # per-window random: intact grey glass, dark broken hole, boarded, or overgrown
+    rnd_w = N.new('ShaderNodeSeparateColor')
+    L.new(brick.outputs['Color'], rnd_w.inputs[0])
+    is_wall = brick.outputs['Fac']
+    hole = rng_map(N, L, rnd_w.outputs['Red'], broken - 0.02, broken + 0.02)    # 1 = intact glass
+    glass_c = mixc(N, L, (0.0, 0.0, 0.0), glass, hole)
+    # wall texture: concrete with dirt
+    wn = N.new('ShaderNodeTexNoise')
+    wn.inputs['Scale'].default_value = 0.6
+    wn.inputs['Detail'].default_value = 8
+    L.new(geo.outputs['Position'], wn.inputs['Vector'])
+    wallc = mixc(N, L, wall, (wall[0] * 0.6, wall[1] * 0.6, wall[2] * 0.58), wn.outputs['Fac'])
+    base = mixc(N, L, glass_c, wallc, is_wall)
+    # soot from fires / blasts (point colour attribute)
+    soot = N.new('ShaderNodeAttribute')
+    soot.attribute_name = 'Soot'
+    sootf = N.new('ShaderNodeSeparateColor')
+    L.new(soot.outputs['Color'], sootf.inputs[0])
+    sn = N.new('ShaderNodeTexNoise')
+    sn.inputs['Scale'].default_value = 0.5
+    sn.inputs['Detail'].default_value = 6
+    L.new(geo.outputs['Position'], sn.inputs['Vector'])
+    sootm = math_op(N, L, 'MULTIPLY', sootf.outputs['Red'], rng_map(N, L, sn.outputs['Fac'], 0.3, 0.6, 0.55, 1.0))
+    base = mixc(N, L, base, (0.012, 0.011, 0.01), math_op(N, L, 'MINIMUM', sootm, 1.0))
+    c, moss = weathering(N, L, base, geo.outputs['Position'], sepn.outputs['Z'], sep.outputs['Z'])
+    L.new(c, b.inputs['Base Color'])
+    rough = mixc(N, L, (0.08, 0.08, 0.08), (0.85, 0.85, 0.85), math_op(N, L, 'MAXIMUM', is_wall, math_op(N, L, 'SUBTRACT', 1.0, hole)))
+    L.new(rough, b.inputs['Roughness'])
+    # depth: windows recessed via bump
+    bump = N.new('ShaderNodeBump')
+    bump.inputs['Strength'].default_value = 0.6
+    bump.inputs['Distance'].default_value = 0.25
+    L.new(is_wall, bump.inputs['Height'])
+    b2 = N.new('ShaderNodeBump')
+    b2.inputs['Strength'].default_value = 0.35
+    L.new(wn.outputs['Fac'], b2.inputs['Height'])
+    L.new(bump.outputs['Normal'], b2.inputs['Normal'])
+    L.new(b2.outputs['Normal'], b.inputs['Normal'])
+    return m
+
+
+def plain_mat(name, col, rough=0.85, moss=True, metal=0.0):
+    m, N, L, b = node_mat(name)
+    geo = N.new('ShaderNodeNewGeometry')
+    sep = N.new('ShaderNodeSeparateXYZ')
+    L.new(geo.outputs['Position'], sep.inputs[0])
+    sepn = N.new('ShaderNodeSeparateXYZ')
+    L.new(geo.outputs['Normal'], sepn.inputs[0])
+    wn = N.new('ShaderNodeTexNoise')
+    wn.inputs['Scale'].default_value = 0.8
+    wn.inputs['Detail'].default_value = 8
+    L.new(geo.outputs['Position'], wn.inputs['Vector'])
+    base = mixc(N, L, col, (col[0] * 0.55, col[1] * 0.55, col[2] * 0.52), wn.outputs['Fac'])
+    soot = N.new('ShaderNodeAttribute')
+    soot.attribute_name = 'Soot'
+    sootf = N.new('ShaderNodeSeparateColor')
+    L.new(soot.outputs['Color'], sootf.inputs[0])
+    base = mixc(N, L, base, (0.012, 0.011, 0.01), sootf.outputs['Red'])
+    if moss:
+        c, _ = weathering(N, L, base, geo.outputs['Position'], sepn.outputs['Z'], sep.outputs['Z'])
+    else:
+        c = base
+    L.new(c, b.inputs['Base Color'])
+    b.inputs['Roughness'].default_value = rough
+    b.inputs['Metallic'].default_value = metal
+    bump = N.new('ShaderNodeBump')
+    bump.inputs['Strength'].default_value = 0.4
+    L.new(wn.outputs['Fac'], bump.inputs['Height'])
+    L.new(bump.outputs['Normal'], b.inputs['Normal'])
+    return m
+
+
+WALLS = [(0.42, 0.40, 0.37), (0.36, 0.33, 0.30), (0.46, 0.43, 0.38), (0.33, 0.34, 0.35), (0.40, 0.30, 0.25), (0.48, 0.47, 0.44)]
+# facade styles: punched windows, ribbon windows, brick-ish small windows
+FACADES = []
+for i, w in enumerate(WALLS):
+    style = i % 3
+    if style == 0:
+        FACADES.append(facade_mat('fac%d' % i, w, win_w=3.4, mortar=1.5, broken=rnd.uniform(0.35, 0.6)))
+    elif style == 1:
+        FACADES.append(facade_mat('fac%d' % i, w, win_w=40.0, mortar=1.3, broken=rnd.uniform(0.3, 0.5)))
+    else:
+        FACADES.append(facade_mat('fac%d' % i, w, win_w=2.4, mortar=1.1, broken=rnd.uniform(0.4, 0.65)))
+TOWER_FAC = [facade_mat('tfac0', WALLS[3], glass=(0.08, 0.10, 0.11), win_w=1.6, mortar=0.18, broken=0.3),
+             facade_mat('tfac1', WALLS[0], glass=(0.07, 0.09, 0.1), win_w=60.0, mortar=1.0, broken=0.35),
+             facade_mat('tfac2', WALLS[2], glass=(0.07, 0.09, 0.1), win_w=2.0, mortar=0.7, broken=0.4)]
+CONC = plain_mat('conc', (0.40, 0.39, 0.37))
+CONC_D = plain_mat('concd', (0.26, 0.25, 0.24))
+RUST = plain_mat('rust', (0.22, 0.09, 0.04), 0.7, metal=0.3)
+PAINT = [plain_mat('car%d' % i, c, 0.5, metal=0.2) for i, c in enumerate([(0.45, 0.05, 0.04), (0.08, 0.15, 0.3), (0.6, 0.6, 0.58), (0.1, 0.1, 0.1), (0.55, 0.45, 0.1), (0.2, 0.3, 0.22)])]
+BUSP = plain_mat('bus', (0.6, 0.48, 0.1), 0.5, metal=0.2)
+GLASSD = plain_mat('glassd', (0.02, 0.02, 0.02), 0.1, moss=False)
+GREEN = plain_mat('green', (0.06, 0.10, 0.03), 0.9, moss=False)
+REBAR = plain_mat('rebar', (0.15, 0.07, 0.04), 0.6, moss=False, metal=0.5)
+
+
+# =========================================================== meshes
+def mesh_obj(name, verts, faces, uvs=None, mats=None, mat_ids=None, smooth=False):
+    me = bpy.data.meshes.new(name)
+    me.from_pydata(verts, [], faces)
+    if uvs is not None:
+        ul = me.uv_layers.new(name='UVm')
+        k = 0
+        for poly in me.polygons:
+            for li in poly.loop_indices:
+                ul.data[li].uv = uvs[poly.index][li - poly.loop_start]
+    for m in (mats or []):
+        me.materials.append(m)
+    if mat_ids is not None:
+        me.polygons.foreach_set('material_index', mat_ids)
+    me.polygons.foreach_set('use_smooth', [smooth] * len(me.polygons))
+    return link(bpy.data.objects.new(name, me))
+
+
+def walls_mesh(name, x, z, w, d, h, base, cell, top=True, mat=None, keep=None):
+    """Box walls as quad grids (cell metres), UVs in metres along each wall (windows line up)."""
+    verts, faces, uvs = [], [], []
+    hw, hd = w / 2, d / 2
+    corners = [(-hw, -hd), (hw, -hd), (hw, hd), (-hw, hd)]
+    u0 = 0.0
+    nz = max(1, int(round(h / cell)))
+    for k in range(4):
+        (ax, az), (bx, bz) = corners[k], corners[(k + 1) % 4]
+        L = math.hypot(bx - ax, bz - az)
+        nu = max(1, int(round(L / cell)))
+        start = len(verts)
+        for j in range(nz + 1):
+            for i in range(nu + 1):
+                t = i / nu
+                verts.append((x + ax + (bx - ax) * t, z + az + (bz - az) * t, base + h * j / nz))
+        for j in range(nz):
+            for i in range(nu):
+                a = start + j * (nu + 1) + i
+                if keep is not None:
+                    t = (i + 0.5) / nu
+                    if not keep(x + ax + (bx - ax) * t, z + az + (bz - az) * t, base + h * (j + 0.5) / nz):
+                        continue
+                faces.append((a, a + 1, a + nu + 2, a + nu + 1))
+                uvs.append([(u0 + L * i / nu, h * j / nz + 1.2), (u0 + L * (i + 1) / nu, h * j / nz + 1.2),
+                            (u0 + L * (i + 1) / nu, h * (j + 1) / nz + 1.2), (u0 + L * i / nu, h * (j + 1) / nz + 1.2)])
+        u0 += L
+    if top:
+        s = len(verts)
+        for (cx, cz) in corners:
+            verts.append((x + cx, z + cz, base + h))
+        faces.append((s, s + 1, s + 2, s + 3))
+        uvs.append([(0, 0), (1, 0), (1, 1), (0, 1)])
+    return mesh_obj(name, verts, faces, uvs, [mat])
+
+
+# All small pieces go into one big mesh per material (thousands of separate objects
+# made through bpy.ops are far too slow).
+BATCH = {}
+_CUBE_V = np.array([(x, y, z) for z in (-.5, .5) for y in (-.5, .5) for x in (-.5, .5)], np.float32)
+_CUBE_F = [(0, 2, 3, 1), (4, 5, 7, 6), (0, 1, 5, 4), (2, 6, 7, 3), (0, 4, 6, 2), (1, 3, 7, 5)]
+
+
+def bput(mat, verts, faces):
+    b = BATCH.setdefault(mat.name, {'mat': mat, 'v': [], 'f': [], 'n': 0})
+    base = b['n']
+    b['v'].append(np.asarray(verts, np.float32))
+    b['f'].extend(tuple(base + i for i in f) for f in faces)
+    b['n'] += len(verts)
+
+
+def _xf(loc, rot, size):
+    from mathutils import Euler
+    R = np.array(Euler(rot).to_matrix())
+    return lambda v: (v * np.asarray(size, np.float32)) @ R.T + np.asarray(loc, np.float32)
+
+
+def cube(name, loc, size, mat, rot=(0, 0, 0)):
+    bput(mat, _xf(loc, rot, size)(_CUBE_V), _CUBE_F)
+
+
+def cube_mesh(loc, size):
+    return _xf(loc, (0, 0, 0), size)(_CUBE_V), _CUBE_F
+
+
+def cyl(mat, p, q, r, sides=8):
+    p, q = np.asarray(p, np.float32), np.asarray(q, np.float32)
+    d = q - p
+    L = np.linalg.norm(d)
+    z = d / max(L, 1e-6)
+    up = np.array([0, 0, 1.0]) if abs(z[2]) < 0.9 else np.array([1.0, 0, 0])
+    x = np.cross(z, up); x /= np.linalg.norm(x)
+    y = np.cross(z, x)
+    a = np.arange(sides) * 2 * np.pi / sides
+    ring = np.cos(a)[:, None] * x + np.sin(a)[:, None] * y
+    v = np.concatenate([p + ring * r, q + ring * r])
+    f = [(k, (k + 1) % sides, sides + (k + 1) % sides, sides + k) for k in range(sides)]
+    f += [tuple(range(sides))[::-1], tuple(range(sides, 2 * sides))]
+    bput(mat, v, f)
+
+
+_ICO = {}
+
+
+def blob(mat, centre, radii, seed, sub=2, amp=0.4):
+    if sub not in _ICO:
+        bm = bmesh.new()
+        bmesh.ops.create_icosphere(bm, subdivisions=sub, radius=1.0)
+        _ICO[sub] = (np.array([v.co[:] for v in bm.verts], np.float32), [tuple(v.index for v in f.verts) for f in bm.faces])
+        bm.free()
+    V, Fc = _ICO[sub]
+    off = np.array([seed * 3.1, seed * 1.7, seed * 2.3])
+    k = np.array([1 + amp * noise.noise(Vector(v * 1.8 + off)) + amp * 0.5 * noise.noise(Vector(v * 4.3 + off)) for v in V], np.float32)
+    bput(mat, V * np.asarray(radii, np.float32) * k[:, None] + np.asarray(centre, np.float32), Fc)
+
+
+def flush_batches():
+    for name, b in BATCH.items():
+        V = np.concatenate(b['v'])
+        me = bpy.data.meshes.new('batch_' + name)
+        me.vertices.add(len(V))
+        me.vertices.foreach_set('co', V.ravel())
+        lens = np.array([len(f) for f in b['f']], np.int32)
+        me.loops.add(int(lens.sum()))
+        me.loops.foreach_set('vertex_index', np.concatenate([np.array(f, np.int32) for f in b['f']]))
+        me.polygons.add(len(lens))
+        me.polygons.foreach_set('loop_start', np.concatenate([[0], np.cumsum(lens)[:-1]]).astype(np.int32))
+        me.polygons.foreach_set('loop_total', lens)
+        me.update(calc_edges=True)
+        me.materials.append(b['mat'])
+        link(bpy.data.objects.new('batch_' + name, me))
+    BATCH.clear()
+
+
+def apply_all(o):
+    bpy.context.view_layer.objects.active = o
+    for o2 in bpy.context.selected_objects:
+        o2.select_set(False)
+    o.select_set(True)
+    for md in list(o.modifiers):
+        bpy.ops.object.modifier_apply(modifier=md.name)
+
+
+def boolean_cut(target, cutter):
+    md = target.modifiers.new('cut', 'BOOLEAN')
+    md.operation = 'DIFFERENCE'
+    md.solver = 'EXACT'
+    md.object = cutter
+    apply_all(target)
+    bpy.data.objects.remove(cutter, do_unlink=True)
+
+
+def noisy_blob(name, centre, radii, seed, sub=3, amp=0.35):
+    bm = bmesh.new()
+    bmesh.ops.create_icosphere(bm, subdivisions=sub, radius=1.0)
+    off = Vector((seed * 3.1, seed * 1.7, seed * 2.3))
+    for v in bm.verts:
+        k = 1 + amp * noise.noise(v.co * 1.8 + off) + amp * 0.5 * noise.noise(v.co * 4.3 + off)
+        v.co = Vector((v.co.x * radii[0], v.co.y * radii[1], v.co.z * radii[2])) * k
+    me = bpy.data.meshes.new(name)
+    bm.to_mesh(me)
+    bm.free()
+    o = link(bpy.data.objects.new(name, me))
+    o.location = centre
+    return o
+
+
+def set_soot(o, sources):
+    """Point colour attribute: soot plumes rising from blast holes / fires."""
+    me = o.data
+    n = len(me.vertices)
+    co = np.zeros(n * 3, np.float32)
+    me.vertices.foreach_get('co', co)
+    co = co.reshape(-1, 3) @ np.array(o.matrix_world)[:3, :3].T + np.array(o.matrix_world)[:3, 3]
+    s = np.zeros(n, np.float32)
+    for (cx, cy, cz, r) in sources:
+        dxy = np.hypot(co[:, 0] - cx, co[:, 1] - cy)
+        dz = co[:, 2] - cz
+        width = r * (1.1 + np.clip(dz, 0, None) / (r * 2.5))       # plume widens as it rises
+        vert = np.where(dz > 0, np.exp(-dz / (r * 3.0)), np.exp(dz / (r * 0.6)))
+        s = np.maximum(s, np.exp(-(dxy / width) ** 2) * vert * 1.4)
+    at = me.color_attributes.new('Soot', 'FLOAT_COLOR', 'POINT')
+    rgba = np.stack([np.clip(s, 0, 1)] * 3 + [np.ones(n, np.float32)], 1).astype(np.float32)
+    at.data.foreach_set('color', rgba.ravel())
+
+
+def rubble_pile(name, x, z, base, r, h, seed, mat=None):
+    blob(mat or CONC_D, (x, z, base - h * 0.15), (r, r * 0.85, h), seed, sub=3, amp=0.45)
+    # slabs and rebar sticking out
+    rr = random.Random(seed)
+    for k in range(int(r / 2.5) + 3):
+        a = rr.uniform(0, 6.28)
+        d = rr.uniform(0, r * 0.8)
+        cube(name + 's', (x + math.cos(a) * d, z + math.sin(a) * d, base + rr.uniform(0.2, h * 0.7)),
+             (rr.uniform(3, 7), rr.uniform(2, 5), 0.35), CONC, rot=(rr.uniform(-0.6, 0.6), rr.uniform(-0.6, 0.6), rr.uniform(0, 3.1)))
+    for k in range(int(r) + 4):
+        a = rr.uniform(0, 6.28)
+        d = rr.uniform(0, r * 0.7)
+        p = Vector((x + math.cos(a) * d, z + math.sin(a) * d, base + rr.uniform(0.5, h * 0.8)))
+        q = p + Vector((rr.uniform(-2, 2), rr.uniform(-2, 2), rr.uniform(0.5, 2.5)))
+        cyl(REBAR, p, q, 0.07, 5)
+
+
+def rooftop(x, z, w, d, top, seed):
+    rr = random.Random(seed)
+    # parapet
+    for (cx, cz, sx, sz) in ((x, z - d / 2 + 0.3, w, 0.6), (x, z + d / 2 - 0.3, w, 0.6), (x - w / 2 + 0.3, z, 0.6, d), (x + w / 2 - 0.3, z, 0.6, d)):
+        cube('par', (cx, cz, top + 0.6), (sx, sz, 1.2), CONC)
+    for k in range(rr.randint(1, 4)):
+        cube('ac', (x + rr.uniform(-w / 3, w / 3), z + rr.uniform(-d / 3, d / 3), top + 1.2), (rr.uniform(2, 5), rr.uniform(2, 4), 2.4), RUST)
+    if rr.random() < 0.5:
+        cyl(RUST, (x + w / 4, z - d / 4, top + 3), (x + w / 4, z - d / 4, top + 7), 2.2, 16)
+        for sx in (-1.5, 1.5):
+            for sz in (-1.5, 1.5):
+                cube('leg', (x + w / 4 + sx, z - d / 4 + sz, top + 1.5), (0.25, 0.25, 3), RUST)
+    if rr.random() < 0.6:   # overgrown roof
+        for k in range(rr.randint(3, 8)):
+            blob(GREEN, (x + rr.uniform(-w / 2.5, w / 2.5), z + rr.uniform(-d / 2.5, d / 2.5), top + 0.5), (rr.uniform(1, 3),) * 2 + (rr.uniform(0.6, 1.5),), rr.random() * 50, sub=2, amp=0.5)
+
+
+# =========================================================== terrain + water
+t0 = time.time()
+xs, X, Z, H = F.grid(2.0, F.HALF + 160)
+n = len(xs)
+co = np.stack([X.ravel(), Z.ravel(), H.ravel()], 1).astype(np.float32)
+i = np.arange(n - 1)
+a = (i[None, :] + i[:, None] * n).ravel()
+quads = np.stack([a, a + 1, a + n + 1, a + n], 1).astype(np.int32)
+me = bpy.data.meshes.new('ground')
+me.vertices.add(n * n)
+me.vertices.foreach_set('co', co.ravel())
+me.loops.add(quads.size)
+me.loops.foreach_set('vertex_index', quads.ravel())
+me.polygons.add(len(quads))
+me.polygons.foreach_set('loop_start', np.arange(0, quads.size, 4, dtype=np.int32))
+me.polygons.foreach_set('loop_total', np.full(len(quads), 4, dtype=np.int32))
+me.update(calc_edges=True)
+me.polygons.foreach_set('use_smooth', np.ones(len(quads), dtype=bool))
+g = link(bpy.data.objects.new('ground', me))
+
+
+def asphalt_mat():
+    m, N, L, b = node_mat('asphalt')
+    tc = N.new('ShaderNodeTexCoord')
+    mp = N.new('ShaderNodeMapping')
+    mp.inputs['Scale'].default_value = (1 / 6, 1 / 6, 1 / 6)
+    L.new(tc.outputs['Object'], mp.inputs['Vector'])
+    t = N.new('ShaderNodeTexImage')
+    t.image = bpy.data.images.load(os.path.join(TEX, 'terrain_asphalt_albedo.jpg'))
+    L.new(mp.outputs['Vector'], t.inputs['Vector'])
+    # cracks: voronoi edges, moss and water in them
+    vor = N.new('ShaderNodeTexVoronoi')
+    vor.feature = 'DISTANCE_TO_EDGE'
+    vor.inputs['Scale'].default_value = 0.12
+    L.new(tc.outputs['Object'], vor.inputs['Vector'])
+    crack = rng_map(N, L, vor.outputs['Distance'], 0.04, 0.0)
+    geo = N.new('ShaderNodeNewGeometry')
+    sep = N.new('ShaderNodeSeparateXYZ')
+    L.new(geo.outputs['Position'], sep.inputs[0])
+    c = mixc(N, L, t.outputs['Color'], (0.04, 0.06, 0.02), crack)
+    # puddles: low noise areas are wet and mirror-like
+    pn = N.new('ShaderNodeTexNoise')
+    pn.inputs['Scale'].default_value = 0.025
+    pn.inputs['Detail'].default_value = 4
+    L.new(tc.outputs['Object'], pn.inputs['Vector'])
+    puddle = rng_map(N, L, pn.outputs['Fac'], 0.42, 0.38)
+    c = mixc(N, L, c, (0.02, 0.02, 0.02), math_op(N, L, 'MULTIPLY', puddle, 0.6))
+    sepn = N.new('ShaderNodeSeparateXYZ')
+    L.new(geo.outputs['Normal'], sepn.inputs[0])
+    c, _ = weathering(N, L, c, geo.outputs['Position'], sepn.outputs['Z'], sep.outputs['Z'], wet_line=False)
+    L.new(c, b.inputs['Base Color'])
+    r = mixc(N, L, (0.75, 0.75, 0.75), (0.03, 0.03, 0.03), puddle)
+    L.new(r, b.inputs['Roughness'])
+    bump = N.new('ShaderNodeBump')
+    bump.inputs['Strength'].default_value = 0.5
+    L.new(crack, bump.inputs['Height'])
+    L.new(bump.outputs['Normal'], b.inputs['Normal'])
+    return m
+
+
+g.data.materials.append(asphalt_mat())
+
+# water: murky, rain-pocked, with scum and floating litter near walls
+bpy.ops.mesh.primitive_plane_add(size=2 * F.HALF + 320, location=(0, 0, F.WATER))
+w = bpy.context.object
+m, N, L, b = node_mat('water')
+tc = N.new('ShaderNodeTexCoord')
+sc_n = N.new('ShaderNodeTexNoise')
+sc_n.inputs['Scale'].default_value = 0.05
+sc_n.inputs['Detail'].default_value = 8
+L.new(tc.outputs['Object'], sc_n.inputs['Vector'])
+scum = rng_map(N, L, sc_n.outputs['Fac'], 0.56, 0.66)
+c = mixc(N, L, (0.022, 0.030, 0.022), (0.07, 0.075, 0.035), scum)
+L.new(c, b.inputs['Base Color'])
+L.new(rng_map(N, L, scum, 0.0, 1.0, 0.04, 0.6), b.inputs['Roughness'])
+rip = N.new('ShaderNodeTexVoronoi')
+rip.inputs['Scale'].default_value = 1.6
+L.new(tc.outputs['Object'], rip.inputs['Vector'])
+wv = N.new('ShaderNodeTexNoise')
+wv.inputs['Scale'].default_value = 0.4
+L.new(tc.outputs['Object'], wv.inputs['Vector'])
+bump = N.new('ShaderNodeBump')
+bump.inputs['Strength'].default_value = 0.06
+L.new(math_op(N, L, 'ADD', rip.outputs['Distance'], wv.outputs['Fac']), bump.inputs['Height'])
+L.new(bump.outputs['Normal'], b.inputs['Normal'])
+w.data.materials.append(m)
+print('ground+water', round(time.time() - t0, 1), flush=True)
+
+# =========================================================== buildings
+t0 = time.time()
+blds = F.buildings()
+# damage plan: storm/flood collapses and explosion damage, chosen deterministically
+dr = random.Random(5)
+for bd in blds:
+    bd.damage = 'none'
+    if bd.kind in ('rubble', 'low'):
+        continue
+    r = dr.random()
+    if r < 0.10:
+        bd.damage = 'collapse'
+    elif r < 0.22:
+        bd.damage = 'blast'
+# make sure the hero spots have one of each
+for bd in blds:
+    if abs(bd.x - (-60)) < 40 and -260 < bd.z < -150 and bd.kind != 'rubble':
+        bd.damage = 'blast'
+    if abs(bd.x - 60) < 50 and -330 < bd.z < -230 and bd.kind != 'rubble':
+        bd.damage = 'collapse'
+
+cnt = {'none': 0, 'blast': 0, 'collapse': 0, 'rubble': 0}
+HOLES = []
+COLLAPSES = []
+for k, bd in enumerate(blds):
+    base = F.STREET - 1 if abs(bd.z) < F.TERRACE_EDGE - 30 else gh(bd.x, bd.z) - 0.5
+    if bd.kind == 'rubble':
+        rubble_pile('rub%d' % k, bd.x, bd.z, base, min(bd.w, bd.d) * 0.55, bd.h, k)
+        # stumps of walls still standing
+        for q in range(3):
+            cube('stump', (bd.x + dr.uniform(-bd.w / 3, bd.w / 3), bd.z + dr.uniform(-bd.d / 3, bd.d / 3), base + 4),
+                 (dr.uniform(4, 12), 0.5, dr.uniform(5, 12)), CONC, rot=(dr.uniform(-0.2, 0.2), 0, dr.uniform(0, 3.14)))
+        cnt['rubble'] += 1
+        continue
+    tower = bd.kind in ('tower', 'leaning')
+    mat = TOWER_FAC[k % len(TOWER_FAC)] if tower else FACADES[k % len(FACADES)]
+    h = bd.h + (base - F.STREET)
+    dmg = bd.damage if not FAST else 'none'
+    cell = 3.0 if dmg != 'none' else 1000.0
+    o = walls_mesh('b%d' % k, bd.x, bd.z, bd.w, bd.d, bd.h + 1, base, cell, top=(dmg == 'none'), mat=mat)
+    if dmg == 'none':
+        rooftop(bd.x, bd.z, bd.w, bd.d, base + bd.h + 1, k)
+    else:
+        bpy.data.objects.remove(o, do_unlink=True)
+        sources = []
+        cuts = []          # ellipsoids removed: (cx, cy, cz, rx, ry, rz, seed)
+        cut_fn = None
+        if dmg == 'collapse':
+            # top torn off along a jagged slanted line, one corner fallen away, floors hanging
+            cut_h = base + bd.h * dr.uniform(0.45, 0.75)
+            tilt_x, tilt_y = dr.uniform(-0.35, 0.35), dr.uniform(-0.35, 0.35)
+            seed = k * 1.37
+
+            def cut_fn(px, py, pz, cut_h=cut_h, tx=tilt_x, ty=tilt_y, seed=seed, bx=bd.x, bz=bd.z):
+                hc = cut_h + (px - bx) * tx + (py - bz) * ty + 6 * noise.noise(Vector((px * 0.06 + seed, py * 0.06, seed))) + 2.5 * noise.noise(Vector((px * 0.3, py * 0.3, seed + 4)))
+                return pz < hc
+            cx = bd.x + bd.w / 2 * dr.choice([-1, 1])
+            cz = bd.z + bd.d / 2 * dr.choice([-1, 1])
+            COLLAPSES.append((k, cx, cz, cut_h, bd))
+            cuts.append((cx, cz, cut_h - 8, bd.w * 0.5, bd.d * 0.5, bd.h * 0.35, k))
+            rubble_pile('pile%d' % k, cx + (cx - bd.x) * 0.4, cz + (cz - bd.z) * 0.4, base, max(bd.w, bd.d) * 0.55, max(6, bd.h * 0.15), k)
+            for q in range(5):   # slabs hanging off the broken edge
+                cube('hang', (cx + dr.uniform(-5, 5), cz + dr.uniform(-5, 5), cut_h - 6 - q * FLOOR_H), (8, 6, 0.4), CONC,
+                     rot=(dr.uniform(-0.8, 0.8), dr.uniform(-0.8, 0.8), dr.uniform(0, 3.1)))
+        else:
+            for q in range(dr.randint(1, 3)):
+                side = dr.randint(0, 3)
+                hz = base + dr.uniform(8, min(bd.h - 8, 32))
+                r = dr.uniform(7.5, 12.5)
+                if side < 2:
+                    hx = bd.x + dr.uniform(-bd.w / 2.5, bd.w / 2.5)
+                    hzz = bd.z + (bd.d / 2 if side == 0 else -bd.d / 2)
+                else:
+                    hx = bd.x + (bd.w / 2 if side == 2 else -bd.w / 2)
+                    hzz = bd.z + dr.uniform(-bd.d / 2.5, bd.d / 2.5)
+                cuts.append((hx, hzz, hz, r, r, r * 0.85, k * 7 + q))
+                sources.append((hx, hzz, hz, r))
+                nrm = (0, 1) if side == 0 else (0, -1) if side == 1 else (1, 0) if side == 2 else (-1, 0)
+                HOLES.append((k, hx, hzz, hz, nrm))
+                rubble_pile('deb%d_%d' % (k, q), hx + (hx - bd.x) * 0.15, hzz + (hzz - bd.z) * 0.15, base, r * 1.2, r * 0.5, k * 5 + q)
+            rooftop(bd.x, bd.z, bd.w, bd.d, base + bd.h + 1, k)
+
+        def keep(px, py, pz, cuts=cuts, cut_fn=cut_fn):
+            if cut_fn is not None and not cut_fn(px, py, pz):
+                return False
+            for (cx_, cy_, cz_, rx, ry, rz, sd) in cuts:
+                dd = ((px - cx_) / rx) ** 2 + ((py - cy_) / ry) ** 2 + ((pz - cz_) / rz) ** 2
+                if dd * (1 + 0.35 * noise.noise(Vector((px * 0.25 + sd, py * 0.25, pz * 0.25)))) < 1.0:
+                    return False
+            return True
+        o = walls_mesh('b%d' % k, bd.x, bd.z, bd.w, bd.d, bd.h + 1, base, 1.5, top=False, mat=mat, keep=keep)
+        sol = o.modifiers.new('sol', 'SOLIDIFY')
+        sol.thickness = 0.5
+        sol.offset = -1
+        sol.material_offset_rim = 1
+        o.data.materials.append(CONC)
+        apply_all(o)
+        # floor slabs (and the roof for blast damage) as grids with the same cuts
+        verts, faces = [], []
+        levels = list(np.arange(base + FLOOR_H, base + bd.h, FLOOR_H)) + ([base + bd.h + 0.8] if dmg == 'blast' else [])
+        cell = 1.5
+        nx_, nz_ = max(1, int(bd.w / cell)), max(1, int(bd.d / cell))
+        for fz in levels:
+            st = len(verts)
+            for j in range(nz_ + 1):
+                for i in range(nx_ + 1):
+                    verts.append((bd.x - bd.w / 2 + 0.6 + (bd.w - 1.2) * i / nx_, bd.z - bd.d / 2 + 0.6 + (bd.d - 1.2) * j / nz_, fz))
+            for j in range(nz_):
+                for i in range(nx_):
+                    a_ = st + j * (nx_ + 1) + i
+                    c_ = verts[a_]
+                    if keep(c_[0] + bd.w / nx_ / 2, c_[1] + bd.d / nz_ / 2, fz):
+                        faces.append((a_, a_ + 1, a_ + nx_ + 2, a_ + nx_ + 1))
+        if faces:
+            so = mesh_obj('slabs%d' % k, verts, faces, None, [CONC])
+            sm = so.modifiers.new('sol', 'SOLIDIFY')
+            sm.thickness = 0.4
+            apply_all(so)
+            if bd.lean != (0.0, 0.0):
+                so.data.transform(Matrix.Translation((bd.x, bd.z, base)) @ Matrix.Rotation(math.radians(bd.lean[0]), 4, 'X') @
+                                  Matrix.Rotation(math.radians(bd.lean[1]), 4, 'Y') @ Matrix.Translation((-bd.x, -bd.z, -base)))
+        set_soot(o, sources)
+    if bd.lean != (0.0, 0.0):
+        o.data.transform(Matrix.Translation((bd.x, bd.z, base)) @ Matrix.Rotation(math.radians(bd.lean[0]), 4, 'X') @
+                         Matrix.Rotation(math.radians(bd.lean[1]), 4, 'Y') @ Matrix.Translation((-bd.x, -bd.z, -base)))
+    cnt[dmg] += 1
+print('buildings', cnt, round(time.time() - t0, 1), 's', flush=True)
+
+# fallen tower lying across the river, broken in two, half sunk
+f = F.FALLEN
+dx, dz = f['x1'] - f['x0'], f['z1'] - f['z0']
+Lf = math.hypot(dx, dz)
+ang = math.atan2(dz, dx)
+for part, (t0_, t1_, sink, roll) in enumerate(((0.0, 0.55, 7.0, 4.0), (0.57, 1.0, 9.0, -6.0))):
+    cxp = f['x0'] + dx * (t0_ + t1_) / 2
+    czp = f['z0'] + dz * (t0_ + t1_) / 2
+    Lp = Lf * (t1_ - t0_)
+    o = walls_mesh('fallen%d' % part, 0, 0, f['h'], f['w'], Lp, -Lp / 2, 1000.0, top=True, mat=TOWER_FAC[0])
+    o.data.transform(Matrix.Rotation(math.pi / 2, 4, 'Y'))
+    o.data.transform(Matrix.Rotation(math.radians(roll), 4, 'X'))
+    o.rotation_euler = (0, 0, ang)
+    o.location = (cxp, czp, F.STREET + f['h'] / 2 - sink)
+cube('stump', (f['x0'] - dx / Lf * 20, f['z0'] - dz / Lf * 20, F.STREET + 9), (32, 32, 22), CONC)
+rubble_pile('fallpile', f['x0'] - dx / Lf * 8, f['z0'] - dz / Lf * 8, F.STREET, 22, 9, 77)
+rubble_pile('fallpile2', f['x1'] + dx / Lf * 10, f['z1'] + dz / Lf * 10, F.STREET, 20, 8, 78)
+
+# motorway: deck on piers, two spans down, crash barriers, wrecks
+for z0, z1, broken in F.motorway_spans():
+    pb = min(gh(F.MOTORWAY_X, z0), F.STREET)
+    cube('pier', (F.MOTORWAY_X, z0, (pb + F.MOTORWAY_Y - 1.5) / 2), (7, 3.5, F.MOTORWAY_Y - 1.5 - pb), CONC)
+    cube('cap', (F.MOTORWAY_X, z0, F.MOTORWAY_Y - 2.2), (31, 3, 1.6), CONC)
+    if broken:
+        tilt = 19 if z0 > 0 else -19
+        cube('span', (F.MOTORWAY_X + 2, (z0 + z1) / 2, F.MOTORWAY_Y / 2 - 2), (30, z1 - z0 - 1, 1.6), CONC, rot=(math.radians(tilt), math.radians(4), 0))
+        rubble_pile('mpile', F.MOTORWAY_X, (z0 + z1) / 2, F.STREET, 14, 5, int(z0))
+        continue
+    cube('deck', (F.MOTORWAY_X, (z0 + z1) / 2, F.MOTORWAY_Y - 0.75), (30, z1 - z0 - 0.2, 1.5), CONC)
+    for sx in (-14.6, 14.6, 0):
+        cube('bar', (F.MOTORWAY_X + sx, (z0 + z1) / 2, F.MOTORWAY_Y + 0.5), (0.6 if sx else 0.8, z1 - z0 - 0.2, 1.0), CONC)
+
+# rail viaduct with a steel truss over the river
+zr = float(F.river_z(F.RAIL_X))
+for z0, z1 in F.rail_spans():
+    if abs((z0 + z1) / 2 - zr) < 70:
+        continue
+    pb = min(gh(F.RAIL_X, z0), F.STREET)
+    cube('rpier', (F.RAIL_X, z0, (pb + F.RAIL_Y - 1.2) / 2), (4, 3, F.RAIL_Y - 1.2 - pb), CONC)
+    cube('rdeck', (F.RAIL_X, (z0 + z1) / 2, F.RAIL_Y - 0.6), (14, z1 - z0 - 0.2, 1.2), CONC)
+cube('tdeck', (F.RAIL_X, zr, F.RAIL_Y - 0.6), (15, 140, 1.2), RUST)
+for sx in (-7.5, 7.5):
+    cube('chord', (F.RAIL_X + sx, zr, F.RAIL_Y + 11), (0.9, 140, 1.0), RUST)
+    for k in range(15):
+        zz = zr - 70 + k * 10
+        for dirn in (1, -1):
+            p = Vector((F.RAIL_X + sx, zz + (0 if dirn > 0 else 10), F.RAIL_Y))
+            q = Vector((F.RAIL_X + sx, zz + (10 if dirn > 0 else 0), F.RAIL_Y + 11))
+            cyl(RUST, p, q, 0.35, 4)
+for k in range(15):
+    cube('top', (F.RAIL_X, zr - 70 + k * 10, F.RAIL_Y + 11), (15, 0.5, 0.5), RUST)
+# two tracks on sleepers, catenary masts, a stranded freight train
+rr_ = random.Random(77)
+zt = -F.HALF + 22
+while zt < F.HALF - 22:
+    for tx in (-3.2, 3.2):
+        if rr_.random() < 0.93:      # some sleepers missing
+            cube('slp', (F.RAIL_X + tx, zt, F.RAIL_Y + 0.12), (3.0, 0.35, 0.24), CONC, rot=(0, 0, rr_.uniform(-0.05, 0.05)))
+    zt += 1.6
+for tx in (-3.2, 3.2):
+    for gx in (-0.75, 0.75):
+        cube('rail', (F.RAIL_X + tx + gx, 0, F.RAIL_Y + 0.38), (0.16, 2 * F.HALF - 44, 0.28), RUST)
+zt = -F.HALF + 30
+while zt < F.HALF - 30:
+    if abs(zt - zr) > 72:
+        for sx in (-6.6, 6.6):
+            cube('mast', (F.RAIL_X + sx, zt, F.RAIL_Y + 4), (0.4, 0.4, 8), RUST)
+        cube('xarm', (F.RAIL_X, zt, F.RAIL_Y + 7.8), (13.6, 0.3, 0.3), RUST)
+    zt += 45
+for tx in (-3.2, 3.2):
+    cube('wire', (F.RAIL_X + tx, 0, F.RAIL_Y + 7.2), (0.05, 2 * F.HALF - 60, 0.05), RUST)
+for q in range(6):      # freight wagons, the last one derailed and tipped
+    zw = -185 + q * 15.5
+    tilt = (0, 0) if q < 5 else (0, 22)
+    off = 0 if q < 5 else 1.6
+    cube('wagon', (F.RAIL_X + 3.2 + off, zw, F.RAIL_Y + 2.6), (3.0, 14, 3.4), PAINT[(q * 3) % len(PAINT)],
+         rot=(0, math.radians(tilt[1]), math.radians(0 if q < 5 else 4)))
+    for bz in (-4.5, 4.5):
+        cube('bogie', (F.RAIL_X + 3.2 + off, zw + bz, F.RAIL_Y + 0.8), (2.4, 3.0, 0.9), RUST)
+
+# =========================================================== wrecks and debris
+def car(x, z, rot, sink, seed, tilt=(0, 0)):
+    rr = random.Random(seed)
+    m = PAINT[seed % len(PAINT)]
+    cube('car', (x, z, F.STREET + 0.9 - sink), (4.4, 1.9, 1.0), m, rot=(math.radians(tilt[0]), math.radians(tilt[1]), rot))
+    cube('cab', (x - 0.3 * math.cos(rot), z - 0.3 * math.sin(rot), F.STREET + 1.75 - sink), (2.4, 1.7, 0.75), GLASSD, rot=(math.radians(tilt[0]), math.radians(tilt[1]), rot))
+
+
+def bus(x, z, rot, base, seed, tilt=(0, 0)):
+    cube('bus', (x, z, base + 1.8), (12, 2.6, 3.0), BUSP, rot=(math.radians(tilt[0]), math.radians(tilt[1]), rot))
+    cube('busw', (x, z, base + 2.3), (11.4, 2.66, 1.0), GLASSD, rot=(math.radians(tilt[0]), math.radians(tilt[1]), rot))
+
+
+cr = random.Random(21)
+streets_x = [i * F.PITCH + F.PITCH / 2 for i in range(-6, 6)]
+for k in range(420):
+    x, z = cr.uniform(-560, 560), cr.uniform(-560, 560)
+    if any(abs(b.x - x) < b.w / 2 + 3 and abs(b.z - z) < b.d / 2 + 3 for b in blds):
+        continue
+    if abs(z - float(F.river_z(x))) < F.RIVER_W + 4:
+        continue
+    g0 = gh(x, z)
+    if g0 > 0.5:
+        if cr.random() < 0.5:
+            continue
+        base = g0
+        cube('car', (x, z, base + 0.75), (4.4, 1.9, 1.0), PAINT[k % 6], rot=(0, 0, cr.uniform(0, 6.28)))
+        cube('cab', (x, z, base + 1.6), (2.4, 1.7, 0.75), GLASSD, rot=(0, 0, cr.uniform(0, 6.28)))
+        continue
+    if cr.random() < 0.1:
+        bus(x, z, cr.uniform(0, 6.28), F.STREET, k, tilt=(cr.uniform(-8, 8), cr.uniform(-8, 8)))
+    else:
+        car(x, z, cr.uniform(0, 6.28), cr.uniform(0, 0.8), k, tilt=(cr.uniform(-15, 15), cr.uniform(-15, 15)))
+# floating debris: planks, drums, tyres, bags
+WOOD = [plain_mat('wood%d' % i, c) for i, c in enumerate([(0.25, 0.18, 0.12), (0.32, 0.25, 0.17), (0.18, 0.13, 0.09)])]
+for k in range(700):
+    x, z = cr.uniform(-560, 560), cr.uniform(-420, 420)
+    if gh(x, z) > -0.5:
+        continue
+    if any(abs(b.x - x) < b.w / 2 + 1 and abs(b.z - z) < b.d / 2 + 1 for b in blds):
+        continue
+    kind = cr.random()
+    if kind < 0.5:
+        cube('plank', (x, z, 0.05), (cr.uniform(1.5, 4), cr.uniform(0.2, 0.4), 0.12), WOOD[k % 3],
+             rot=(0, 0, cr.uniform(0, 3.14)))
+    elif kind < 0.7:
+        a_ = cr.uniform(0, 3.14)
+        cyl(PAINT[k % 6], (x - 0.45 * math.cos(a_), z - 0.45 * math.sin(a_), 0.1), (x + 0.45 * math.cos(a_), z + 0.45 * math.sin(a_), 0.1), 0.3, 10)
+    else:
+        blob(GREEN, (x, z, 0.02), (cr.uniform(1, 4), cr.uniform(1, 3), 0.1), k, sub=2, amp=0.3)
+# washed-up boats, emerging bus and truck roofs, containers, cars piled on dry ground
+BOAT = plain_mat('boat', (0.55, 0.55, 0.52), 0.5)
+for k in range(26):
+    x, z = cr.uniform(-540, 540), cr.uniform(-400, 400)
+    if any(abs(b.x - x) < b.w / 2 + 4 and abs(b.z - z) < b.d / 2 + 4 for b in blds) or abs(z - float(F.river_z(x))) < F.RIVER_W:
+        continue
+    a_ = cr.uniform(0, 6.28)
+    L_ = cr.uniform(8, 16)
+    blob(BOAT, (x, z, 0.4), (L_ / 2, L_ / 6, 1.4), k + 3000, sub=2, amp=0.08)
+    cube('cabin', (x, z, 1.8), (L_ * 0.3, L_ / 4, 1.6), BOAT, rot=(cr.uniform(-0.2, 0.2), cr.uniform(-0.2, 0.2), a_))
+for k in range(40):
+    x, z = cr.uniform(-540, 540), cr.uniform(-400, 400)
+    if any(abs(b.x - x) < b.w / 2 + 8 and abs(b.z - z) < b.d / 2 + 8 for b in blds) or abs(z - float(F.river_z(x))) < F.RIVER_W:
+        continue
+    r_ = cr.uniform(0, 6.28)
+    if k % 3 == 0:
+        cube('cont', (x, z, 0.2), (12.2, 2.44, 2.6), PAINT[k % 6], rot=(cr.uniform(-0.15, 0.15), cr.uniform(-0.3, 0.3), r_))
+    else:
+        bus(x, z, r_, F.STREET + 0.3, k, tilt=(cr.uniform(-10, 10), cr.uniform(-10, 10)))
+# cars abandoned on the motorway: queues, a pile-up, burnt shells
+BURNT = plain_mat('burnt', (0.05, 0.045, 0.04), 0.8, metal=0.3)
+for k in range(170):
+    zz = cr.uniform(-560, 560) if k % 3 else cr.choice([-330, -260, 230, 300]) + cr.uniform(-25, 25)
+    if any(br and z0 - 4 < zz < z1 + 4 for z0, z1, br in F.motorway_spans()):
+        continue
+    xx = F.MOTORWAY_X + cr.choice([-10, -6, 6, 10]) + cr.uniform(-1, 1)
+    m_ = BURNT if cr.random() < 0.25 else PAINT[k % 6]
+    r_ = math.pi / 2 + cr.uniform(-0.4, 0.4)
+    cube('mcar', (xx, zz, F.MOTORWAY_Y + 0.75), (4.4, 1.9, 1.0), m_, rot=(0, 0, r_))
+    cube('mcab', (xx, zz, F.MOTORWAY_Y + 1.6), (2.4, 1.7, 0.75), GLASSD if m_ is not BURNT else BURNT, rot=(0, 0, r_))
+# dead street trees standing in the water
+BARK = plain_mat('bark', (0.12, 0.10, 0.08), 0.9, moss=True)
+for k in range(160):
+    x, z = cr.uniform(-560, 560), cr.uniform(-560, 560)
+    if any(abs(b.x - x) < b.w / 2 + 3 and abs(b.z - z) < b.d / 2 + 3 for b in blds) or abs(z - float(F.river_z(x))) < F.RIVER_W + 3:
+        continue
+    g0 = max(gh(x, z), F.STREET)
+    hgt = cr.uniform(6, 11)
+    top_ = (x + cr.uniform(-0.5, 0.5), z + cr.uniform(-0.5, 0.5), g0 + hgt)
+    cyl(BARK, (x, z, g0), top_, 0.25, 6)
+    for q in range(cr.randint(3, 6)):
+        p0 = (x + (top_[0] - x) * cr.uniform(0.5, 0.95), z, g0 + hgt * cr.uniform(0.5, 0.95))
+        a_ = cr.uniform(0, 6.28)
+        p1 = (p0[0] + math.cos(a_) * cr.uniform(1.5, 3.5), p0[1] + math.sin(a_) * cr.uniform(1.5, 3.5), p0[2] + cr.uniform(0.5, 2.5))
+        cyl(BARK, p0, p1, 0.08, 4)
+    if cr.random() < 0.35:
+        blob(GREEN, top_, (cr.uniform(1.5, 3),) * 2 + (cr.uniform(1, 2),), k + 4000, sub=2, amp=0.5)
+# traffic lights, signs and billboards
+SIGN = plain_mat('sign', (0.12, 0.25, 0.15), 0.6)
+for k in range(70):
+    x, z = cr.uniform(-560, 560), cr.uniform(-560, 560)
+    if any(abs(b.x - x) < b.w / 2 + 2 and abs(b.z - z) < b.d / 2 + 2 for b in blds) or abs(z - float(F.river_z(x))) < F.RIVER_W + 3:
+        continue
+    g0 = max(gh(x, z), F.STREET)
+    lean = cr.uniform(-10, 10) if cr.random() < 0.4 else 0
+    top_ = (x + math.sin(math.radians(lean)) * 7, z, g0 + 7)
+    cyl(RUST, (x, z, g0), top_, 0.18, 6)
+    if k % 2:
+        cyl(RUST, top_, (top_[0], top_[1] + 6, top_[2]), 0.1, 4)
+        cube('tl', (top_[0], top_[1] + 6, top_[2] - 0.6), (0.4, 0.4, 1.2), BURNT)
+    else:
+        cube('sign', (top_[0], top_[1], top_[2] + 0.8), (3.2, 0.1, 1.6), SIGN, rot=(0, 0, cr.uniform(0, 3.14)))
+for k, bd in enumerate(blds):
+    if bd.kind == 'block' and bd.damage == 'none' and k % 7 == 0:
+        top = (F.STREET if abs(bd.z) < F.TERRACE_EDGE - 30 else gh(bd.x, bd.z)) + bd.h + 1
+        for sx in (-4, 4):
+            cyl(RUST, (bd.x + sx, bd.z, top), (bd.x + sx, bd.z, top + 6), 0.2, 6)
+        cube('bill', (bd.x, bd.z, top + 7), (12, 0.3, 4.5), PAINT[k % 6], rot=(0, 0, cr.uniform(0, 3.14) if k % 2 else 0))
+# power poles with sagging cables along the terrace roads
+for side in (-1, 1):
+    prev = None
+    for k in range(16):
+        x = -560 + k * 75
+        z = side * (F.TERRACE_EDGE + 40 + 10 * math.sin(k))
+        if abs(x - F.MOTORWAY_X) < 25 or abs(x - F.RAIL_X) < 20:
+            prev = None
+            continue
+        g0 = gh(x, z)
+        lean = cr.uniform(-8, 8)
+        top_ = (x + math.sin(math.radians(lean)) * 11, z, g0 + 11)
+        cyl(BARK, (x, z, g0), top_, 0.2, 6)
+        cube('xarm', top_, (0.3, 3.2, 0.2), BARK)
+        if prev is not None:
+            for off in (-1.4, 1.4):
+                a0 = Vector((prev[0], prev[1] + off, prev[2]))
+                a1 = Vector((top_[0], top_[1] + off, top_[2]))
+                pts = [a0.lerp(a1, t) + Vector((0, 0, -2.5 * math.sin(math.pi * t))) for t in np.linspace(0, 1, 9)]
+                for p_, q_ in zip(pts, pts[1:]):
+                    cyl(BURNT, p_, q_, 0.03, 3)
+        prev = top_
+# street lamps, leaning
+for k in range(90):
+    x, z = cr.uniform(-560, 560), cr.uniform(-560, 560)
+    if any(abs(b.x - x) < b.w / 2 + 2 and abs(b.z - z) < b.d / 2 + 2 for b in blds):
+        continue
+    g0 = max(gh(x, z), F.STREET)
+    lean = cr.uniform(-12, 12) if cr.random() < 0.5 else 0
+    top_ = (x + math.sin(math.radians(lean)) * 9, z, g0 + math.cos(math.radians(lean)) * 9)
+    cyl(RUST, (x, z, g0), top_, 0.15, 6)
+    cyl(RUST, top_, (top_[0] + 2.0, z, top_[2] - 0.2), 0.08, 4)
+# overgrowth on rubble and along walls
+for k in range(900):
+    bd = blds[cr.randrange(len(blds))]
+    side = cr.randint(0, 3)
+    x = bd.x + (cr.uniform(-bd.w / 2, bd.w / 2) if side < 2 else (bd.w / 2 + 0.8) * (1 if side == 2 else -1))
+    z = bd.z + (cr.uniform(-bd.d / 2, bd.d / 2) if side >= 2 else (bd.d / 2 + 0.8) * (1 if side == 0 else -1))
+    g0 = max(gh(x, z), F.WATER)
+    blob(GREEN, (x, z, g0 + 0.4), (cr.uniform(1, 3), cr.uniform(1, 3), cr.uniform(0.8, 2.5)), k + 900, sub=2, amp=0.5)
+    if cr.random() < 0.3:   # ivy climbing the wall
+        sx_, sz_ = cr.uniform(2, 5), cr.uniform(2, 5)
+        blob(GREEN, (x, z, g0 + cr.uniform(3, 12)), (sx_ * (0.25 if side >= 2 else 1), sz_ * (0.25 if side < 2 else 1), cr.uniform(4, 10)), k + 1900, sub=2, amp=0.4)
+flush_batches()
+print('props done', flush=True)
+
+# =========================================================== robots
+robot_roots = []
+
+
+def add_robot(path, x, z, yaw, base=None, scale=1.4):
+    with bpy.data.libraries.load(path) as (src, dst):
+        dst.objects = list(src.objects)
+    root = link(bpy.data.objects.new('robot_root', None))
+    for o in dst.objects:
+        if o is None or o.type not in ('MESH', 'EMPTY'):
+            continue
+        link(o)
+        if o.parent is None:
+            o.parent = root
+    root.location = (x, z, gh(x, z) if base is None else base)
+    root.rotation_euler = (0, 0, math.radians(yaw))
+    root.scale = (scale,) * 3
+    robot_roots.append(root)
+
+
+# =========================================================== sky, light, fog, rain
+world = bpy.data.worlds.new('w')
+sc.world = world
+world.use_nodes = True
+bg = world.node_tree.nodes['Background']
+bg.inputs['Color'].default_value = (0.36, 0.40, 0.43, 1)
+bg.inputs['Strength'].default_value = 1.0
+sun = bpy.data.lights.new('sun', 'SUN')
+sun.energy = 0.35
+sun.angle = math.radians(30)
+sun.color = (0.85, 0.9, 1.0)
+so = link(bpy.data.objects.new('sun', sun))
+so.rotation_euler = (math.radians(45), 0, math.radians(-40))
+bpy.ops.mesh.primitive_cube_add(size=1, location=(0, 0, 90))
+hz = bpy.context.object
+hz.scale = (3000, 3000, 200)
+m, N, L, b = node_mat('fog')
+N.remove(b)
+vs = N.new('ShaderNodeVolumePrincipled')
+vs.inputs['Color'].default_value = (0.78, 0.82, 0.85, 1)
+tc = N.new('ShaderNodeTexCoord')
+sep = N.new('ShaderNodeSeparateXYZ')
+L.new(tc.outputs['Object'], sep.inputs[0])
+dens = rng_map(N, L, sep.outputs['Z'], -0.5, 0.2, float(os.environ.get('FOG', '0.0035')), 0.0006)   # thick low fog over the water
+fn = N.new('ShaderNodeTexNoise')
+fn.inputs['Scale'].default_value = 9.0
+fn.inputs['Detail'].default_value = 3
+L.new(tc.outputs['Object'], fn.inputs['Vector'])
+dens = math_op(N, L, 'MULTIPLY', dens, rng_map(N, L, fn.outputs['Fac'], 0.3, 0.7, 0.4, 1.6))
+L.new(dens, vs.inputs['Density'])
+L.new(vs.outputs[0], N['Material Output'].inputs['Volume'])
+hz.data.materials.append(m)
+
+sc.render.engine = 'CYCLES'
+sc.cycles.device = 'CPU'
+sc.cycles.samples = SAMPLES
+sc.cycles.use_denoising = True
+sc.cycles.volume_step_rate = 4.0
+sc.cycles.max_bounces = 4
+sc.cycles.volume_bounces = 0
+sc.render.resolution_x, sc.render.resolution_y = 1920, 1080
+sc.render.resolution_percentage = int(os.environ.get('PCT', '100'))
+sc.view_settings.view_transform = 'AgX'
+sc.view_settings.look = 'AgX - Medium High Contrast'
+sc.view_settings.exposure = float(os.environ.get('EXPOSURE', '0.9'))
+cd = bpy.data.cameras.new('c')
+cam = link(bpy.data.objects.new('c', cd))
+sc.camera = cam
+cd.clip_end = 6000
+
+
+def shoot(name, loc, tgt, lens, robots=()):
+    for r in robot_roots:
+        r.hide_render = True
+        for ch in r.children_recursive:
+            ch.hide_render = True
+    for rb in robots:
+        add_robot(*rb)
+    cam.location = loc
+    cam.rotation_euler = (Vector(tgt) - Vector(loc)).to_track_quat('-Z', 'Y').to_euler()
+    cd.lens = lens
+    sc.render.filepath = f'{prefix}{name}.png'
+    t = time.time()
+    bpy.ops.render.render(write_still=True)
+    print('shot', name, round(time.time() - t, 1), 's', flush=True)
+
+
+R0 = ROBOTS[0] if ROBOTS else None
+R1 = ROBOTS[1] if len(ROBOTS) > 1 else R0
+W = F.STREET
+if 'aerial' in SHOTS:
+    shoot('aerial', (-430, -760, 330), (0, -60, 0), 26)
+if 'street' in SHOTS:
+    shoot('street', (-108, -330, 9), (-70, -120, 14), 20, [(R0, -100, -270, 190, W)] if R0 else [])
+if 'base' in SHOTS:
+    shoot('base', (30, -440, F.TERRACE + 12), (-30, -150, 18), 20, [(R1, 0, -405, 160)] if R1 else [])
+if 'fallen' in SHOTS:
+    shoot('fallen', (-150, -78, 9), (0, 0, 6), 22, [(R0, -60, -95, 30, W)] if R0 else [])
+if 'motorway' in SHOTS:
+    shoot('motorway', (F.MOTORWAY_X + 6, -360, F.MOTORWAY_Y + 12), (F.MOTORWAY_X - 4, -120, F.MOTORWAY_Y), 22,
+          [(R1, F.MOTORWAY_X + 4, -300, 180, F.MOTORWAY_Y)] if R1 else [])
+if 'rail' in SHOTS:
+    shoot('rail', (F.RAIL_X - 5, -232, F.RAIL_Y + 9), (F.RAIL_X + 1, 20, F.RAIL_Y + 8), 22, [(R0, F.RAIL_X - 3.5, -96, 180, F.RAIL_Y)] if R0 else [])
+
+
+def clear_spot(x, z):
+    return not any(abs(b.x - x) < b.w / 2 + 3 and abs(b.z - z) < b.d / 2 + 3 for b in blds)
+
+
+def visible(cam_, tgt_):
+    """Line of sight from the camera to a point on a wall (ray hits near the point)."""
+    dg = bpy.context.evaluated_depsgraph_get()
+    c, t_ = Vector(cam_), Vector(tgt_)
+    d = (t_ - c).length
+    hit, loc, *_ = sc.ray_cast(dg, c, (t_ - c).normalized(), distance=d + 4)
+    return (not hit) or (loc - c).length > d - 6
+
+
+def side_robot(camx, camz, tx, tz, R, dist=34, side=1):
+    """Robot a little off the sight line, facing the target."""
+    dx, dz = tx - camx, tz - camz
+    L_ = math.hypot(dx, dz)
+    ux, uz = dx / L_, dz / L_
+    rx, rz = camx + ux * dist - uz * 17 * side, camz + uz * dist + ux * 17 * side
+    yaw = math.degrees(math.atan2(uz, ux)) - 90
+    return [(R, rx, rz, yaw + 180, W)] if R else []
+
+
+if 'blast' in SHOTS:
+    best = None
+    for (k, hx, hz_, hy, nrm) in HOLES:
+        if blds[k].h < 35:
+            continue
+        for back, lat in ((70, 25), (70, -25), (55, 0), (90, 35), (90, -35)):
+            cx = hx + nrm[0] * back - nrm[1] * lat
+            cz = hz_ + nrm[1] * back + nrm[0] * lat
+            if not clear_spot(cx, cz) or abs(cz) > F.TERRACE_EDGE - 40 or gh(cx, cz) > -1:
+                continue
+            if not visible((cx, cz, 12), (hx - nrm[0] * 0.5, hz_ - nrm[1] * 0.5, hy)):
+                continue
+            d = math.hypot(hx + 60, hz_ + 200) - back * 0.6
+            if best is None or d < best[0]:
+                best = (d, hx, hz_, hy, cx, cz)
+    if best:
+        _, hx, hz_, hy, cx, cz = best
+        print('blast cam', round(cx), round(cz), 'hole', round(hx), round(hz_), round(hy), flush=True)
+        shoot('blast', (cx, cz, 10), (hx, hz_, hy * 0.75 + 1), 32, side_robot(cx, cz, hx, hz_, R1, 62))
+if 'collapse' in SHOTS:
+    best = None
+    for (k, cx, cz, ch, bd) in COLLAPSES:
+        if bd.h < 40:
+            continue
+        ox, oz = (cx - bd.x), (cz - bd.z)
+        L_ = math.hypot(ox, oz)
+        ux, uz = ox / L_, oz / L_
+        for back, rot in ((95, 0), (95, 0.5), (95, -0.5), (130, 0.3), (130, -0.3), (75, 0)):
+            vx = ux * math.cos(rot) - uz * math.sin(rot)
+            vz = ux * math.sin(rot) + uz * math.cos(rot)
+            camx, camz = cx + vx * back, cz + vz * back
+            if not clear_spot(camx, camz) or abs(camz) > F.TERRACE_EDGE - 40 or gh(camx, camz) > -1:
+                continue
+            if not visible((camx, camz, 12), (bd.x, bd.z, ch * 0.7)):
+                continue
+            d = math.hypot(cx, cz) + back * 0.5
+            if best is None or d < best[0]:
+                best = (d, cx, cz, ch, camx, camz, bd)
+    if best:
+        _, cx, cz, ch, camx, camz, bd = best
+        print('collapse cam', round(camx), round(camz), 'bld', round(bd.x), round(bd.z), round(ch), flush=True)
+        shoot('collapse', (camx, camz, 12), ((cx + bd.x) / 2, (cz + bd.z) / 2, ch * 0.55), 18, side_robot(camx, camz, cx, cz, R0, 40, -1))

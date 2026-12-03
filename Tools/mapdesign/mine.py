@@ -30,20 +30,47 @@ def smooth(e0, e1, x):
     return t * t * (3 - 2 * t)
 
 
+_PERM = np.random.default_rng(1234).permutation(256)
+_PERM = np.concatenate([_PERM, _PERM])
+_GRAD = np.array([[np.cos(a), np.sin(a)] for a in np.arange(16) * (2 * np.pi / 16)])
+
+
+def _perlin(x, y):
+    """Classic 2D gradient noise in [-1, 1] (fixed permutation table, easy to port)."""
+    xi = np.floor(x).astype(np.int64)
+    yi = np.floor(y).astype(np.int64)
+    xf = x - xi
+    yf = y - yi
+    xi &= 255
+    yi &= 255
+    u = xf * xf * xf * (xf * (xf * 6 - 15) + 10)
+    v = yf * yf * yf * (yf * (yf * 6 - 15) + 10)
+
+    def g(ix, iy, dx, dy):
+        h = _PERM[_PERM[ix] + iy] & 15
+        return _GRAD[h, 0] * dx + _GRAD[h, 1] * dy
+
+    n00 = g(xi, yi, xf, yf)
+    n10 = g(xi + 1, yi, xf - 1, yf)
+    n01 = g(xi, yi + 1, xf, yf - 1)
+    n11 = g(xi + 1, yi + 1, xf - 1, yf - 1)
+    a = n00 + u * (n10 - n00)
+    b = n01 + u * (n11 - n01)
+    return (a + v * (b - a)) * 1.41
+
+
 def _noise(x, z, f, seed):
-    # cheap smooth noise from rotated sines (deterministic, easy to port to C#)
+    """Fractal gradient noise, 4 octaves, roughly [-1, 1]."""
     n = 0.0
     amp = 1.0
     tot = 0.0
+    ox, oz = seed * 17.31, seed * -9.73
     for o in range(4):
-        a = seed * 2.39 + o * 1.7
-        u = x * np.cos(a) - z * np.sin(a)
-        v = x * np.sin(a) + z * np.cos(a)
-        n = n + amp * np.sin(u * f + seed * 3.1 + o) * np.cos(v * f * 1.13 - seed + o * 2.0)
+        n = n + amp * _perlin(x * f + ox + o * 31.7, z * f + oz - o * 17.3)
         tot += amp
         amp *= 0.5
         f *= 2.03
-    return n / tot
+    return n / tot * 1.6
 
 
 def rho(x, z):
@@ -178,3 +205,141 @@ def bases():
 SUMP = (70.0, -20.0, 55.0, 38.0)          # lake on the floor: centre x,z, radii
 EXCAVATOR = (-292.0, 60.0, 15.0)           # bucket-wheel excavator body x,z, boom heading (deg from +x)
 PLANT = (-470.0, 0.0)                      # crusher + silos on the west rim
+
+
+# ---------------------------------------------------------------------------
+# Wear and flaws (2026-12-03 "abandoned, realistic flaws, dusty")
+# ---------------------------------------------------------------------------
+
+def smoothstep(e0, e1, x):
+    return smooth(e0, e1, x)
+
+
+def detail(X, Z, H, step):
+    """Erosion and decay on top of the designed shape. Returns (H, masks dict).
+    - gullies: rain-cut channels running down every bench face
+    - talus: scree aprons and rockfall cones at the foot of the faces
+    - slumps: places where a bench edge has collapsed onto the bench below
+    - roughness: lumpy, unmaintained bench tops"""
+    from scipy.ndimage import gaussian_filter
+    gz, gx = np.gradient(H, step)
+    slope = np.hypot(gx, gz)
+    face = smooth(0.55, 1.1, slope)
+    r = rho(X, Z)
+    inpit = smooth(1.04, 0.98, r)
+    ang = np.arctan2(Z / PIT_B, X / PIT_A)
+    u = ang * PIT_A          # metres around the pit
+    v = r * PIT_A            # metres outwards
+    # gullies: ridged noise, long down the slope, narrow across it
+    g1 = 1 - np.abs(_noise(u * 1.0, v * 0.18, 0.11, 5.0))
+    g2 = 1 - np.abs(_noise(u * 1.0, v * 0.25, 0.23, 9.0))
+    gully = np.clip(g1, 0, 1) ** 6 * 2.6 + np.clip(g2, 0, 1) ** 8 * 1.2
+    Hn = H - face * inpit * gully
+    # slumps: patches where the face has slid outwards (crest pulled back, toe pushed out)
+    slump = smooth(0.45, 0.75, _noise(X, Z, 0.012, 7.7)) * inpit
+    blurred = gaussian_filter(Hn, 7.0 / step)
+    Hn = Hn + (blurred - Hn) * slump * 0.85
+    # talus aprons at the foot of the faces
+    b2 = gaussian_filter(Hn, 3.5 / step)
+    apron = np.clip(b2 - Hn - 0.2, 0, 5.0)
+    patchy = smooth(-0.3, 0.5, _noise(X, Z, 0.035, 3.3))
+    talus = apron * (0.5 + 0.9 * patchy) * inpit
+    Hn = Hn + talus
+    # rough, unmaintained surfaces
+    rough = 0.35 * _noise(X, Z, 0.09, 11.0) + 0.15 * _noise(X, Z, 0.27, 12.0)
+    Hn = Hn + rough * (1 - face)
+    gz, gx = np.gradient(Hn, step)
+    slope = np.hypot(gx, gz)
+    masks = dict(face=smooth(0.6, 1.2, slope), gully=gully * face * inpit, talus=np.clip(talus / 2.5, 0, 1),
+                 slump=slump, inpit=inpit, slope=slope)
+    return Hn, masks
+
+
+STRATA = np.array([
+    [0.60, 0.36, 0.22],   # iron-stained orange
+    [0.50, 0.47, 0.43],   # grey host rock
+    [0.66, 0.52, 0.33],   # ochre
+    [0.37, 0.32, 0.32],   # dark purple-grey
+    [0.70, 0.63, 0.52],   # pale altered rock
+    [0.55, 0.41, 0.30],   # brown
+    [0.44, 0.44, 0.40],   # green-grey
+])
+
+
+def land_colour(X, Z, H, masks, roads_d=None):
+    """sRGB tint per vertex + material masks (rock, road, damp)."""
+    face = masks["face"]
+    inpit = masks["inpit"]
+    # strata: horizontal bands warped by noise, visible on the faces
+    hb = H + 2.2 * _noise(X, Z, 0.008, 2.0) + 0.6 * _noise(X, Z, 0.05, 6.0)
+    band = np.floor(hb / 3.7).astype(int) % len(STRATA)
+    band2 = (band + 1) % len(STRATA)
+    t = smooth(0.6, 1.0, (hb / 3.7) % 1.0)[..., None]
+    rockc = STRATA[band] * (1 - t) + STRATA[band2] * t
+    # dust: pale, settles on flat ground everywhere
+    dust = np.array([0.67, 0.57, 0.45])
+    dust2 = np.array([0.58, 0.47, 0.36])
+    dn = smooth(-0.6, 0.6, _noise(X, Z, 0.02, 1.0))[..., None]
+    dustc = dust * (1 - dn) + dust2 * dn
+    flat = (1 - face)[..., None]
+    dust_amt = flat * (0.55 + 0.45 * (1 - inpit))[..., None]
+    col = rockc * (1 - dust_amt) + dustc * dust_amt
+    # streaks: dark water/oxide stains running down the gullies, copper-green near the floor
+    g = np.clip(masks["gully"] / 2.5, 0, 1)[..., None]
+    col = col * (1 - 0.35 * g)
+    copper = (smooth(-40, -64, H) * smooth(0.5, 0.9, _noise(X, Z, 0.02, 8.0)) * face)[..., None]
+    col = col * (1 - 0.45 * copper) + np.array([0.33, 0.50, 0.44]) * 0.45 * copper
+    # scree: broken rock, slightly darker and greyer
+    ta = masks["talus"][..., None]
+    col = col * (1 - 0.5 * ta) + np.array([0.47, 0.42, 0.38]) * 0.5 * ta
+    # sump: pale mineral crust rings around the lake, dark wet mud at the edge
+    cx, cz, rx, rz = SUMP
+    sr = np.sqrt(((X - cx) / rx) ** 2 + ((Z - cz) / rz) ** 2) * (1 + 0.06 * _noise(X, Z, 0.05, 4.0))
+    crust = (smooth(1.35, 1.05, sr) * (0.6 + 0.4 * np.sin(sr * 40) ** 2))[..., None]
+    col = col * (1 - 0.6 * crust) + np.array([0.80, 0.78, 0.70]) * 0.6 * crust
+    damp = smooth(1.12, 1.0, sr)
+    col = col * (1 - 0.45 * damp[..., None])
+    # roads: compacted pale gravel with two dark tyre ruts per lane
+    road = np.zeros_like(H)
+    if roads_d is not None:
+        road = smooth(RAMP_W * 0.48, RAMP_W * 0.40, roads_d)
+        ruts = np.zeros_like(H)
+        for off in (3.5, 6.0, 10.5, 13.0):
+            ruts = np.maximum(ruts, smooth(1.1, 0.3, np.abs(roads_d - off)))
+        ruts *= road * smooth(-0.4, 0.4, _noise(X, Z, 0.03, 13.0))
+        rc = np.array([0.72, 0.64, 0.53])
+        col = col * (1 - road[..., None] * 0.6) + rc * road[..., None] * 0.6
+        col = col * (1 - 0.25 * ruts[..., None])
+        damp = np.maximum(damp, ruts * 0.3)
+    # large-scale variation so it never looks flat-shaded
+    col = col * (0.88 + 0.12 * _noise(X, Z, 0.006, 21.0))[..., None]
+    col = col * (0.94 + 0.06 * _noise(X, Z, 0.07, 22.0))[..., None]
+    rockm = np.clip(face + masks["talus"] * 0.6, 0, 1)
+    return np.clip(col, 0, 1), np.stack([rockm, road, damp], -1)
+
+
+def road_distance(X, Z, H):
+    d = np.full(H.shape, 1e9)
+    for team in (0, 1):
+        pts, hs = ramp_path(team)
+        _, dd = _apply_road(H, X, Z, pts, hs, RAMP_W)
+        d = np.minimum(d, dd)
+    return d
+
+
+def full(step=1.0, half=HALF + 80):
+    """Designed shape + wear: xs, X, Z, H, colour, material masks."""
+    xs = np.arange(-half, half + 0.1, step)
+    X, Z = np.meshgrid(xs, xs)
+    H, roads = height(X, Z)
+    # dig the sump 3 m deeper so the water has depth
+    cx, cz, rx, rz = SUMP
+    sr = np.sqrt(((X - cx) / rx) ** 2 + ((Z - cz) / rz) ** 2)
+    H = H - 3.0 * smooth(1.0, 0.7, sr)
+    d = road_distance(X, Z, H)
+    Hd, masks = detail(X, Z, H, step)
+    # roads stay drivable: keep most of the wear off them
+    rm = smooth(RAMP_W * 0.55, RAMP_W * 0.35, d)
+    Hd = Hd * (1 - rm) + (H + 0.15 * _noise(X, Z, 0.2, 3.0)) * rm
+    col, mat = land_colour(X, Z, Hd, masks, d)
+    return xs, X, Z, Hd, col, mat, masks

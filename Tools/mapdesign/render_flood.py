@@ -233,7 +233,10 @@ PAINT = [plain_mat('car%d' % i, c, 0.5, metal=0.2) for i, c in enumerate([(0.45,
 BUSP = plain_mat('bus', (0.6, 0.48, 0.1), 0.5, metal=0.2)
 GLASSD = plain_mat('glassd', (0.02, 0.02, 0.02), 0.1, moss=False)
 GREEN = plain_mat('green', (0.06, 0.10, 0.03), 0.9, moss=False)
+DMETAL = plain_mat('dmetal', (0.07, 0.065, 0.06), 0.6, metal=0.4)
 REBAR = plain_mat('rebar', (0.15, 0.07, 0.04), 0.6, moss=False, metal=0.5)
+BRICK = plain_mat('brick', (0.33, 0.16, 0.11), 0.85)
+LEAFS = [plain_mat('leaf%d' % i, c, 0.9, moss=False) for i, c in enumerate([(0.05, 0.09, 0.025), (0.08, 0.11, 0.03), (0.04, 0.06, 0.03), (0.14, 0.11, 0.05)])]
 
 
 # =========================================================== meshes
@@ -420,21 +423,73 @@ def set_soot(o, sources):
     at.data.foreach_set('color', rgba.ravel())
 
 
-def rubble_pile(name, x, z, base, r, h, seed, mat=None):
-    blob(mat or CONC_D, (x, z, base - h * 0.15), (r, r * 0.85, h), seed, sub=3, amp=0.45)
-    # slabs and rebar sticking out
+def chunk(mat, loc, size, rot, seed):
+    """Broken concrete lump: a box with every corner pushed around."""
     rr = random.Random(seed)
-    for k in range(int(r / 2.5) + 3):
+    v = _CUBE_V * (1 + np.array([[rr.uniform(-0.3, 0.3) for _ in range(3)] for _ in range(8)], np.float32))
+    bput(mat, _xf(loc, rot, size)(v), _CUBE_F)
+
+
+def rubble_pile(name, x, z, base, r, h, seed, mat=None, spill=True):
+    """Collapsed-building debris: low lumpy core, angular chunks resting on its surface,
+    broken floor slabs leaning at angles with rebar sticking out of their edges."""
+    rr = random.Random(seed)
+    core_z = base - h * 0.35
+    blob(mat or CONC_D, (x, z, core_z), (r, r * 0.85, h * 0.95), seed, sub=3, amp=0.22)
+
+    def surf(px, pz):
+        q = ((px - x) / r) ** 2 + ((pz - z) / (r * 0.85)) ** 2
+        return core_z + h * 0.95 * math.sqrt(max(0.0, 1 - q))
+    floor = base
+    for k in range(min(260, int(r * r * 0.45) + 12)):
         a = rr.uniform(0, 6.28)
-        d = rr.uniform(0, r * 0.8)
-        cube(name + 's', (x + math.cos(a) * d, z + math.sin(a) * d, base + rr.uniform(0.2, h * 0.7)),
-             (rr.uniform(3, 7), rr.uniform(2, 5), 0.35), CONC, rot=(rr.uniform(-0.6, 0.6), rr.uniform(-0.6, 0.6), rr.uniform(0, 3.1)))
-    for k in range(int(r) + 4):
+        d = r * math.sqrt(rr.random()) * (1.15 if spill else 0.95)
+        px, pz = x + math.cos(a) * d, z + math.sin(a) * d * 0.85
+        s_ = rr.uniform(0.5, 1.8) * (2.0 if rr.random() < 0.12 else 1.0)
+        size = (s_ * rr.uniform(0.9, 1.8), s_ * rr.uniform(0.7, 1.3), s_ * rr.uniform(0.35, 0.8))
+        zc = max(surf(px, pz), floor) + size[2] * 0.15
+        m_ = CONC if rr.random() < 0.6 else (CONC_D if rr.random() < 0.7 else BRICK)
+        chunk(m_, (px, pz, zc), size, (rr.uniform(-0.5, 0.5), rr.uniform(-0.5, 0.5), rr.uniform(0, 6.28)), seed * 1000 + k)
+    for k in range(int(r / 3) + 2):
         a = rr.uniform(0, 6.28)
-        d = rr.uniform(0, r * 0.7)
-        p = Vector((x + math.cos(a) * d, z + math.sin(a) * d, base + rr.uniform(0.5, h * 0.8)))
-        q = p + Vector((rr.uniform(-2, 2), rr.uniform(-2, 2), rr.uniform(0.5, 2.5)))
-        cyl(REBAR, p, q, 0.07, 5)
+        d = r * rr.uniform(0.1, 0.75)
+        px, pz = x + math.cos(a) * d, z + math.sin(a) * d * 0.85
+        sx, sy = rr.uniform(4, 8), rr.uniform(3, 6)
+        tilt = rr.uniform(0.25, 0.8) * rr.choice([-1, 1])
+        yaw = rr.uniform(0, 6.28)
+        zc = max(surf(px, pz), floor) + math.sin(abs(tilt)) * sy * 0.3
+        rot = (tilt, rr.uniform(-0.2, 0.2), yaw)
+        cube(name + 's', (px, pz, zc), (sx, sy, 0.35), CONC, rot=rot)
+        # rebar out of the slab's broken edge
+        from mathutils import Euler
+        R = Euler(rot).to_matrix()
+        for q in range(rr.randint(3, 7)):
+            sgn = rr.choice([-1, 1])
+            e = R @ Vector((rr.uniform(-sx / 2, sx / 2), sy / 2 * sgn, 0)) + Vector((px, pz, zc))
+            ln = rr.uniform(0.8, 2.5)
+            mid = e + (R @ Vector((0, sgn, 0))) * ln * 0.6
+            end = mid + Vector((rr.uniform(-0.6, 0.6), rr.uniform(-0.6, 0.6), rr.uniform(-0.8, 0.4)))
+            cyl(REBAR, e, mid, 0.05, 4)
+            cyl(REBAR, mid, end, 0.05, 4)
+    # moss and weeds in the cracks of older piles
+    for k in range(int(r / 2) + 2):
+        a = rr.uniform(0, 6.28)
+        d = r * rr.uniform(0, 0.8)
+        px, pz = x + math.cos(a) * d, z + math.sin(a) * d * 0.85
+        shrub(px, pz, max(surf(px, pz), floor), rr.random() * 1e4, scale=rr.uniform(0.4, 0.9))
+
+
+LEAF = None
+
+
+def shrub(x, z, g0, seed, scale=1.0):
+    """Bush made of several lumpy clumps in mixed greens and dead browns."""
+    rr = random.Random(seed)
+    for q in range(rr.randint(4, 8)):
+        rad = rr.uniform(0.35, 1.0) * scale
+        m_ = LEAFS[rr.randrange(len(LEAFS))]
+        blob(m_, (x + rr.uniform(-1.4, 1.4) * scale, z + rr.uniform(-1.4, 1.4) * scale, g0 + rad * 0.6 + rr.uniform(0, 1.2) * scale),
+             (rad * rr.uniform(0.8, 1.4), rad * rr.uniform(0.8, 1.4), rad), rr.random() * 1e4, sub=2, amp=0.45)
 
 
 def rooftop(x, z, w, d, top, seed):
@@ -451,7 +506,7 @@ def rooftop(x, z, w, d, top, seed):
                 cube('leg', (x + w / 4 + sx, z - d / 4 + sz, top + 1.5), (0.25, 0.25, 3), RUST)
     if rr.random() < 0.6:   # overgrown roof
         for k in range(rr.randint(3, 8)):
-            blob(GREEN, (x + rr.uniform(-w / 2.5, w / 2.5), z + rr.uniform(-d / 2.5, d / 2.5), top + 0.5), (rr.uniform(1, 3),) * 2 + (rr.uniform(0.6, 1.5),), rr.random() * 50, sub=2, amp=0.5)
+            shrub(x + rr.uniform(-w / 2.5, w / 2.5), z + rr.uniform(-d / 2.5, d / 2.5), top, rr.random() * 1e4, rr.uniform(0.6, 1.3))
 
 
 # =========================================================== terrain + water
@@ -522,11 +577,12 @@ w = bpy.context.object
 m, N, L, b = node_mat('water')
 tc = N.new('ShaderNodeTexCoord')
 sc_n = N.new('ShaderNodeTexNoise')
-sc_n.inputs['Scale'].default_value = 0.05
-sc_n.inputs['Detail'].default_value = 8
+sc_n.inputs['Scale'].default_value = 0.09
+sc_n.inputs['Detail'].default_value = 12
+sc_n.inputs['Roughness'].default_value = 0.68
 L.new(tc.outputs['Object'], sc_n.inputs['Vector'])
-scum = rng_map(N, L, sc_n.outputs['Fac'], 0.56, 0.66)
-c = mixc(N, L, (0.022, 0.030, 0.022), (0.07, 0.075, 0.035), scum)
+scum = rng_map(N, L, sc_n.outputs['Fac'], 0.6, 0.7)
+c = mixc(N, L, (0.022, 0.030, 0.022), (0.035, 0.05, 0.018), scum)
 L.new(c, b.inputs['Base Color'])
 L.new(rng_map(N, L, scum, 0.0, 1.0, 0.04, 0.6), b.inputs['Roughness'])
 rip = N.new('ShaderNodeTexVoronoi')
@@ -603,9 +659,6 @@ for k, bd in enumerate(blds):
             COLLAPSES.append((k, cx, cz, cut_h, bd))
             cuts.append((cx, cz, cut_h - 8, bd.w * 0.5, bd.d * 0.5, bd.h * 0.35, k))
             rubble_pile('pile%d' % k, cx + (cx - bd.x) * 0.4, cz + (cz - bd.z) * 0.4, base, max(bd.w, bd.d) * 0.55, max(6, bd.h * 0.15), k)
-            for q in range(5):   # slabs hanging off the broken edge
-                cube('hang', (cx + dr.uniform(-5, 5), cz + dr.uniform(-5, 5), cut_h - 6 - q * FLOOR_H), (8, 6, 0.4), CONC,
-                     rot=(dr.uniform(-0.8, 0.8), dr.uniform(-0.8, 0.8), dr.uniform(0, 3.1)))
         else:
             for q in range(dr.randint(1, 3)):
                 side = dr.randint(0, 3)
@@ -655,6 +708,18 @@ for k, bd in enumerate(blds):
                     c_ = verts[a_]
                     if keep(c_[0] + bd.w / nx_ / 2, c_[1] + bd.d / nz_ / 2, fz):
                         faces.append((a_, a_ + 1, a_ + nx_ + 2, a_ + nx_ + 1))
+        if dmg == 'collapse' and bd.lean == (0.0, 0.0):
+            # fallen debris lying on the exposed floors
+            for q in range(int(bd.w * bd.d / 18)):
+                px, py = bd.x + dr.uniform(-bd.w / 2 + 1, bd.w / 2 - 1), bd.z + dr.uniform(-bd.d / 2 + 1, bd.d / 2 - 1)
+                ok = [fz for fz in levels if keep(px, py, fz)]
+                if not ok or ok[-1] < F.WATER:
+                    continue
+                s_ = dr.uniform(0.4, 1.4)
+                chunk(CONC if dr.random() < 0.6 else CONC_D, (px, py, ok[-1] + 0.2 + s_ * 0.2), (s_ * 1.5, s_, s_ * 0.5),
+                      (dr.uniform(-0.4, 0.4), dr.uniform(-0.4, 0.4), dr.uniform(0, 6.28)), k * 977 + q)
+                if dr.random() < 0.08:
+                    shrub(px, py, ok[-1] + 0.2, dr.random() * 1e4, 0.5)
         if faces:
             so = mesh_obj('slabs%d' % k, verts, faces, None, [CONC])
             sm = so.modifiers.new('sol', 'SOLIDIFY')
@@ -684,9 +749,35 @@ for part, (t0_, t1_, sink, roll) in enumerate(((0.0, 0.55, 7.0, 4.0), (0.57, 1.0
     o.data.transform(Matrix.Rotation(math.radians(roll), 4, 'X'))
     o.rotation_euler = (0, 0, ang)
     o.location = (cxp, czp, F.STREET + f['h'] / 2 - sink)
-cube('stump', (f['x0'] - dx / Lf * 20, f['z0'] - dz / Lf * 20, F.STREET + 9), (32, 32, 22), CONC)
-rubble_pile('fallpile', f['x0'] - dx / Lf * 8, f['z0'] - dz / Lf * 8, F.STREET, 22, 9, 77)
-rubble_pile('fallpile2', f['x1'] + dx / Lf * 10, f['z1'] + dz / Lf * 10, F.STREET, 20, 8, 78)
+ux_, uz_ = dx / Lf, dz / Lf
+fr = random.Random(91)
+for t_end, sink, sgn in ((0.0, 7.0, -1), (0.55, 7.0, 1), (0.57, 9.0, -1), (1.0, 9.0, 1)):
+    ex, ez = f['x0'] + dx * t_end, f['z0'] + dz * t_end
+    zc0 = F.STREET + f['h'] / 2 - sink
+    for q in range(7):   # floor plates and wall pieces sticking out unevenly from the broken end
+        off = fr.uniform(0.3, 4.0) * sgn
+        cube('fplate', (ex + ux_ * off, ez + uz_ * off, zc0 + fr.uniform(-f['h'] / 3, f['h'] / 3)),
+             (0.4, f['w'] * fr.uniform(0.3, 0.9), f['h'] * fr.uniform(0.15, 0.5)), CONC,
+             rot=(fr.uniform(-0.3, 0.3), fr.uniform(-0.25, 0.25), ang))
+    for q in range(16):
+        p0 = Vector((ex + fr.uniform(-6, 6), ez + fr.uniform(-6, 6), zc0 + fr.uniform(-f['h'] / 3, f['h'] / 2.5)))
+        p1 = p0 + Vector((ux_ * sgn * fr.uniform(1, 3.5), uz_ * sgn * fr.uniform(1, 3.5), fr.uniform(-1.5, 1.0)))
+        cyl(REBAR, p0, p1, 0.06, 4)
+    rubble_pile('fend%d' % int(t_end * 100), ex + ux_ * sgn * 6, ez + uz_ * sgn * 6, -4.0 if abs(ez - float(F.river_z(ex))) < F.RIVER_W else F.STREET,
+                14, 6, 700 + int(t_end * 100))
+# the stump the tower broke off from: jagged walls, floors open to the sky
+sx_, sz_ = f['x0'] - ux_ * 20, f['z0'] - uz_ * 20
+def stump_keep(px, py, pz):
+    return pz < F.STREET + 14 + 7 * noise.noise(Vector((px * 0.08, py * 0.08, 3.3))) + 2 * noise.noise(Vector((px * 0.4, py * 0.4, 1.1)))
+so_ = walls_mesh('stump', sx_, sz_, 32, 32, 26, F.STREET - 1, 1.5, top=False, mat=TOWER_FAC[0], keep=stump_keep)
+sm_ = so_.modifiers.new('sol', 'SOLIDIFY'); sm_.thickness = 0.5; sm_.offset = -1; sm_.material_offset_rim = 1
+so_.data.materials.append(CONC)
+for fz in np.arange(F.STREET - 1 + FLOOR_H, F.STREET + 20, FLOOR_H):
+    for gx in np.arange(-14, 15, 4.0):
+        for gz in np.arange(-14, 15, 4.0):
+            if stump_keep(sx_ + gx, sz_ + gz, fz + 0.5) and fr.random() < 0.85:
+                cube('sslab', (sx_ + gx, sz_ + gz, fz), (4.02, 4.02, 0.4), CONC)
+rubble_pile('fallpile', sx_ + ux_ * 6, sz_ + uz_ * 6, F.STREET, 16, 7, 77)
 
 # motorway: deck on piers, two spans down, crash barriers, wrecks
 for z0, z1, broken in F.motorway_spans():
@@ -751,11 +842,31 @@ for q in range(6):      # freight wagons, the last one derailed and tipped
         cube('bogie', (F.RAIL_X + 3.2 + off, zw + bz, F.RAIL_Y + 0.8), (2.4, 3.0, 0.9), RUST)
 
 # =========================================================== wrecks and debris
-def car(x, z, rot, sink, seed, tilt=(0, 0)):
+BURNT = plain_mat('burnt', (0.05, 0.045, 0.04), 0.8, metal=0.3)
+TYRE = plain_mat('tyre', (0.03, 0.03, 0.03), 0.9, moss=False)
+
+
+def vehicle(x, z, base, rot, m, seed, tilt=(0, 0), burnt=False):
+    """Small car: body, glasshouse, bonnet slope, four wheels (rims only when burnt)."""
+    from mathutils import Euler
     rr = random.Random(seed)
-    m = PAINT[seed % len(PAINT)]
-    cube('car', (x, z, F.STREET + 0.9 - sink), (4.4, 1.9, 1.0), m, rot=(math.radians(tilt[0]), math.radians(tilt[1]), rot))
-    cube('cab', (x - 0.3 * math.cos(rot), z - 0.3 * math.sin(rot), F.STREET + 1.75 - sink), (2.4, 1.7, 0.75), GLASSD, rot=(math.radians(tilt[0]), math.radians(tilt[1]), rot))
+    e = (math.radians(tilt[0]), math.radians(tilt[1]), rot)
+    R = Euler(e).to_matrix()
+    o = Vector((x, z, base))
+    L_, W_ = rr.uniform(4.0, 4.7), rr.uniform(1.75, 1.9)
+    body = o + R @ Vector((0, 0, 0.72))
+    cube('car', body, (L_, W_, 0.7), m, rot=e)
+    cube('cab', o + R @ Vector((-0.25, 0, 1.33)), (L_ * 0.5, W_ * 0.9, 0.55), BURNT if burnt else GLASSD, rot=e)
+    cube('roof', o + R @ Vector((-0.25, 0, 1.63)), (L_ * 0.46, W_ * 0.86, 0.06), m, rot=e)
+    for sx in (-L_ * 0.32, L_ * 0.32):
+        for sy in (-W_ * 0.47, W_ * 0.47):
+            c_ = o + R @ Vector((sx, sy, 0.34))
+            a_ = R @ Vector((0, 0.12 if sy > 0 else -0.12, 0))
+            cyl(BURNT if burnt else TYRE, c_ - a_, c_ + a_, 0.2 if burnt else 0.34, 10)
+
+
+def car(x, z, rot, sink, seed, tilt=(0, 0)):
+    vehicle(x, z, F.STREET - sink, rot, PAINT[seed % len(PAINT)], seed, tilt)
 
 
 def bus(x, z, rot, base, seed, tilt=(0, 0)):
@@ -776,8 +887,7 @@ for k in range(420):
         if cr.random() < 0.5:
             continue
         base = g0
-        cube('car', (x, z, base + 0.75), (4.4, 1.9, 1.0), PAINT[k % 6], rot=(0, 0, cr.uniform(0, 6.28)))
-        cube('cab', (x, z, base + 1.6), (2.4, 1.7, 0.75), GLASSD, rot=(0, 0, cr.uniform(0, 6.28)))
+        vehicle(x, z, base, cr.uniform(0, 6.28), PAINT[k % 6], k)
         continue
     if cr.random() < 0.1:
         bus(x, z, cr.uniform(0, 6.28), F.STREET, k, tilt=(cr.uniform(-8, 8), cr.uniform(-8, 8)))
@@ -798,8 +908,11 @@ for k in range(700):
     elif kind < 0.7:
         a_ = cr.uniform(0, 3.14)
         cyl(PAINT[k % 6], (x - 0.45 * math.cos(a_), z - 0.45 * math.sin(a_), 0.1), (x + 0.45 * math.cos(a_), z + 0.45 * math.sin(a_), 0.1), 0.3, 10)
+    elif kind < 0.85:
+        blob(LEAFS[k % 4], (x, z, 0.0), (cr.uniform(0.4, 1.4), cr.uniform(0.3, 1.0), 0.06), k, sub=1, amp=0.5)
     else:
-        blob(GREEN, (x, z, 0.02), (cr.uniform(1, 4), cr.uniform(1, 3), 0.1), k, sub=2, amp=0.3)
+        cube('trash', (x, z, 0.08), (cr.uniform(0.4, 1.2), cr.uniform(0.3, 0.8), cr.uniform(0.15, 0.5)), PAINT[(k * 7) % 6],
+             rot=(cr.uniform(-0.3, 0.3), cr.uniform(-0.3, 0.3), cr.uniform(0, 3.14)))
 # washed-up boats, emerging bus and truck roofs, containers, cars piled on dry ground
 BOAT = plain_mat('boat', (0.55, 0.55, 0.52), 0.5)
 for k in range(26):
@@ -820,7 +933,6 @@ for k in range(40):
     else:
         bus(x, z, r_, F.STREET + 0.3, k, tilt=(cr.uniform(-10, 10), cr.uniform(-10, 10)))
 # cars abandoned on the motorway: queues, a pile-up, burnt shells
-BURNT = plain_mat('burnt', (0.05, 0.045, 0.04), 0.8, metal=0.3)
 for k in range(170):
     zz = cr.uniform(-560, 560) if k % 3 else cr.choice([-330, -260, 230, 300]) + cr.uniform(-25, 25)
     if any(br and z0 - 4 < zz < z1 + 4 for z0, z1, br in F.motorway_spans()):
@@ -828,8 +940,7 @@ for k in range(170):
     xx = F.MOTORWAY_X + cr.choice([-10, -6, 6, 10]) + cr.uniform(-1, 1)
     m_ = BURNT if cr.random() < 0.25 else PAINT[k % 6]
     r_ = math.pi / 2 + cr.uniform(-0.4, 0.4)
-    cube('mcar', (xx, zz, F.MOTORWAY_Y + 0.75), (4.4, 1.9, 1.0), m_, rot=(0, 0, r_))
-    cube('mcab', (xx, zz, F.MOTORWAY_Y + 1.6), (2.4, 1.7, 0.75), GLASSD if m_ is not BURNT else BURNT, rot=(0, 0, r_))
+    vehicle(xx, zz, F.MOTORWAY_Y, r_, m_, k + 5000, burnt=m_ is BURNT)
 # dead street trees standing in the water
 BARK = plain_mat('bark', (0.12, 0.10, 0.08), 0.9, moss=True)
 for k in range(160):
@@ -837,16 +948,33 @@ for k in range(160):
     if any(abs(b.x - x) < b.w / 2 + 3 and abs(b.z - z) < b.d / 2 + 3 for b in blds) or abs(z - float(F.river_z(x))) < F.RIVER_W + 3:
         continue
     g0 = max(gh(x, z), F.STREET)
-    hgt = cr.uniform(6, 11)
-    top_ = (x + cr.uniform(-0.5, 0.5), z + cr.uniform(-0.5, 0.5), g0 + hgt)
-    cyl(BARK, (x, z, g0), top_, 0.25, 6)
-    for q in range(cr.randint(3, 6)):
-        p0 = (x + (top_[0] - x) * cr.uniform(0.5, 0.95), z, g0 + hgt * cr.uniform(0.5, 0.95))
+    hgt = cr.uniform(6, 12)
+    lean_ = Vector((cr.uniform(-0.12, 0.12), cr.uniform(-0.12, 0.12), 1)).normalized()
+    p_ = Vector((x, z, g0 - 0.5))
+    pts = [p_]
+    for q in range(4):     # trunk in kinked segments
+        p_ = p_ + (lean_ + Vector((cr.uniform(-0.15, 0.15), cr.uniform(-0.15, 0.15), 0))).normalized() * hgt / 4
+        pts.append(p_)
+    for q in range(4):
+        cyl(BARK, pts[q], pts[q + 1], 0.32 * (1 - q * 0.2), 7)
+
+    def branch(p0, dirv, ln, r, depth):
+        p1 = p0 + dirv * ln
+        cyl(BARK, p0, p1, r, 5)
+        if depth == 0:
+            return
+        for _ in range(cr.randint(2, 3)):
+            d2 = (dirv + Vector((cr.uniform(-0.7, 0.7), cr.uniform(-0.7, 0.7), cr.uniform(0.0, 0.6)))).normalized()
+            branch(p0.lerp(p1, cr.uniform(0.5, 1.0)), d2, ln * cr.uniform(0.45, 0.7), r * 0.55, depth - 1)
+    for q in range(cr.randint(3, 5)):
+        p0 = pts[2].lerp(pts[4], cr.uniform(0, 1))
         a_ = cr.uniform(0, 6.28)
-        p1 = (p0[0] + math.cos(a_) * cr.uniform(1.5, 3.5), p0[1] + math.sin(a_) * cr.uniform(1.5, 3.5), p0[2] + cr.uniform(0.5, 2.5))
-        cyl(BARK, p0, p1, 0.08, 4)
-    if cr.random() < 0.35:
-        blob(GREEN, top_, (cr.uniform(1.5, 3),) * 2 + (cr.uniform(1, 2),), k + 4000, sub=2, amp=0.5)
+        d0 = Vector((math.cos(a_), math.sin(a_), cr.uniform(0.4, 1.2))).normalized()
+        branch(p0, d0, cr.uniform(2.0, 3.8), 0.12, 2)
+    if cr.random() < 0.3:      # ivy climbing the trunk
+        for q in range(cr.randint(3, 6)):
+            pp = pts[0].lerp(pts[3], cr.uniform(0.1, 1.0))
+            blob(LEAFS[q % 3], pp, (0.6, 0.6, 0.8), cr.random() * 1e4, sub=1, amp=0.6)
 # traffic lights, signs and billboards
 SIGN = plain_mat('sign', (0.12, 0.25, 0.15), 0.6)
 for k in range(70):
@@ -900,6 +1028,59 @@ for k in range(90):
     top_ = (x + math.sin(math.radians(lean)) * 9, z, g0 + math.cos(math.radians(lean)) * 9)
     cyl(RUST, (x, z, g0), top_, 0.15, 6)
     cyl(RUST, top_, (top_[0] + 2.0, z, top_[2] - 0.2), 0.08, 4)
+# facade clutter on intact blocks: drainpipes, wall AC units, fire escapes, shop signs, balconies
+fd = random.Random(404)
+for k, bd in enumerate(blds):
+    if bd.damage != 'none' or bd.kind not in ('block', 'low') or bd.lean != (0.0, 0.0):
+        continue
+    base = F.STREET - 1 if abs(bd.z) < F.TERRACE_EDGE - 30 else gh(bd.x, bd.z) - 0.5
+    top = base + bd.h + 1
+    lo = max(base, F.WATER) + 3.5
+    hw, hd = bd.w / 2, bd.d / 2
+    for cxs, czs in ((-1, -1), (1, -1), (1, 1), (-1, 1)):
+        if fd.random() < 0.6:
+            px, pz = bd.x + cxs * (hw + 0.25), bd.z + czs * (hd - 0.6)
+            cyl(RUST, (px, pz, base), (px, pz, top - 0.2), 0.12, 6)
+    for side in range(4):
+        # side 0 north, 1 south, 2 east, 3 west; t runs along the wall
+        span = bd.w if side < 2 else bd.d
+
+        def at(t, out, zz):
+            if side < 2:
+                return (bd.x + t, bd.z + (hd + out) * (1 if side == 0 else -1), zz)
+            return (bd.x + (hw + out) * (1 if side == 2 else -1), bd.z + t, zz)
+        rot_ = 0 if side < 2 else math.pi / 2
+        for q in range(int(span * bd.h / 60)):
+            zz = lo + FLOOR_H * fd.randint(0, max(0, int((top - lo - 2) / FLOOR_H)))
+            cube('acw', at(fd.uniform(-span / 2 + 1, span / 2 - 1), 0.35, zz), (0.9, 0.6, 0.6), DMETAL if fd.random() < 0.5 else CONC_D, rot=(0, 0, rot_))
+        if fd.random() < 0.35 and bd.kind == 'block':
+            # balconies on residential blocks, some railings gone
+            for zz in np.arange(lo + 1, top - 2, FLOOR_H):
+                for t in np.arange(-span / 2 + 4, span / 2 - 3, 7.5):
+                    if fd.random() < 0.85:
+                        cube('balc', at(t, 0.8, zz), (3.2, 1.6, 0.2), CONC, rot=(0, 0, rot_))
+                        if fd.random() < 0.8:
+                            cube('brail', at(t, 1.55, zz + 0.55), (3.2, 0.06, 1.0), DMETAL, rot=(0, 0, rot_))
+        elif fd.random() < 0.25 and bd.h < 45:
+            # fire escape: landings every floor, zig-zag stairs, some sections hanging loose
+            t0 = fd.uniform(-span / 4, span / 4)
+            zz = lo
+            fl = 0
+            while zz < top - 3:
+                cube('fel', at(t0, 0.9, zz), (5.0, 1.3, 0.12), RUST, rot=(0, 0, rot_))
+                cube('fer', at(t0, 1.5, zz + 0.5), (5.0, 0.05, 0.06), RUST, rot=(0, 0, rot_))
+                if zz + FLOOR_H < top - 3:
+                    sgn = 1 if fl % 2 else -1
+                    cyl(RUST, at(t0 - sgn * 2.2, 0.9, zz + 0.1), at(t0 + sgn * 2.2, 0.9, zz + FLOOR_H), 0.12, 4)
+                zz += FLOOR_H
+                fl += 1
+        if fd.random() < 0.4 and abs(bd.z) < F.TERRACE_EDGE - 30:
+            # faded shop signs and awning frames just above the flood
+            w_ = fd.uniform(4, min(12, span - 2))
+            t = fd.uniform(-span / 2 + w_ / 2 + 0.5, span / 2 - w_ / 2 - 0.5)
+            cube('shop', at(t, 0.2, F.WATER + 3.8), (w_, 0.25, 1.3), PAINT[fd.randrange(6)] if fd.random() < 0.6 else SIGN, rot=(0, 0, rot_))
+            if fd.random() < 0.5:
+                cube('awn', at(t, 1.2, F.WATER + 2.9), (w_, 2.0, 0.08), RUST, rot=((0.25 if side in (0, 2) else -0.25) if side < 2 else 0, 0 if side < 2 else (0.25 if side == 2 else -0.25), rot_))
 # overgrowth on rubble and along walls
 for k in range(900):
     bd = blds[cr.randrange(len(blds))]
@@ -907,10 +1088,19 @@ for k in range(900):
     x = bd.x + (cr.uniform(-bd.w / 2, bd.w / 2) if side < 2 else (bd.w / 2 + 0.8) * (1 if side == 2 else -1))
     z = bd.z + (cr.uniform(-bd.d / 2, bd.d / 2) if side >= 2 else (bd.d / 2 + 0.8) * (1 if side == 0 else -1))
     g0 = max(gh(x, z), F.WATER)
-    blob(GREEN, (x, z, g0 + 0.4), (cr.uniform(1, 3), cr.uniform(1, 3), cr.uniform(0.8, 2.5)), k + 900, sub=2, amp=0.5)
-    if cr.random() < 0.3:   # ivy climbing the wall
-        sx_, sz_ = cr.uniform(2, 5), cr.uniform(2, 5)
-        blob(GREEN, (x, z, g0 + cr.uniform(3, 12)), (sx_ * (0.25 if side >= 2 else 1), sz_ * (0.25 if side < 2 else 1), cr.uniform(4, 10)), k + 1900, sub=2, amp=0.4)
+    if g0 > F.WATER + 0.5 or cr.random() < 0.35:
+        shrub(x, z, g0, k + 900, cr.uniform(0.6, 1.2))
+    if cr.random() < 0.3 and bd.damage == 'none' and bd.lean == (0.0, 0.0):   # ivy climbing the wall in strands
+        top_iv = g0 + cr.uniform(5, 18)
+        for q in range(cr.randint(3, 7)):
+            ox = cr.uniform(-2.5, 2.5)
+            zz = g0
+            while zz < top_iv:
+                hh = cr.uniform(0.6, 1.4)
+                px = x + (ox if side < 2 else 0) + cr.uniform(-0.3, 0.3)
+                pz = z + (ox if side >= 2 else 0) + cr.uniform(-0.3, 0.3)
+                blob(LEAFS[q % 3], (px, pz, zz + hh / 2), (0.7 if side < 2 else 0.18, 0.18 if side < 2 else 0.7, hh), cr.random() * 1e4, sub=1, amp=0.5)
+                zz += hh * 0.8
 flush_batches()
 print('props done', flush=True)
 
@@ -1011,7 +1201,7 @@ if 'street' in SHOTS:
 if 'base' in SHOTS:
     shoot('base', (30, -440, F.TERRACE + 12), (-30, -150, 18), 20, [(R1, 0, -405, 160)] if R1 else [])
 if 'fallen' in SHOTS:
-    shoot('fallen', (-150, -78, 9), (0, 0, 6), 22, [(R0, -60, -95, 30, W)] if R0 else [])
+    shoot('fallen', (-125, 55, 42), (-2, -5, 4), 24, [(R0, -9, -36, 150, F.STREET + F.FALLEN['h'] - 7.3)] if R0 else [])
 if 'motorway' in SHOTS:
     shoot('motorway', (F.MOTORWAY_X + 6, -360, F.MOTORWAY_Y + 12), (F.MOTORWAY_X - 4, -120, F.MOTORWAY_Y), 22,
           [(R1, F.MOTORWAY_X + 4, -300, 180, F.MOTORWAY_Y)] if R1 else [])
@@ -1042,34 +1232,24 @@ def side_robot(camx, camz, tx, tz, R, dist=34, side=1):
     return [(R, rx, rz, yaw + 180, W)] if R else []
 
 
-if 'blast' in SHOTS:
-    best = None
+if os.environ.get('LIST'):
     for (k, hx, hz_, hy, nrm) in HOLES:
-        if blds[k].h < 35:
-            continue
-        for back, lat in ((70, 25), (70, -25), (55, 0), (90, 35), (90, -35)):
-            cx = hx + nrm[0] * back - nrm[1] * lat
-            cz = hz_ + nrm[1] * back + nrm[0] * lat
-            if not clear_spot(cx, cz) or abs(cz) > F.TERRACE_EDGE - 40 or gh(cx, cz) > -1:
-                continue
-            if not visible((cx, cz, 12), (hx - nrm[0] * 0.5, hz_ - nrm[1] * 0.5, hy)):
-                continue
-            d = math.hypot(hx + 60, hz_ + 200) - back * 0.6
-            if best is None or d < best[0]:
-                best = (d, hx, hz_, hy, cx, cz)
-    if best:
-        _, hx, hz_, hy, cx, cz = best
-        print('blast cam', round(cx), round(cz), 'hole', round(hx), round(hz_), round(hy), flush=True)
-        shoot('blast', (cx, cz, 10), (hx, hz_, hy * 0.75 + 1), 32, side_robot(cx, cz, hx, hz_, R1, 62))
+        print('HOLE', k, round(hx), round(hz_), round(hy), nrm, 'h', round(blds[k].h), 'w', round(blds[k].w), round(blds[k].d), flush=True)
+if 'blast' in SHOTS:
+    # hero blast: the 107 m tower west of the plaza, hole through the east face at 26 m
+    cam_ = (-36, -240, 31)
+    tgt_ = (-97, -210, 20)
+    print('blast visible', visible(cam_, (-97.6, -210, 26)), flush=True)
+    shoot('blast', cam_, tgt_, 28)
 if 'collapse' in SHOTS:
     best = None
     for (k, cx, cz, ch, bd) in COLLAPSES:
-        if bd.h < 40:
+        if bd.h < 32:
             continue
         ox, oz = (cx - bd.x), (cz - bd.z)
         L_ = math.hypot(ox, oz)
         ux, uz = ox / L_, oz / L_
-        for back, rot in ((95, 0), (95, 0.5), (95, -0.5), (130, 0.3), (130, -0.3), (75, 0)):
+        for back, rot in [(b_, r_) for b_ in (95, 130, 75, 160) for r_ in (0, 0.5, -0.5, 0.9, -0.9, 0.25, -0.25)]:
             vx = ux * math.cos(rot) - uz * math.sin(rot)
             vz = ux * math.sin(rot) + uz * math.cos(rot)
             camx, camz = cx + vx * back, cz + vz * back

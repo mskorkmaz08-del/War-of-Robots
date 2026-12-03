@@ -343,3 +343,58 @@ def full(step=1.0, half=HALF + 80):
     Hd = Hd * (1 - rm) + (H + 0.15 * _noise(X, Z, 0.2, 3.0)) * rm
     col, mat = land_colour(X, Z, Hd, masks, d)
     return xs, X, Z, Hd, col, mat, masks
+
+
+# ---------------------------------------------------------------------------
+# Cover (2026-12-04): placed the way a working mine lays these things out, then
+# mirrored so both teams get the same cover. Each entry: (kind, x, z, heading_deg, extra)
+# ---------------------------------------------------------------------------
+
+def _rot180(c):
+    kind, x, z, h, ex = c
+    if kind == 'windrow':
+        x1, z1 = ex
+        return (kind, -x, -z, h + 180.0, (-x1, -z1))
+    return (kind, -x, -z, h + 180.0, ex)
+
+
+def covers():
+    out = []
+    # 1. safety windrows along the open (pit-side) edge of each haul road, broken by drainage gaps
+    pts, hs = ramp_path(0)
+    trucks_at = (60, 95, 150, 230)
+    i = 18
+    while i + 20 < len(pts) - 22:
+        j = i + 20
+        if not any(i - 1 <= t <= j + 1 for t in trucks_at):
+            seg = []
+            for k in (i, j):
+                p = pts[k]
+                n = -p / np.linalg.norm(p)
+                seg.append(p + n * (RAMP_W / 2 - 3.0))
+            out.append(('windrow', float(seg[0][0]), float(seg[0][1]), 0.0, (float(seg[1][0]), float(seg[1][1]))))
+        i = j + 7
+    # 2. muck piles of blasted rock left at the toe of the last face on the pit floor
+    for ang, rr in ((200.0, 0.30), (247.0, 0.31), (288.0, 0.30)):
+        a = np.radians(ang)
+        out.append(('muck', float(np.cos(a) * PIT_A * rr), float(np.sin(a) * PIT_B * rr), ang + 90.0, None))
+    # 3. base yards on the rim land: container laydown rows, tyre bay, fuel farm, explosives magazine
+    bz = -BASE_Z
+    for k, (x, z, h) in enumerate(((-118, bz + 112, 0.0), (-92, bz + 140, 12.0), (34, bz + 92, 62.0))):
+        out.append(('containers', float(x), float(z), h, 2))
+    out.append(('tyres', 118.0, bz + 62.0, 0.0, 6))
+    out.append(('fuel', -160.0, bz + 42.0, 0.0, 3))
+    out.append(('magazine', 330.0, -335.0, 35.0, None))
+    out += [_rot180(c) for c in list(out)]
+    # 4. the Saddle: windrows down both edges of the spine road (mirrored north/south)
+    for zc in (-120.0, -80.0, -40.0, 0.0, 40.0, 80.0, 120.0):
+        for side in (-1, 1):
+            x = SPINE_X + side * (SPINE_W / 2 - 3.0)
+            out.append(('windrow', x, zc - 14.0, 0.0, (x, zc + 14.0)))
+    # 5. the plant's run-of-mine pad: block-wall stockpile bays and jersey barriers on the
+    #    pad road, mirrored north/south about the plant
+    for s in (-1, 1):
+        out.append(('bays', PLANT[0] + 62.0, s * 98.0, 180.0, None))
+        for k in range(6):
+            out.append(('jersey', PLANT[0] + 95.0, s * (40.0 + k * 3.2), 90.0, None))
+    return out

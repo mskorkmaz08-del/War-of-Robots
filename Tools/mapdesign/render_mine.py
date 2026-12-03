@@ -387,6 +387,40 @@ for k in range(10):
     ang = rnd.uniform(0, 6.28)
     rr = rnd.uniform(0.2, 0.9)
     place('pitdrums%d' % k, lambda k=k: K.drums(200 + k, 4), math.cos(ang) * mine.PIT_A * rr, math.sin(ang) * mine.PIT_B * rr, rnd.uniform(0, 360))
+# cover, laid out the way a real mine would have it (mine.covers())
+for ci, (kind, x, y, hd_, ex_) in enumerate(mine.covers()):
+    if kind == 'windrow':
+        x1, y1 = ex_
+        L_ = math.hypot(x1 - x, y1 - y)
+        npc = max(1, int(L_ / 7.5))
+        head = math.degrees(math.atan2(y1 - y, x1 - x))
+        for q in range(npc):
+            t = (q + 0.5) / npc
+            place('wrow%d' % ((ci + q) % 5), lambda v=(ci + q) % 5: K.windrow_piece(500 + v), x + (x1 - x) * t, y + (y1 - y) * t,
+                  head + rnd.uniform(-6, 6), sink=0.4)
+    elif kind == 'muck':
+        place('muck%d' % (ci % 3), lambda v=ci % 3: K.muck_pile(520 + v), x, y, hd_, sink=0.5)
+    elif kind == 'containers':
+        a_ = math.radians(hd_)
+        for q in range(4):
+            off = (q - 1.5) * 2.6
+            cx, cy = x - math.sin(a_) * off, y + math.cos(a_) * off
+            g_ = ground(cx, cy)
+            for lv in range(ex_ if q % 3 else 1):
+                place('cnt%d' % ((ci + q + lv) % 6), lambda v=(ci + q + lv) % 6: kits.container(540 + v, colour=K.weathered(
+                      [K.PAINT, K.CLAD_R, K.CLAD_B, K.GREYP, K.PAINT_D, K.CLAD][v], random.Random(v), 0.7)),
+                      cx, cy, hd_ + rnd.uniform(-2, 2), z=g_ + lv * 2.6 + 0.02)
+    elif kind == 'tyres':
+        for q in range(ex_):
+            place('tst%d' % (q % 3), lambda v=q % 3: K.tyre_stack(560 + v), x + (q % 3) * 5.2, y + (q // 3) * 5.2, rnd.uniform(0, 360))
+    elif kind == 'fuel':
+        place('fuel', lambda: K.fuel_farm(570, ex_), x, y, hd_, sink=0.1)
+    elif kind == 'magazine':
+        place('mag', lambda: K.magazine(575), x, y, hd_, sink=0.3)
+    elif kind == 'bays':
+        place('bays', lambda: K.lego_bays(580), x, y, hd_, sink=0.05)
+    elif kind == 'jersey':
+        place('jer%d' % (ci % 3), lambda v=ci % 3: P.jersey(590 + v), x, y, hd_ + rnd.uniform(-4, 4))
 print('props', round(time.time() - t0, 1), 's', flush=True)
 
 # ------------------------------------------------------------------ rocks

@@ -635,3 +635,143 @@ def transfer_tower(seed, h=30.0, s=8.0):
     box(m, (0, 0, h + 3), (s + 2, s + 2, 6), weathered(CLAD_B, rnd, 0.5))
     box(m, (s / 2 + 1.02, 0, h + 3), (0.05, 3, 2), DARK)
     return m
+
+
+# ---------------------------------------------------------------------------
+# Cover (2026-12-04): things a real mine has standing around, placed where a
+# real mine would put them (see mine.covers()).
+# ---------------------------------------------------------------------------
+GRAVEL = col(0.50, 0.42, 0.33, 0.04)
+GRAVEL_D = col(0.40, 0.33, 0.26, 0.04)
+
+
+def windrow_piece(seed, length=9.0, h=3.4):
+    """Safety berm segment: a ridge of pushed-up gravel with boulders in it,
+    the kind dozers leave along the open edge of every haul road."""
+    rnd = random.Random(seed)
+    m = M()
+
+    def cf(p, v):
+        t = max(0.0, min(1.0, p.z / h))
+        return vary(mix(GRAVEL_D, GRAVEL, t), rnd, 0.06)
+    blob(m, (0, 0, 0), (length * 0.6, h * 1.05, h), GRAVEL, rnd, lumpy=0.18, sub=3, flatten_bottom=0.02, cols_fn=cf)
+    from proplib import rock
+    for k in range(rnd.randint(2, 4)):
+        r = rock(seed * 7 + k, rnd.uniform(1.2, 2.2), base=(0.45, 0.38, 0.31), top=(0.58, 0.49, 0.38), top_amt=0.5)
+        a = rnd.uniform(0, 6.28)
+        mat = Matrix.Translation((rnd.uniform(-length * 0.4, length * 0.4), rnd.uniform(-h * 0.6, h * 0.6), rnd.uniform(0, h * 0.5))) @ Matrix.Rotation(a, 4, 'Z')
+        m.merge(r, mat)
+    return m
+
+
+def lego_bays(seed, bays=3, bay_w=16.0, depth=16.0, rows=6):
+    """Stockpile bays built from interlocking precast concrete blocks (1.6 x 0.8 x 0.8 m):
+    back wall plus dividers, open front facing -X, ore heaped inside, some blocks knocked off."""
+    rnd = random.Random(seed)
+    m = M()
+    bl, bw, bh = 1.6, 0.8, 0.8
+    cc = col(0.58, 0.56, 0.52, 0.05)
+
+    def block(x, y, z, along_x):
+        if rnd.random() < 0.03:
+            return
+        c = vary(mix(cc, DUST, rnd.uniform(0.0, 0.5)), rnd, 0.06)
+        jit = Matrix.Rotation(rnd.uniform(-0.03, 0.03), 3, 'Z')
+        box(m, (x + rnd.uniform(-0.04, 0.04), y + rnd.uniform(-0.04, 0.04), z + bh / 2), (bl, bw, bh) if along_x else (bw, bl, bh), c, rot=jit)
+    W = bays * bay_w
+    # back wall along Y at x = +depth/2
+    for r in range(rows):
+        n = int(W / bl)
+        off = (bl / 2) * (r % 2)
+        for i in range(n):
+            block(depth / 2, -W / 2 + bl / 2 + i * bl + off - (bl / 2 if r % 2 else 0), r * bh, False)
+    # dividers along X, stepping down toward the open front
+    for j in range(bays + 1):
+        y = -W / 2 + j * bay_w
+        for i in range(int(depth / bl)):
+            x = depth / 2 - bw - bl / 2 - i * bl
+            top = rows - max(0, i - int(depth / bl) + 3)
+            for r in range(top):
+                block(x + (bl / 2) * (r % 2) * 0.5, y, r * bh, True)
+    # ore heaped against the back wall of each bay
+    for j in range(bays):
+        y = -W / 2 + (j + 0.5) * bay_w
+        if rnd.random() < 0.85:
+            blob(m, (depth * 0.15, y, 0), (depth * 0.45, bay_w * 0.4, rows * bh * rnd.uniform(0.5, 0.9)),
+                 vary(col(0.34, 0.26, 0.2, 0.04), rnd, 0.05), rnd, lumpy=0.22, sub=3, flatten_bottom=0.02)
+    # knocked-off blocks lying in front
+    for k in range(rnd.randint(3, 7)):
+        a = Matrix.Rotation(rnd.uniform(0, 6.28), 3, 'Z') @ Matrix.Rotation(rnd.uniform(-0.4, 0.4), 3, 'X')
+        box(m, (-depth / 2 - rnd.uniform(1, 6), rnd.uniform(-W / 2, W / 2), bh / 2), (bl, bw, bh), vary(cc, rnd, 0.06), rot=a)
+    return m
+
+
+def tyre_stack(seed, n=None):
+    """Worn-out haul truck tyres laid flat and stacked, the way tyre bays store them."""
+    rnd = random.Random(seed)
+    m = M()
+    n = n or rnd.randint(2, 4)
+    z = 0.0
+    for k in range(n):
+        t = mining_tyre(seed * 13 + k, flat=0.0)
+        mat = Matrix.Translation((rnd.uniform(-0.3, 0.3), rnd.uniform(-0.3, 0.3), z + 0.75)) @ Matrix.Rotation(math.pi / 2, 4, 'X') @ Matrix.Translation((0, 0, -2.0))
+        m.merge(t, Matrix.Rotation(rnd.uniform(0, 6.28), 4, 'Z') @ mat)
+        z += 1.5
+    return m
+
+
+def fuel_farm(seed, tanks=3):
+    """Bulk diesel tanks (horizontal, on saddles) inside a concrete bund wall."""
+    rnd = random.Random(seed)
+    m = M()
+    L, W, wall = 30.0, 10.0 + 6.5 * (tanks - 1), 1.8
+    cc = col(0.6, 0.58, 0.54, 0.05)
+    for (cx, cy, sx, sy) in ((0, -W / 2, L, 0.4), (0, W / 2, L, 0.4), (-L / 2, 0, 0.4, W), (L / 2, 0, 0.4, W)):
+        box(m, (cx, cy, wall / 2), (sx, sy, wall), vary(mix(cc, DUST, 0.4), rnd, 0.05))
+    for k in range(tanks):
+        y = -W / 2 + 5 + k * 6.5
+        paint = weathered(col(0.82, 0.82, 0.78, 0.2) if k % 2 == 0 else GREYP, rnd, 0.45)
+        cyl(m, (-12, y, 3.0), 2.6, 2.6, 24, paint, sides=20, axis=(1, 0, 0))
+        for sx in (-8, 0, 8):
+            box(m, (sx, y, 0.6), (0.8, 4.0, 1.2), vary(cc, rnd, 0.05))
+        box(m, (0, y, 5.8), (2.0, 0.6, 0.4), RUST_D)
+    # pipe rack and dispensing island just outside the bund
+    for k in range(4):
+        box(m, (L / 2 + 3, -W / 2 + 2 + k * (W - 4) / 3, 1.8), (0.3, 0.3, 3.6), RUST_D)
+    beam(m, (L / 2 + 3, -W / 2 + 2, 3.5), (L / 2 + 3, W / 2 - 2, 3.5), 0.4, RUSTY)
+    return m
+
+
+def magazine(seed):
+    """Explosives magazine: a small concrete store sunk in an earth bund with a dog-leg entry."""
+    rnd = random.Random(seed)
+    m = M()
+    for k in range(14):      # earth bund all round, open only at the dog-leg entry on -X
+        ang = k / 14 * 2 * math.pi
+        if abs(math.atan2(math.sin(ang), math.cos(ang)) - math.pi) < 0.35 or abs(math.atan2(math.sin(ang), math.cos(ang)) + math.pi) < 0.35:
+            continue
+        blob(m, (math.cos(ang) * 13, math.sin(ang) * 10, 0), (6.5, 6.5, 6.0), GRAVEL_D, rnd, lumpy=0.15, sub=2, flatten_bottom=0.02,
+             cols_fn=lambda p, v: vary(mix(GRAVEL_D, GRAVEL, max(0, min(1, p.z / 6))), rnd, 0.06))
+    # flat floor cut inside the bund: the store sits on it, its roof just above the berm
+    box(m, (0, 0, 3.5), (10, 7, 4.2), vary(col(0.55, 0.54, 0.5, 0.05), rnd, 0.05), bottom=True)
+    box(m, (0, 0, 5.7), (11, 8, 0.3), RUSTY)
+    box(m, (-5.05, 0, 3.0), (0.1, 2.4, 2.6), RUST_D)
+    box(m, (-14, 3, 2.4), (8, 1.0, 4.8), GRAVEL_D)
+    return m
+
+
+def muck_pile(seed, r=15.0, h=6.0):
+    """Blasted rock left at the toe of a face: a low spread of broken rock with big lumps on top."""
+    rnd = random.Random(seed)
+    m = M()
+    from proplib import rock
+    blob(m, (0, 0, 0), (r, r * 0.7, h), col(0.42, 0.35, 0.28, 0.04), rnd, lumpy=0.25, sub=3, flatten_bottom=0.02,
+         cols_fn=lambda p, v: vary(mix(col(0.36, 0.3, 0.24, 0.04), col(0.5, 0.42, 0.33, 0.04), max(0, min(1, p.z / h))), rnd, 0.08))
+    for k in range(rnd.randint(9, 15)):
+        a = rnd.uniform(0, 6.28)
+        d = rnd.uniform(0, 0.85)
+        x, y = math.cos(a) * r * d, math.sin(a) * r * 0.7 * d
+        z = h * math.sqrt(max(0, 1 - d * d)) * 0.85
+        rk = rock(seed * 31 + k, rnd.uniform(1.0, 2.6), base=(0.44, 0.37, 0.3), top=(0.56, 0.47, 0.37), top_amt=0.4)
+        m.merge(rk, Matrix.Translation((x, y, z - 0.6)) @ Matrix.Rotation(rnd.uniform(0, 6.28), 4, 'Z'))
+    return m

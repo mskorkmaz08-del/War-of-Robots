@@ -388,8 +388,8 @@ namespace RobotArena
         static readonly HashSet<Damageable> HitRobots = new HashSet<Damageable>();
         static readonly HashSet<Rigidbody> Pushed = new HashSet<Rigidbody>();
 
-        /// <summary>Damages robots in range (with falloff) and pushes physics objects.</summary>
-        public static void Detonate(Vector3 pos, float radius, float damage, float force, Damageable attacker, float fxSize)
+        /// <summary>Damages robots in range (with falloff) and pushes physics objects. <paramref name="skip"/> took a direct hit already.</summary>
+        public static void Detonate(Vector3 pos, float radius, float damage, float force, Damageable attacker, float fxSize, Damageable skip = null)
         {
             int n = Physics.OverlapSphereNonAlloc(pos, radius, DetonateBuffer, ~0, QueryTriggerInteraction.Ignore);
             // Went off on a machine (torn armour flies) or in the dirt (earth flies)?
@@ -412,6 +412,7 @@ namespace RobotArena
             {
                 var d = DetonateBuffer[i].GetComponentInParent<Damageable>();
                 if (d == null || d.IsDead || !hitRobots.Add(d)) continue;
+                if (d == skip) continue; // already took the direct hit
                 if (attacker != null && d.team == attacker.team && d != attacker) continue;
                 if (d == attacker) continue;
                 Vector3 closest = DetonateBuffer[i].ClosestPoint(pos);

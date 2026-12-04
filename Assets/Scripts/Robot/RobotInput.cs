@@ -19,7 +19,9 @@ namespace RobotArena
         public TouchButton fireButton;
         public TouchButton specialButton;
         public TouchButton boostButton;
+        public TouchButton zoomButton;
         public LookPad lookPad;
+        bool zoomWasHeld;
 
         [Header("Look sensitivity")]
         public float mouseSensitivity = 0.12f;
@@ -40,16 +42,18 @@ namespace RobotArena
             turret = GetComponent<Turret>();
             walker = GetComponent<WalkerLocomotion>() != null || GetComponent<HoverLocomotion>() != null;
             legged = GetComponent<WalkerLocomotion>() != null;
-            // The player's guns swing faster so shots line up while moving.
+            // The player's guns swing a bit quicker than an AI pilot's, but still at the
+            // machine's own pace: a heavy robot takes a moment to bring its guns round.
             if (turret != null)
             {
-                turret.yawSpeed *= 2.8f;
-                turret.pitchSpeed *= 2.6f;
+                turret.yawSpeed *= 1.5f;
+                turret.pitchSpeed *= 1.5f;
             }
         }
 
         void OnDisable()
         {
+            if (FollowCamera.Main != null) FollowCamera.Main.SetZoom(false);
             Cursor.lockState = CursorLockMode.None;
             Cursor.visible = true;
             if (commands != null) commands.Clear();
@@ -60,6 +64,8 @@ namespace RobotArena
             Vector2 move = Vector2.zero;
             Vector2 look = Vector2.zero;
             bool fire = false, special = false, boost = false;
+            bool zoomToggle = false;
+            int zoomSet = -1;
             bool overUi = PointerOverUi();
             bool locked = Cursor.lockState == CursorLockMode.Locked;
 
@@ -76,6 +82,7 @@ namespace RobotArena
                 boost |= kb.leftShiftKey.isPressed || kb.lKey.isPressed;
                 if (kb.qKey.isPressed) look.x -= stickLookSpeed * 0.8f * Time.unscaledDeltaTime;
                 if (kb.rKey.isPressed) look.x += stickLookSpeed * 0.8f * Time.unscaledDeltaTime;
+                zoomToggle |= kb.zKey.wasPressedThisFrame || kb.cKey.wasPressedThisFrame;
             }
             var mouse = Mouse.current;
             if (mouse != null)
@@ -86,6 +93,9 @@ namespace RobotArena
                     look += new Vector2(d.x, -d.y) * mouseSensitivity;
                     fire |= mouse.leftButton.isPressed;
                     special |= mouse.rightButton.isPressed;
+                    float wheel = mouse.scroll.ReadValue().y;
+                    if (wheel > 0.1f) zoomSet = 1; else if (wheel < -0.1f) zoomSet = 0;
+                    zoomToggle |= mouse.middleButton.wasPressedThisFrame;
                 }
                 else if (mouse.leftButton.wasPressedThisFrame && !overUi && !TouchUiActive())
                 {
@@ -101,6 +111,7 @@ namespace RobotArena
                 fire |= pad.rightTrigger.isPressed || pad.buttonSouth.isPressed;
                 special |= pad.leftTrigger.isPressed || pad.buttonWest.isPressed;
                 boost |= pad.leftShoulder.isPressed || pad.rightShoulder.isPressed || pad.buttonEast.isPressed;
+                zoomToggle |= pad.rightStickButton.wasPressedThisFrame || pad.buttonNorth.wasPressedThisFrame;
             }
 #else
             move.y += Input.GetAxisRaw("Vertical");
@@ -110,6 +121,7 @@ namespace RobotArena
             boost |= Input.GetKey(KeyCode.LeftShift) || Input.GetKey(KeyCode.L);
             if (Input.GetKey(KeyCode.Q)) look.x -= stickLookSpeed * 0.8f * Time.unscaledDeltaTime;
             if (Input.GetKey(KeyCode.R)) look.x += stickLookSpeed * 0.8f * Time.unscaledDeltaTime;
+            zoomToggle |= Input.GetKeyDown(KeyCode.Z) || Input.GetKeyDown(KeyCode.C);
 
             if (!Input.touchSupported || Input.touchCount == 0)
             {
@@ -118,6 +130,9 @@ namespace RobotArena
                     look += new Vector2(Input.GetAxisRaw("Mouse X"), -Input.GetAxisRaw("Mouse Y")) * mouseSensitivity * 10f;
                     fire |= Input.GetMouseButton(0);
                     special |= Input.GetMouseButton(1);
+                    float wheel = Input.mouseScrollDelta.y;
+                    if (wheel > 0.1f) zoomSet = 1; else if (wheel < -0.1f) zoomSet = 0;
+                    zoomToggle |= Input.GetMouseButtonDown(2);
                 }
                 else if (Input.GetMouseButtonDown(0) && !overUi && !TouchUiActive() && !Application.isMobilePlatform)
                 {
@@ -132,25 +147,28 @@ namespace RobotArena
             if (specialButton != null) special |= specialButton.IsHeld;
             if (boostButton != null) boost |= boostButton.IsHeld;
 
-            var cam = FollowCamera.Main;
-            look *= GameSettings.LookSensitivity;
-            // Aim friction: the view slows down while the crosshair sits on a locked
-            // enemy, so small thumb movements don't drag the aim off it.
-            if (cam != null && turret != null && turret.Target != null)
+            if (zoomButton != null)
             {
-                Vector3 to = turret.Target.Center - cam.transform.position;
-                float off = Vector3.Angle(cam.transform.forward, to);
-                float near = Mathf.Atan2(turret.Target.size * 3f, to.magnitude) * Mathf.Rad2Deg + 3f;
-                if (off < near) look *= Mathf.Lerp(0.55f, 1f, off / near);
+                bool held = zoomButton.IsHeld;
+                if (held && !zoomWasHeld) zoomToggle = true;
+                zoomWasHeld = held;
             }
+
+            var cam = FollowCamera.Main;
+            if (cam != null)
+            {
+                if (zoomToggle) cam.SetZoom(!cam.Zoomed);
+                else if (zoomSet >= 0) cam.SetZoom(zoomSet == 1);
+            }
+            look *= GameSettings.LookSensitivity;
+            // Zoomed in, the same thumb movement turns the view less, for fine aim.
+            if (cam != null) look *= cam.LookScale;
+            // No aim assist: the view only moves when you move it.
             if (cam != null) cam.AddLook(look.x, look.y);
 
             bool looking = look.sqrMagnitude > 0.0001f;
             DriveTowards(Vector2.ClampMagnitude(move, 1f), cam, fire || special, looking);
 
-            // Keep a locked enemy under the crosshair while moving or shooting.
-            if (cam != null && turret != null && turret.Target != null && (fire || special || move.sqrMagnitude > 0.02f))
-                cam.Assist(turret.Target.Center, looking ? 0.3f : 1f);
             commands.primary = fire;
             commands.special = special;
             commands.boost = boost;
@@ -269,6 +287,7 @@ namespace RobotArena
                    || (fireButton != null && fireButton.IsHeld)
                    || (specialButton != null && specialButton.IsHeld)
                    || (boostButton != null && boostButton.IsHeld)
+                   || (zoomButton != null && zoomButton.IsHeld)
                    || (lookPad != null && lookPad.IsActive);
         }
     }

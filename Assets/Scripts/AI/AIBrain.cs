@@ -746,6 +746,8 @@ namespace RobotArena
         // Shooting
         // =====================================================================
 
+        float aimWait;
+
         void Shoot()
         {
             if (target == null || target.IsDead || turret == null) return;
@@ -769,7 +771,16 @@ namespace RobotArena
                 float tol = Mathf.Clamp(Mathf.Atan2(target.size * 3f, Mathf.Max(1f, dist)) * Mathf.Rad2Deg, 3f, 12f);
                 if (w.slot == Weapon.Slot.Primary)
                 {
-                    if (targetVisible && dist < fireRange && err < tol && burstOn) commands.primary = true;
+                    // Slow, heavy guns wait for the aiming circle to settle on the target, like a
+                    // careful gunner (but not forever). Fast guns just keep the stream on it.
+                    bool slowGun = w.cooldown >= 1.2f && !w.Gun.None;
+                    float size = Mathf.Atan2(target.size * 2.5f, Mathf.Max(1f, dist)) * Mathf.Rad2Deg;
+                    bool steady = !slowGun || w.Dispersion < Mathf.Max(size * 0.9f, w.Gun.aimed * 2.5f) || aimWait > 2.5f;
+                    if (targetVisible && dist < fireRange && err < tol && (burstOn || slowGun))
+                    {
+                        if (steady) { commands.primary = true; if (!w.IsReady) aimWait = 0f; }
+                        else aimWait += Time.deltaTime;
+                    }
                 }
                 else if (w.IsReady && dist < (w is IAiRange sr ? sr.MaxRange : specialRange))
                 {

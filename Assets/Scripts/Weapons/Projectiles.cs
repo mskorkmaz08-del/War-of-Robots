@@ -3,7 +3,13 @@ using UnityEngine;
 
 namespace RobotArena
 {
-    /// <summary>Heavy cannon shell: real physics, drops with gravity, explodes on impact.</summary>
+    /// <summary>
+    /// A shell in flight. It flies by itself (no physics body): every frame it moves along its
+    /// arc, falling with gravity, and checks what it passes through, so a hit lands exactly
+    /// where the shell meets the armour. A direct hit does its full damage through the armour
+    /// (front plates resist, the back is thin, glancing hits bounce off and fly on); the blast
+    /// around it only does a share. Artillery shells (no direct damage) just explode.
+    /// </summary>
     public class Shell : MonoBehaviour
     {
         public Damageable owner;
@@ -11,7 +17,16 @@ namespace RobotArena
         public float radius = 7f;
         public float force = 9f;
         public float fxSize = 1.2f;
+        /// <summary>Direct hits do full damage through the armour; the blast does <see cref="splash"/> of it.</summary>
+        public bool direct;
+        public float splash = 1f;
+        /// <summary>Velocity now (m/s).</summary>
+        public Vector3 velocity;
+        public float life = 6f;
         bool exploded;
+        bool bounced;
+        float age;
+        Rigidbody ownerBody;
 
         /// <summary>Layer of shells and missiles (TransparentFX): set not to collide with Ignore Raycast walls.</summary>
         public const int ShotLayer = 1;
@@ -21,33 +36,82 @@ namespace RobotArena
             var assets = GameAssets.Get();
             var go = GameObject.CreatePrimitive(PrimitiveType.Sphere);
             go.name = "Shell";
-            // Shots fly through the invisible cliff guards and map-edge walls (layer 2).
             go.layer = ShotLayer;
+            Destroy(go.GetComponent<Collider>());
             go.transform.position = pos;
             go.transform.localScale = Vector3.one * size;
-            if (assets != null) go.GetComponent<Renderer>().sharedMaterial = assets.Glow(glow, 3f);
+            var r = go.GetComponent<Renderer>();
+            if (assets != null) r.sharedMaterial = assets.Glow(glow, 3f);
+            r.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
 
-            var rb = go.AddComponent<Rigidbody>();
-            rb.mass = 60f;
-            rb.interpolation = RigidbodyInterpolation.Interpolate;
-            rb.collisionDetectionMode = CollisionDetectionMode.ContinuousDynamic;
-            Compat.SetVelocity(rb, velocity);
-
-            IgnoreOwner(go.GetComponent<Collider>(), owner);
             AddTrail(go, glow, size * 1.2f, 0.25f);
 
             var shell = go.AddComponent<Shell>();
             shell.owner = owner;
-            Destroy(go, 6f);
+            shell.ownerBody = owner != null ? owner.Body : null;
+            shell.velocity = velocity;
             return shell;
         }
 
-        void OnCollisionEnter(Collision collision)
+        void Update()
+        {
+            if (exploded) return;
+            float dt = Time.deltaTime;
+            if (dt <= 0f) return;
+            age += dt;
+            Vector3 p = transform.position;
+            if (age > life || p.y < -60f) { Explode(p, null); return; }
+            Vector3 nv = velocity + Physics.gravity * dt;
+            Vector3 step = (velocity + nv) * 0.5f * dt;
+            float len = step.magnitude;
+            if (len > 0.0001f && Gunnery.Cast(p, step / len, len, ownerBody, out RaycastHit hit))
+            {
+                Impact(hit, step / len);
+                return;
+            }
+            transform.position = p + step;
+            velocity = nv;
+        }
+
+        void Impact(RaycastHit hit, Vector3 dir)
+        {
+            var d = hit.collider.GetComponentInParent<Damageable>();
+            bool enemy = d != null && !d.IsDead && (owner == null || d.team != owner.team);
+            if (direct && !bounced && enemy)
+            {
+                var r = Gunnery.Hit(owner, d, hit, dir, damage, Gunnery.Kind.Kinetic, damage >= 100f);
+                if (r.ricochet)
+                {
+                    // Glanced off: it skips away with most of its speed and goes off wherever it lands.
+                    bounced = true;
+                    Vector3 v = Vector3.Reflect(velocity, hit.normal) * 0.65f;
+                    velocity = v;
+                    transform.position = hit.point + hit.normal * 0.4f;
+                    Fx.Sparks(hit.point, v.normalized, 26, 30f, 40f);
+                    Fx.Flash(hit.point, new Color(1f, 0.85f, 0.5f), 10f, 2f, 0.08f);
+                    GameAudio.Play(Sfx.MetalHit, hit.point, 1f, Random.Range(1.5f, 1.8f));
+                    if (d.Body != null && !d.Body.isKinematic)
+                        d.Body.AddForceAtPosition(dir * 0.05f, Vector3.Lerp(hit.point, d.Body.worldCenterOfMass, 0.6f), ForceMode.VelocityChange);
+                    return;
+                }
+                Fx.Sparks(hit.point, hit.normal, 18, 22f, 70f);
+                if (d.Body != null && !d.Body.isKinematic)
+                    d.Body.AddForceAtPosition(dir * Mathf.Min(0.4f, damage / 1500f), Vector3.Lerp(hit.point, d.Body.worldCenterOfMass, 0.6f), ForceMode.VelocityChange);
+                Explode(hit.point, d);
+                return;
+            }
+            if (!enemy && hit.rigidbody != null && !hit.rigidbody.isKinematic)
+                hit.rigidbody.AddForceAtPosition(velocity.normalized * Mathf.Min(4f, 2000f / hit.rigidbody.mass), hit.point, ForceMode.VelocityChange);
+            Explode(hit.point + hit.normal * 0.3f, null);
+        }
+
+        void Explode(Vector3 p, Damageable directlyHit)
         {
             if (exploded) return;
             exploded = true;
-            Vector3 p = collision.contactCount > 0 ? collision.GetContact(0).point : transform.position;
-            Explosions.Detonate(p, radius, damage, force, owner, fxSize);
+            // After a direct hit or a bounce only the blast's share goes round.
+            float blast = direct ? damage * splash : damage;
+            Explosions.Detonate(p, radius, blast, force, owner, fxSize, directlyHit);
             Destroy(gameObject);
         }
 

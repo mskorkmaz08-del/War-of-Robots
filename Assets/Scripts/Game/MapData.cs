@@ -51,7 +51,7 @@ namespace RobotArena
         // ---- vertex layout of the merged meshes ----
 
         [StructLayout(LayoutKind.Sequential)]
-        struct Vtx
+        public struct Vtx
         {
             public Vector3 p;
             public Vector3 n;
@@ -60,7 +60,7 @@ namespace RobotArena
             public Color32 x;       // texcoord1, UNorm8 x4
         }
 
-        static readonly VertexAttributeDescriptor[] Layout =
+        public static readonly VertexAttributeDescriptor[] Layout =
         {
             new VertexAttributeDescriptor(VertexAttribute.Position, VertexAttributeFormat.Float32, 3),
             new VertexAttributeDescriptor(VertexAttribute.Normal, VertexAttributeFormat.Float32, 3),
@@ -69,9 +69,12 @@ namespace RobotArena
             new VertexAttributeDescriptor(VertexAttribute.TexCoord1, VertexAttributeFormat.UNorm8, 4),
         };
 
-        const MeshUpdateFlags Quiet = MeshUpdateFlags.DontValidateIndices | MeshUpdateFlags.DontNotifyMeshUsers | MeshUpdateFlags.DontRecalculateBounds;
+        public const MeshUpdateFlags Quiet = MeshUpdateFlags.DontValidateIndices | MeshUpdateFlags.DontNotifyMeshUsers | MeshUpdateFlags.DontRecalculateBounds;
 
-        public static Material SurfMat, FacadeMat, LeafMat, GroundMat, WaterMat;
+        public static Material SurfMat, FacadeMat, LeafMat, GroundMat, GroundFarMat, WaterMat;
+
+        /// <summary>Distance detail levels of the map being built (ground chunks, tiles).</summary>
+        static MapLod lod;
 
         // =====================================================================
 
@@ -91,13 +94,17 @@ namespace RobotArena
 
             MakeMaterials(map);
             float t0 = Time.realtimeSinceStartup;
+            var lodGo = new GameObject("MapLod");
+            lodGo.transform.SetParent(root, false);
+            lod = lodGo.AddComponent<MapLod>();
             BuildGround(map, j.ground, root, true);
             BuildGround(map, j.far, root, false);
             BuildWater(map, j.water, root);
             BuildTiles(j.tiles, root);
             BuildScatter(j.scatter, root);
             CliffGuard.Build(map, root);
-            Debug.Log("[MapData] built " + file + " in " + (Time.realtimeSinceStartup - t0).ToString("0.00") + " s");
+            Debug.Log("[MapData] built " + file + " in " + (Time.realtimeSinceStartup - t0).ToString("0.00") + " s, " + lod.Count + " with distance levels");
+            lod = null;
             data = null;
             Resources.UnloadAsset(ta);
             return true;
@@ -230,6 +237,10 @@ namespace RobotArena
                     break;
             }
 
+            // The far land keeps its paint on the vertices; the battlefield ground switches to paint textures (BuildFineGround).
+            GroundFarMat = new Material(GroundMat) { name = "MapGroundFar" };
+            GroundFarMat.DisableKeyword("PAINT_TEX");
+
             WaterMat = FromTemplate(a.mapWaterMat, "RobotArena/MapWater");
             WaterMat.name = "MapWater";
             if (map == MapId.Mine)
@@ -261,7 +272,12 @@ namespace RobotArena
             int co = blobBase + g.col[0], mo = blobBase + g.mask[0];
             var xs = new float[n];
             for (int i = 0; i < n; i++) xs[i] = g.x0 + i * g.step;
-            if (fine) BattleGround.SetHeightField(xs, h);
+            if (fine)
+            {
+                BattleGround.SetHeightField(xs, h);
+                BuildFineGround(g, h, xs, co, mo, root);
+                return;
+            }
 
             int Chunk = fine ? 64 : 12;
             var parent = new GameObject(fine ? "Ground" : "FarLand").transform;
@@ -330,9 +346,179 @@ namespace RobotArena
                 go.transform.SetParent(parent, false);
                 go.AddComponent<MeshFilter>().sharedMesh = mesh;
                 var r = go.AddComponent<MeshRenderer>();
-                r.sharedMaterial = GroundMat;
+                r.sharedMaterial = GroundFarMat;
                 r.shadowCastingMode = fine ? ShadowCastingMode.On : ShadowCastingMode.Off;
                 if (fine) go.AddComponent<MeshCollider>().sharedMesh = mesh;
+            }
+        }
+
+        /// <summary>
+        /// The battlefield ground (2 m grid): 64 x 64-cell chunks, each also made at 4 m and
+        /// 8 m spacing for the distance (MapLod picks one so the shape is off by under a pixel).
+        /// The paint lives in two textures over the same grid, so lighter chunks keep the full
+        /// paint. Every level hangs a skirt under its edges, hiding the hairline seams where
+        /// two levels meet. Walking and shots always use the full 2 m collision mesh.
+        /// </summary>
+        static void BuildFineGround(GridJ g, float[] h, float[] xs, int co, int mo, Transform root)
+        {
+            int n = g.n;
+            const int Chunk = 64;
+
+            // Paint textures: texel (i, j) = grid point (i, j); bilinear filtering = the old vertex blend.
+            var col = new Color32[n * n];
+            var msk = new Color32[n * n];
+            for (int k = 0; k < col.Length; k++)
+            {
+                int c4 = co + k * 4, m4 = mo + k * 4;
+                col[k] = new Color32(data[c4], data[c4 + 1], data[c4 + 2], 255);
+                msk[k] = new Color32(data[m4], data[m4 + 1], data[m4 + 2], data[m4 + 3]);
+            }
+            Texture2D PaintTex(Color32[] px, string name)
+            {
+                var t = new Texture2D(n, n, TextureFormat.RGBA32, false, true)
+                {
+                    name = name, wrapMode = TextureWrapMode.Clamp, filterMode = FilterMode.Bilinear, anisoLevel = 0
+                };
+                t.SetPixels32(px);
+                t.Apply(false, true);
+                return t;
+            }
+            GroundMat.SetTexture("_PaintCol", PaintTex(col, "GroundPaint"));
+            GroundMat.SetTexture("_PaintMask", PaintTex(msk, "GroundMasks"));
+            GroundMat.SetVector("_PaintRect", new Vector4(g.x0, g.x0, 1f / (g.step * n), 0.5f / n));
+            GroundMat.EnableKeyword("PAINT_TEX");
+
+            var parent = new GameObject("Ground").transform;
+            parent.SetParent(root, false);
+
+            float H(int i, int j) => h[j * n + i];
+            Vector3 Normal(int i, int j)
+            {
+                float hl = H(Mathf.Max(i - 1, 0), j), hr = H(Mathf.Min(i + 1, n - 1), j);
+                float hd = H(i, Mathf.Max(j - 1, 0)), hu = H(i, Mathf.Min(j + 1, n - 1));
+                return new Vector3(hl - hr, 2f * g.step, hd - hu).normalized;
+            }
+
+            // How far a chunk drawn at spacing s is off the 2 m grid: the largest height gap
+            // between every 2 m point and the coarse triangles (same split as HeightAt).
+            float Error(int ci, int cj, int s)
+            {
+                float worst = 0f;
+                for (int jj = 0; jj <= Chunk; jj++)
+                for (int ii = 0; ii <= Chunk; ii++)
+                {
+                    int bi = Mathf.Min(ii / s, Chunk / s - 1) * s, bj = Mathf.Min(jj / s, Chunk / s - 1) * s;
+                    float u = (ii - bi) / (float)s, v = (jj - bj) / (float)s;
+                    int i0 = ci + bi, j0 = cj + bj;
+                    float ha = H(i0, j0), hb = H(i0 + s, j0), hc = H(i0, j0 + s), he = H(i0 + s, j0 + s);
+                    float y = u + v <= 1f ? ha + (hb - ha) * u + (hc - ha) * v
+                                          : he + (hc - he) * (1f - u) + (hb - he) * (1f - v);
+                    worst = Mathf.Max(worst, Mathf.Abs(y - H(ci + ii, cj + jj)));
+                }
+                return worst;
+            }
+
+            int chunks = (n - 1) / Chunk;
+            var err = new float[chunks * chunks, 3];
+            float worstUsed = 0f;
+            const float MaxErr = 3f;   // a level worse than this would only switch in beyond ~2 km
+            for (int b = 0; b < chunks; b++)
+            for (int a = 0; a < chunks; a++)
+            {
+                err[b * chunks + a, 0] = 0f;
+                for (int l = 1; l < 3; l++)
+                {
+                    float e = Error(a * Chunk, b * Chunk, 1 << l);
+                    // A coarser level is never better than a finer one.
+                    e = Mathf.Max(e, err[b * chunks + a, l - 1]);
+                    err[b * chunks + a, l] = e;
+                    if (e <= MaxErr) worstUsed = Mathf.Max(worstUsed, e);
+                }
+            }
+            // Seams are at most the two sides' errors apart: the skirts hang deeper than that.
+            float skirt = 2f * worstUsed + 0.5f;
+
+            Mesh Make(int ci, int cj, int s, bool skirts, string name)
+            {
+                int cells = Chunk / s, vw = cells + 1;
+                var verts = new List<Vector3>(vw * vw + 4 * vw);
+                var nrm = new List<Vector3>(verts.Capacity);
+                var tris = new List<int>(cells * cells * 6 + 4 * cells * 12);
+                for (int jj = 0; jj < vw; jj++)
+                for (int ii = 0; ii < vw; ii++)
+                {
+                    int i = ci + ii * s, j = cj + jj * s;
+                    verts.Add(new Vector3(xs[i], H(i, j), xs[j]));
+                    nrm.Add(Normal(i, j));
+                }
+                for (int jj = 0; jj < cells; jj++)
+                for (int ii = 0; ii < cells; ii++)
+                {
+                    int a0 = jj * vw + ii, b0 = a0 + 1, c0 = a0 + vw, e0 = c0 + 1;
+                    tris.Add(a0); tris.Add(c0); tris.Add(b0);
+                    tris.Add(b0); tris.Add(c0); tris.Add(e0);
+                }
+                if (skirts)
+                {
+                    // Four edges, not on the outside of the battlefield; both faces, so a seam is closed seen from either side.
+                    void Edge(int start, int step, bool outside)
+                    {
+                        if (outside) return;
+                        int top0 = verts.Count;
+                        for (int q = 0; q < vw; q++)
+                        {
+                            int src = start + q * step;
+                            verts.Add(verts[src] + Vector3.down * skirt);
+                            nrm.Add(nrm[src]);
+                        }
+                        for (int q = 0; q < cells; q++)
+                        {
+                            int a1 = start + q * step, b1 = start + (q + 1) * step, c1 = top0 + q, d1 = top0 + q + 1;
+                            tris.Add(a1); tris.Add(b1); tris.Add(c1);
+                            tris.Add(b1); tris.Add(d1); tris.Add(c1);
+                            tris.Add(a1); tris.Add(c1); tris.Add(b1);
+                            tris.Add(b1); tris.Add(c1); tris.Add(d1);
+                        }
+                    }
+                    Edge(0, 1, cj == 0);                         // south row
+                    Edge(cells * vw, 1, cj + Chunk >= n - 1);    // north row
+                    Edge(0, vw, ci == 0);                        // west column
+                    Edge(cells, vw, ci + Chunk >= n - 1);        // east column
+                }
+                var mesh = new Mesh { name = name };
+                mesh.SetVertices(verts);
+                if (skirts) mesh.SetNormals(nrm);   // the collision mesh needs no normals
+                mesh.SetTriangles(tris, 0, true);
+                return mesh;
+            }
+
+            for (int b = 0; b < chunks; b++)
+            for (int a = 0; a < chunks; a++)
+            {
+                int ci = a * Chunk, cj = b * Chunk;
+                // Collision: the plain 2 m grid. Named BattleGround: the AI grid and the
+                // clearance checks treat it as walkable ground.
+                var go = new GameObject("BattleGround");
+                go.transform.SetParent(parent, false);
+                go.AddComponent<MeshCollider>().sharedMesh = Make(ci, cj, 1, false, "MapGroundCol");
+
+                var levels = new List<Renderer>();
+                var errs = new List<float>();
+                for (int l = 0; l < 3; l++)
+                {
+                    float e = err[b * chunks + a, l];
+                    if (l > 0 && e > MaxErr) break;
+                    var mesh = Make(ci, cj, 1 << l, true, "MapGround" + l);
+                    var lgo = l == 0 ? go : new GameObject("GroundLod" + l);
+                    if (l > 0) lgo.transform.SetParent(go.transform, false);
+                    lgo.AddComponent<MeshFilter>().sharedMesh = mesh;
+                    var r = lgo.AddComponent<MeshRenderer>();
+                    r.sharedMaterial = GroundMat;
+                    r.shadowCastingMode = ShadowCastingMode.On;
+                    levels.Add(r);
+                    errs.Add(e);
+                }
+                if (levels.Count > 1) lod.Add(levels[0].bounds, levels.ToArray(), errs.ToArray());
             }
         }
 
@@ -468,6 +654,40 @@ namespace RobotArena
             return mesh;
         }
 
+        /// <summary>The vertices of a packed mesh, as laid out on the GPU.</summary>
+        public static Vtx[] DecodeVtx(MeshJ mj)
+        {
+            if (mj == null || mj.vc <= 0 || mj.v == null) return null;
+            int vo = blobBase + mj.v[0], stride = mj.stride;
+            var bmin = new Vector3(mj.bmin[0], mj.bmin[1], mj.bmin[2]);
+            var bs = new Vector3(mj.bsize[0], mj.bsize[1], mj.bsize[2]) / 65535f;
+            var vs = new Vtx[mj.vc];
+            for (int k = 0; k < vs.Length; k++)
+            {
+                int o = vo + k * stride;
+                Vtx v;
+                v.p = new Vector3(bmin.x + U16(o) * bs.x, bmin.y + U16(o + 2) * bs.y, bmin.z + U16(o + 4) * bs.z);
+                v.n = new Vector3((sbyte)data[o + 6] / 127f, (sbyte)data[o + 7] / 127f, (sbyte)data[o + 8] / 127f);
+                v.c = new Color32(data[o + 10], data[o + 11], data[o + 12], data[o + 13]);
+                v.u0 = U16(o + 14);
+                v.u1 = U16(o + 16);
+                v.x = new Color32(data[o + 18], data[o + 19], data[o + 20], data[o + 21]);
+                vs[k] = v;
+            }
+            return vs;
+        }
+
+        /// <summary>The triangle list of a packed mesh.</summary>
+        public static int[] DecodeIdx(MeshJ mj)
+        {
+            if (mj == null || mj.ic <= 0 || mj.i == null) return null;
+            int io = blobBase + mj.i[0];
+            var idx = new int[mj.ic];
+            if (mj.wide) Buffer.BlockCopy(data, io, idx, 0, mj.ic * 4);
+            else for (int k = 0; k < idx.Length; k++) idx[k] = U16(io + k * 2);
+            return idx;
+        }
+
         /// <summary>Materials for a packed mesh's submeshes (kind 0 surface, 1 facade, 2 leaf).</summary>
         public static Material[] MatsFor(MeshJ mj)
         {
@@ -494,7 +714,19 @@ namespace RobotArena
                     var go = new GameObject("MapTile");
                     go.transform.SetParent(parent, false);
                     go.AddComponent<MeshFilter>().sharedMesh = mesh;
-                    go.AddComponent<MeshRenderer>().sharedMaterials = MatsFor(t.mesh);
+                    var r0 = go.AddComponent<MeshRenderer>();
+                    r0.sharedMaterials = MatsFor(t.mesh);
+                    // A lighter copy for the distance (vertices merged in 0.5 m cells, specks left out).
+                    var far = MapLod.Cluster(DecodeVtx(t.mesh), DecodeIdx(t.mesh), t.mesh.subs, 0.5f, 0.6f, "TileFar" + t.i + "_" + t.j, out float e);
+                    if (far != null && lod != null)
+                    {
+                        var fgo = new GameObject("MapTileFar");
+                        fgo.transform.SetParent(go.transform, false);
+                        fgo.AddComponent<MeshFilter>().sharedMesh = far;
+                        var r1 = fgo.AddComponent<MeshRenderer>();
+                        r1.sharedMaterials = r0.sharedMaterials;
+                        lod.Add(r0.bounds, new Renderer[] { r0, r1 }, new[] { 0f, e });
+                    }
                 }
                 var cm = DecodeMesh(t.col, "TileCol" + t.i + "_" + t.j, false);
                 if (cm != null)
@@ -608,7 +840,18 @@ namespace RobotArena
                 }
                 var lo = new Vector3(s.lo[0], s.lo[1], s.lo[2]);
                 var hi = new Vector3(s.hi[0], s.hi[1], s.hi[2]);
-                sc.Add(mesh, MatsFor(s.mesh), mats, s.far, s.tree, (lo + hi) * 0.5f, hi - lo);
+                // Rocks, pebbles and berms also get a lighter copy for the distance (cells a tenth
+                // of their size); leaf cards don't, their corners carry the leaf pictures.
+                Mesh farMesh = null;
+                float farErr = 0f;
+                bool leafy = false;
+                for (int q = 0; q < s.mesh.subs.Length; q += 3) leafy |= s.mesh.subs[q] == 2;
+                if (!leafy && !s.tree && s.n >= 20)
+                {
+                    float size = Mathf.Max(hi.x - lo.x, Mathf.Max(hi.y - lo.y, hi.z - lo.z));
+                    farMesh = MapLod.Cluster(DecodeVtx(s.mesh), DecodeIdx(s.mesh), s.mesh.subs, size / 10f, 0f, s.name + "Far", out farErr, 0.25f);
+                }
+                sc.Add(mesh, MatsFor(s.mesh), mats, s.far, s.tree, (lo + hi) * 0.5f, hi - lo, farMesh, farErr);
                 if (s.tree && s.name.Length > 2)
                 {
                     // Wood (_w) and leaves (_l) of a variant share their instances: one card set.

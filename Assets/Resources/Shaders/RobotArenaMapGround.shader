@@ -32,9 +32,15 @@ Shader "RobotArena/MapGround"
         CGPROGRAM
         #pragma surface surf Standard fullforwardshadows vertex:vert
         #pragma target 3.0
+        // PAINT_TEX: the battlefield ground reads its paint from two textures laid over the
+        // 2 m height grid (texel = grid point, bilinear = the old per-vertex blend), so its
+        // far chunks can drop vertices without losing paint. The far land keeps vertex paint.
+        #pragma multi_compile_local __ PAINT_TEX
         #include "MapCommon.cginc"
 
         sampler2D _BaseTex, _BaseN, _PatchTex, _RockTex, _Rock2Tex, _RoadTex, _ChurnTex, _IceTex;
+        sampler2D _PaintCol, _PaintMask;
+        float4 _PaintRect;   // x0, z0, 1 / (step * n), 0.5 / n
         half _BaseTiling, _PatchTiling, _RockTiling, _Rock2Tiling, _RoadTiling, _ChurnTiling, _IceTiling, _GroundMode, _BumpScale;
 
         struct Input
@@ -72,9 +78,18 @@ Shader "RobotArena/MapGround"
         {
             half3 n = normalize(WorldNormalVector(IN, half3(0,0,1)));
             float3 p = IN.worldPos;
+            // Paint: tint (vertex colour) and masks M = (rock, road, damp, ice).
+#ifdef PAINT_TEX
+            float2 puv = (p.xz - _PaintRect.xy) * _PaintRect.z + _PaintRect.w;
+            half4 tint = tex2D(_PaintCol, puv);
+            half4 M = tex2D(_PaintMask, puv);
+#else
+            half4 tint = IN.color;
+            half4 M = IN.m;
+#endif
             half3 w = pow(abs(n), 4);
             w /= (w.x + w.y + w.z);
-            half rock = IN.m.x, road = IN.m.y, damp = IN.m.z, ice = IN.m.w;
+            half rock = M.x, road = M.y, damp = M.z, ice = M.w;
             half big = Noise3(p * 0.05 / 8, w);
             half fine = Noise3(p * 0.6 / 8, w);
             half3 c;
@@ -87,7 +102,7 @@ Shader "RobotArena/MapGround"
                 half3 rk = lerp(Tri(_RockTex, p / _RockTiling, w, true), Tri(_Rock2Tex, p / _Rock2Tiling, w, true), big);
                 half3 b = lerp(flat, rk, rock);
                 b = lerp(b, Norm(_RoadTex, p.xz / _RoadTiling), road);
-                c = ToLin(IN.color.rgb) * b * 2;
+                c = ToLin(tint.rgb) * b * 2;
                 smooth = lerp(0.08, 0.4, damp);
             }
             else if (_GroundMode < 2.5)

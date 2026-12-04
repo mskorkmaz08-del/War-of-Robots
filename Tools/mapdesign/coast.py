@@ -70,8 +70,12 @@ def ground(X, Z):
     # plateau: gentle swells, rising a little to the west
     plat = PL + 3.0 * noise(X, Z, 0.004, 1.3) + 1.5 * noise(X, Z, 0.012, 2.2) + 8.0 * smooth(-150, -600, X)
     # beach -> cliff -> plateau
-    bw = BEACH - 14.0 * np.exp(-((a - 380.0) / 60.0) ** 2)      # the beach narrows round the headlands
+    bw = shelf_w(Z)
     beach = 0.6 + d * 0.07
+    # shore village: behind a sea wall the shelf is built up into a level platform for two rows of cottages
+    vz = village_t(Z)
+    sw = smooth(SEAWALL - 0.8, SEAWALL + 0.8, d)
+    beach = beach * (1 - vz * sw) + (VILLAGE_H + 0.02 * (d - SEAWALL)) * vz * sw
     cliff_t = smooth(bw, bw + CLIFF, d + 2.5 * noise(X, Z, 0.03, 3.1))
     H = beach * (1 - cliff_t) + plat * cliff_t
     # sea bed
@@ -106,6 +110,54 @@ def ground(X, Z):
     # small roughness
     H = H + 0.5 * noise(X, Z, 0.06, 5.5, 3) * smooth(-0.5, 2.0, H)
     return H
+
+
+SEAWALL = 14.0          # shore village: sea wall this far inland from the waterline
+VILLAGE_W = 74.0        # shelf width under the cliffs where the village stands
+VILLAGE_H = 4.4         # platform height (sea wall top)
+VILLAGE_Z = (132.0, 330.0)
+
+
+def village_t(Z):
+    a = np.abs(np.asarray(Z, float))
+    return smooth(VILLAGE_Z[0] - 14, VILLAGE_Z[0] + 8, a) * (1 - smooth(VILLAGE_Z[1] - 20, VILLAGE_Z[1] + 12, a))
+
+
+def shelf_w(Z):
+    """Width of the beach / shelf under the cliffs: narrow round the headlands, wide where the shore village stands."""
+    a = np.abs(np.asarray(Z, float))
+    bw = BEACH - 14.0 * np.exp(-((a - 380.0) / 60.0) ** 2)
+    return bw * (1 - village_t(Z)) + VILLAGE_W * village_t(Z)
+
+
+def shore_buildings():
+    """Cottages of the shore village north and south of the harbour: (x, z, w, d, h, kind, rot).
+    Two rows facing the sea: a front row on the promenade behind the sea wall, a back row against the cliff,
+    a lane between them; alleys and slipways break the rows. w = depth (towards the sea), d = frontage."""
+    rnd = random.Random(91)
+    half = []
+    for row, (dmid, hs) in enumerate(((24.5, (7.0, 10.0, 10.0)), (41.0, (7.0, 10.0, 10.0, 13.0)), (58.0, (10.0, 10.0, 13.0)))):
+        a = VILLAGE_Z[0] + 6.0 + rnd.uniform(0, 4)
+        while a < VILLAGE_Z[1] - 24.0:
+            fr = rnd.uniform(6.5, 11.0)
+            zc = -(a + fr / 2)
+            if any(abs(abs(zc) - sl) < 7.0 for sl in SLIPS) or abs(abs(zc) - 258.0) < 11.0:
+                a += 4.0
+                continue
+            cx = float(coast_x(zc))
+            dz = 0.5
+            tx = (float(coast_x(zc + dz)) - float(coast_x(zc - dz))) / (2 * dz)
+            rot = math.atan2(-tx, 1.0)                     # local +x points out to sea, square to the coast
+            dep = rnd.uniform(7.5, 10.0)
+            dd = dmid + rnd.uniform(-0.8, 0.8)
+            xc = cx - dd * math.cos(rot)
+            zc2 = zc - dd * math.sin(rot)
+            half.append((xc, zc2, dep, fr - 0.3, rnd.choice(hs), 'cottage', rot))
+            a += fr + (0.0 if rnd.random() < 0.85 else rnd.uniform(2.5, 4.5))
+    return half + [(x, -z, w, d, h, k, -r) for x, z, w, d, h, k, r in half]
+
+
+SLIPS = (175.0, 225.0, 295.0)    # slipways through the sea wall down to the beach
 
 
 def seabed(X, Z, d):
@@ -149,7 +201,7 @@ def ramps():
     """Cliff roads as (x, z, height) polylines; south ones, mirrored north."""
     south = [
         [(-40.0, -500.0, PL + 1), (120.0, -470.0, PL - 2), (230.0, -455.0, 26.0), (262.0, -420.0, 12.0), (250.0, -372.0, 2.0)],   # base road down to the beach
-        [(80.0, -300.0, PL), (180.0, -270.0, 30.0), (240.0, -258.0, 12.0), (282.0, -250.0, 1.8)],                                  # ravine track
+        [(80.0, -300.0, PL), (180.0, -270.0, 30.0), (232.0, -258.0, 12.0), (262.0, -255.0, VILLAGE_H + 0.3)],                                  # ravine track
     ]
     out = []
     for p in south:

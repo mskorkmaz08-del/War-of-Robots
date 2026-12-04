@@ -427,7 +427,8 @@ slope = np.hypot(gx, gz)
 D = C.coast_x(Z) - X                       # + inland, - at sea
 A = np.abs(Z)
 TW = 1 - C.smooth(C.town_half(X) - 18, C.town_half(X) + 22, A)      # town footprint
-TW = TW * (X > -112)                     # town ends at the cliff-top square
+TW = TW * (X > -112)
+VZ = C.village_t(Z)                     # town ends at the cliff-top square
 
 
 def poly_dist(P_):
@@ -446,13 +447,14 @@ for name, p in C.roads():
         paved = np.maximum(paved, 1 - C.smooth(w * 0.45, w * 0.6, d))
 cobble = TW * (D > 0) * (H > 1.5) * (X < 135)
 cobble = np.maximum(cobble, ((np.abs(X - C.CHURCH[0] - 15) < 10) & (A < 23)).astype(float))
+cobble = np.maximum(cobble, VZ * C.smooth(C.SEAWALL - 0.5, C.SEAWALL + 1.0, D) * (1 - C.smooth(C.shelf_w(Z) - 4, C.shelf_w(Z), D)))
 # worn tracks: field gateways and the routes across the plateau
 for P_ in ([(-70, -480), (-260, -430), (-400, -340), (-460, -220), (-440, -80), (-390, 0)], [(-15, -470), (-70, -380), (-90, -250), (-60, -150)]):
     PP = np.array(P_ + [(x, -z) for x, z in P_[::-1]][1:], float)
     track = np.maximum(track, (1 - C.smooth(1.5, 3.5, poly_dist(PP))) * (0.5 + 0.5 * C.noise(X, Z, 0.05, 2.7)))
 rock = np.clip((slope - 0.7) / 0.5, 0, 1)
 rock = np.maximum(rock, (D > -60) * (D < 10) * np.clip((C.noise(X, Z, 0.02, 4.4) - 0.15) / 0.2, 0, 1) * (H < 0.8))   # rock shelf at the cliff foot
-sand = (1 - C.smooth(2.5, 7.0, H)) * (1 - TW * (X < 131))
+sand = (1 - C.smooth(2.5, 7.0, H)) * (1 - TW * (X < 131)) * (1 - VZ * C.smooth(C.SEAWALL - 1.0, C.SEAWALL + 0.5, D))
 shingle = np.clip((C.noise(X, Z, 0.03, 6.6) - 0.25) / 0.15, 0, 1) * C.smooth(12, 24, D) * sand   # pebble banks at the cliff foot
 # field patchwork: one crop per walled field
 XL = np.array([-560.0, -470.0, -360.0, -250.0, -120.0])
@@ -462,7 +464,7 @@ CROPS = np.array([0.0, 0.0, 0.25, 0.25, 0.5, 0.75, 1.0, 0.25])
 crop = CROPS[((np.sin(cid * 12.9898) * 43758.5453) % 1.0 * len(CROPS)).astype(int)]
 crop = np.where((np.abs(Z) < 60) | (X > -125), 0.25 - 0.25 * (C.noise(X, Z, 0.01, 3.9) > 0.2), crop)   # rough grazing east of the road
 # cliff faces: broken into buttresses, gullies and ledges (render mesh only)
-crag = rock * (D > 1.0) * (1 - TW) * (2.6 * C.noise(X, Z, 0.07, 8.8, 3) + 1.0 * C.noise(X, Z, 0.25, 9.4, 2))
+crag = rock * (D > 1.0) * (1 - TW) * (1 - VZ * (D < C.shelf_w(Z) - 2)) * (2.6 * C.noise(X, Z, 0.07, 8.8, 3) + 1.0 * C.noise(X, Z, 0.25, 9.4, 2))
 co = np.stack([X.ravel(), Z.ravel(), (H - paved * 0.08 + crag).ravel()], 1).astype(np.float32)
 i = np.arange(n - 1)
 a = (i[None, :] + i[:, None] * n).ravel()
@@ -1467,6 +1469,71 @@ for k, (x, z, w, d, h) in enumerate(HOUSES):
         blob(HEDGEM, (fx + 0.4, z - d / 2 + 0.6, g1 + 0.7), (0.4, 0.4, 0.35), k, sub=1, amp=0.4)
 
 
+# =========================================================== shore village: cottages on the sea wall north and south of the harbour
+t0 = time.time()
+COTTAGE = RENDER + [GRANITE, GRANITE]
+for k, (x, z, w, d, h, kind, r) in enumerate(C.shore_buildings()):
+    rr = random.Random(7000 + k)
+    building(x, z, w, d, h, 7000 + k, rot=r, wall=rr.choice(COTTAGE), shop=(h > 7 and rr.random() < 0.18), back_windows=rr.random() < 0.5)
+# sea wall: granite face with a curved coping, gaps for the slipways, railings and lamps along the promenade
+for sg in (1, -1):
+    a_list = np.arange(C.VILLAGE_Z[0] - 8.0, C.VILLAGE_Z[1] - 12.0, 2.0)
+    for a in a_list:
+        z0, z1 = a * sg, (a + 2.0) * sg
+        if any(abs(a + 1.0 - sl) < 4.0 for sl in C.SLIPS):
+            continue
+        x0 = float(C.coast_x(z0)) - C.SEAWALL
+        x1 = float(C.coast_x(z1)) - C.SEAWALL
+        vt = float(C.village_t((z0 + z1) / 2))
+        if vt < 0.6:
+            continue
+        top_ = C.VILLAGE_H + 0.05
+        wall_run(GRANITE_W, x0 + 0.6, z0, x1 + 0.6, z1, -0.5, top_, 1.4)
+        wall_run(GRANITE, x0 + 0.2, z0, x1 + 0.2, z1, top_, top_ + 0.95, 0.55)
+        if int(a) % 16 == 0:
+            lamp(x0 - 0.8, z0, base=top_)
+        if int(a) % 22 == 6:                                        # bench facing the sea
+            g1 = top_
+            hd = math.atan2(z1 - z0, x1 - x0)
+            bx, bz = x0 - 1.6, z0
+            cube((bx, bz, g1 + 0.47), (2.0, 0.5, 0.06), WOOD, rot=(0, 0, hd))
+            cube((bx - 0.3 * math.cos(hd + math.pi / 2), bz - 0.3 * math.sin(hd + math.pi / 2), g1 + 0.75), (2.0, 0.06, 0.45), WOOD, rot=(0, 0, hd))
+    # slipways: concrete ramps from the promenade down onto the beach, with boats hauled up
+    for sl in C.SLIPS:
+        zs = sl * sg
+        cxs = float(C.coast_x(zs))
+        for t in np.arange(0, C.SEAWALL + 6, 1.0):
+            xx = cxs - C.SEAWALL + t
+            hh = max(-0.6, C.VILLAGE_H - t * (C.VILLAGE_H + 0.6) / (C.SEAWALL + 5))
+            cube((xx, zs, hh - 0.4), (1.05, 5.0, 0.8), CONC)
+        for e in (-1, 1):
+            wall_run(GRANITE, cxs - C.SEAWALL + 0.6, zs + e * 3.0, cxs - C.SEAWALL + 6, zs + e * 3.0, -0.5, C.VILLAGE_H + 0.9, 0.6)
+        br3 = random.Random(int(sl))
+        for j in range(2):
+            zb = zs + br3.uniform(5, 14) * br3.choice((-1, 1))
+            xb = float(C.coast_x(zb)) - br3.uniform(4, 10)
+            hull(xb, zb, br3.uniform(0, 6.28), 1100 + int(sl) + j + (0 if sg > 0 else 50), Ln=br3.uniform(4.5, 7), B=2.0, D=0.5, S=0.6, wheel=False)
+# village clutter: creels and nets by the doors, washing lines, a phone box, parked cars on the lane
+vr = random.Random(77)
+for k, (x, z, w, d, h, kind, r) in enumerate(C.shore_buildings()):
+    cs, sn = math.cos(r), math.sin(r)
+    fx, fz = x + cs * (w / 2 + 1.2), z + sn * (w / 2 + 1.2)
+    g1 = gh(fx, fz)
+    q = vr.random()
+    if q < 0.25:
+        for j in range(vr.randint(2, 6)):
+            px, pz = fx - sn * (j % 3) * 0.95, fz + cs * (j % 3) * 0.95
+            pzz = g1 + 0.3 + 0.62 * (j // 3)
+            cube((px, pz, pzz), (0.6, 0.85, 0.55), NETM if j % 2 else NETO, rot=(0, 0, r))
+    elif q < 0.35:
+        blob(vr.choice((NETM, NETO)), (fx, fz, g1 + 0.1), (1.2, 1.0, 0.5), k + 3, sub=2, amp=0.45)
+    elif q < 0.5:
+        car(fx + cs * 1.8, fz + sn * 1.8, r + math.pi / 2, 800 + k)
+    elif q < 0.6:
+        cube((fx, fz, g1 + 0.55), (0.6, 0.7, 1.1), vr.choice((GREENP, DARK, BLUEP)), rot=(0, 0, r))
+print('village', round(time.time() - t0, 1), flush=True)
+
+
 # =========================================================== coast: cliff rock, boulders, sea stacks, beach detail
 t0 = time.time()
 cr = random.Random(61)
@@ -1474,7 +1541,7 @@ CLIFFPTS = []
 for k in range(26000):
     x_, z_ = cr.uniform(-100, 600), cr.uniform(-600, 600)
     d_ = float(C.coast_x(z_)) - x_
-    if d_ < -6 or d_ > C.BEACH + C.CLIFF + 6:
+    if d_ < -6 or d_ > float(C.shelf_w(z_)) + C.CLIFF + 6:
         continue
     if float(C.town_half(x_)) + 20 > abs(z_) and x_ > -100:
         continue
@@ -1484,7 +1551,9 @@ for k in range(26000):
 nrk = 0
 for (x_, z_, d_) in CLIFFPTS:
     g1 = gh(x_, z_)
-    bw = C.BEACH - 14.0 * math.exp(-((abs(z_) - 380.0) / 60.0) ** 2)
+    bw = float(C.shelf_w(z_))
+    if float(C.village_t(z_)) > 0.2 and C.SEAWALL - 2 < d_ < bw + 2:
+        continue
     if bw - 2 < d_ < bw + C.CLIFF + 2:
         # on the cliff face: big slabs bedded into the slope, following the strata
         if cr.random() < 0.16 and g1 < C.PL - 8:
@@ -1521,7 +1590,7 @@ for sz in (1, -1):
 for sz in (1, -1):
     for zg in (205, 330, 455, 520):
         cxg = float(C.coast_x(zg * sz))
-        for t in np.arange(-26, 8, 0.9):
+        for t in np.arange(-(C.SEAWALL - 1.5) if float(C.village_t(zg)) > 0.1 else -26, 8, 0.9):
             x_ = cxg + t
             g1 = gh(x_, zg * sz)
             if g1 > 5:
@@ -1562,7 +1631,7 @@ def drystone(P_, seed):
                 t += 0.5
                 continue
             c_ = a_ + u * (t + 0.75)
-            if near_road(c_[0], c_[1], 5.0) or (C.coast_x(c_[1]) - c_[0]) < C.BEACH + C.CLIFF + 6 or (abs(c_[0] - C.FARM[0]) < 55 and abs(c_[1] - C.FARM[1]) < 75):
+            if near_road(c_[0], c_[1], 5.0) or (C.coast_x(c_[1]) - c_[0]) < float(C.shelf_w(c_[1])) + C.CLIFF + 6 or (abs(c_[0] - C.FARM[0]) < 55 and abs(c_[1] - C.FARM[1]) < 75):
                 t += 1.5
                 continue
             g1 = gh(*c_)
@@ -1601,7 +1670,7 @@ ok = (hgt > 40) & (cop > 0.33) & (np.abs(pts[:, 1]) > 60)
 ntree = 0
 rt = random.Random(9)
 for (x_, z_), cv in zip(pts[ok], cop[ok]):
-    if near_road(x_, z_, 9) or (float(C.coast_x(z_)) - x_) < C.BEACH + C.CLIFF + 10:
+    if near_road(x_, z_, 9) or (float(C.coast_x(z_)) - x_) < float(C.shelf_w(z_)) + C.CLIFF + 10:
         continue
     if abs(x_ - C.FARM[0]) < 60 and abs(z_ - C.FARM[1]) < 75:
         continue
@@ -1962,6 +2031,8 @@ CAMS = {
     'ramp': ((-118, -78, '3.5'), (140, -78, '-4'), 26, [(R0, 8, -82, 90)]),
     'shallows': ((306, -286, '2.5'), (350, -150, '6'), 26, [(R1, 350, -190, 200)]),
     'battery': ((336, -414, '2.8'), (392, -356, 44), 22, [(R0, 318, -352, 150)]),
+    'village': ((float(C.coast_x(-312)) - 17, -312, '1.9'), (float(C.coast_x(-190)) - 22, -190, '5'), 24, [(R1, float(C.coast_x(-245)) + 16, -245, 160)]),
+    'shallows2': ((float(C.coast_x(-286)) - 5, -286, '2.4'), (350, -150, '7'), 26, [(R1, 350, -190, 200)]),
     'farm': ((-440, -110, '5'), (-396, 30, '11'), 26, [(R1, -380, -40, 235)]),
     'base': ((-40, -568, 64), (210, -420, 28), 26, [(R0, 40, -492, 280), (R1, 95, -486, 285)]),
 }

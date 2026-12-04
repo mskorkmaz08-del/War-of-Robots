@@ -111,6 +111,19 @@ for x, z, w, d, h, k in C.town_buildings() + C.farm_buildings():
             ax.plot([x - w / 2, x + w / 2], [z, z], color="#00000055", lw=1, zorder=9)
         else:
             ax.plot([x, x], [z - d / 2, z + d / 2], color="#00000055", lw=1, zorder=9)
+# shore village: cottages square to the coast, the sea wall and the slipways
+for x, z, w, d, h, k, r in C.shore_buildings():
+    cs, sn = math.cos(r), math.sin(r)
+    corners = [(x + cs * px - sn * pz, z + sn * px + cs * pz) for px, pz in ((-w / 2, -d / 2), (w / 2, -d / 2), (w / 2, d / 2), (-w / 2, d / 2))]
+    ax.add_patch(Polygon([(cx_ + h * 0.12, cz_ - h * 0.12) for cx_, cz_ in corners], fc="#00000055", ec="none", zorder=8))
+    ax.add_patch(Polygon(corners, fc=ROOF['house'][rr.integers(4)], ec="#20252a", lw=0.7, zorder=9))
+for sg in (1, -1):
+    zz_ = np.linspace(C.VILLAGE_Z[0] - 5, C.VILLAGE_Z[1] - 15, 60) * sg
+    ax.plot(C.coast_x(zz_) - C.SEAWALL, zz_, color="#d8d2c4", lw=2.2, zorder=7)
+    for sl in C.SLIPS:
+        zs_ = sl * sg
+        xs_ = float(C.coast_x(zs_))
+        ax.plot([xs_ - C.SEAWALL - 2, xs_ + 1], [zs_, zs_], color="#bdb6a6", lw=4, zorder=7)
 # church square paving
 ax.add_patch(Rectangle((C.CHURCH[0] + 8, -22), 22, 44, fc="#bdb6a6", ec="#6a6458", lw=1, zorder=7, alpha=0.9))
 # coastal batteries on the headlands
@@ -139,7 +152,7 @@ route(mid, TEAL)
 route(shore, PURP)
 label(-520, 300, "PLATEAU\nopen fields,\nstone walls for\nhull-down cover", c=GOLD, size=11)
 label(-30, 330, "TOWN\nterraced streets,\nramps and alleys,\nclose fighting", c=TEAL, size=11)
-label(470, -230, "SHORE\nbeach under the cliffs,\ncliff roads down,\nquay and boats", c=PURP, size=11)
+label(470, -230, "SHORE VILLAGE\ncottages on the sea wall,\nslipways to the beach,\ncliff roads down", c=PURP, size=11)
 
 for x, z, name in C.ZONES:
     ax.add_patch(Circle((x, z), 30, fc="#ffffff22", ec=INK, lw=2.5, zorder=14))
@@ -170,7 +183,7 @@ label(-600, 535, "N", size=12)
 ax.plot([400, 600], [-620, -620], color=INK, lw=4, zorder=20)
 label(500, -600, "200 m", size=11)
 
-fig.text(0.04, 0.975, "MAP 4  ·  CLIFF HARBOUR  ·  layout design v3", color=INK, fontsize=26, weight="bold")
+fig.text(0.04, 0.975, "MAP 4  ·  CLIFF HARBOUR  ·  layout design v4", color=INK, fontsize=26, weight="bold")
 fig.text(0.04, 0.962, "Late afternoon, sea wind. A fishing town climbing from its harbour to a church on the cliff top, fields above, beaches below.",
          color="#aab2b8", fontsize=14)
 

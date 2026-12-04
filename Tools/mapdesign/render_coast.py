@@ -1604,17 +1604,20 @@ for sg in (1, -1):
             xm, _ = cpt(zm, dmid)
             if near_track(xm, zm) < 8.0:
                 continue
-            lo = gh(*cpt(zm, da - 2.0))
-            hi = gh(*cpt(zm, db + 2.0))
+            lo = gh(*cpt(zm, da - 3.0))
+            hi = gh(*cpt(zm, db + 2.6))
             if hi - lo < 1.5:
                 continue
-            T = (db - da + 2.4) / kk
-            x0, _ = cpt(z0, dmid)
-            x1, _ = cpt(z1, dmid)
-            wall_run(GRANITE, x0, z0, x1, z1, lo - 0.6, hi + 0.04, T)
+            # the wall fills the terrain step from just seaward of its foot to the edge of the terrace above;
+            # its top stays just under the lane surface so the lane paving runs right up to the parapet
+            d0w, d1w = da - 2.1, db + 2.1          # covers the 2 m terrain-grid ramp either side
+            T = (d1w - d0w) / kk
+            x0, _ = cpt(z0, (d0w + d1w) / 2)
+            x1, _ = cpt(z1, (d0w + d1w) / 2)
+            wall_run(GRANITE, x0, z0, x1, z1, lo - 0.6, hi - 0.03, T)
             # parapet on the seaward edge of the wall top, broken where the public stair arrives
             if abs(a + 1.0 - C.STAIRS_Z) > 1.8:
-                dp = da - 1.2 + 0.3 * kk
+                dp = d0w + 0.3 * kk
                 xp0, _ = cpt(z0, dp)
                 xp1, _ = cpt(z1, dp)
                 wall_run(GRANITE, xp0, z0, xp1, z1, hi - 0.1, hi + 0.95, 0.5)
@@ -1626,10 +1629,10 @@ for sg in (1, -1):
         # the public stair: a flight straight up the face of every wall at STAIRS_Z
         zst = C.STAIRS_Z * sg
         tx, r, kk = frame(zst)
-        lo = gh(*cpt(zst, da - 2.0))
-        hi = gh(*cpt(zst, db + 2.0))
+        lo = gh(*cpt(zst, da - 3.0))
+        hi = gh(*cpt(zst, db + 2.6))
         run = (hi - lo) / 0.18 * 0.3
-        fx, fz = cpt(zst, da - 1.2)
+        fx, fz = cpt(zst, da - 2.1)
         fx, fz = fx + math.cos(r) * run, fz + math.sin(r) * run          # foot of the flight, out on the terrace below
         flight(fx, fz, r + math.pi, None, lo, hi, width=2.6)
         # side flights along the wall face, Naples-style scalette, two per wall per side
@@ -1638,12 +1641,12 @@ for sg in (1, -1):
             if abs(abs(zf) - C.STAIRS_Z) < 14 or float(C.village_t(zf)) < 0.8:
                 continue
             tx, r, kk = frame(zf)
-            px, pz = cpt(zf, da - 1.2)
+            px, pz = cpt(zf, da - 2.1)
             if near_track(px, pz) < 14:
                 continue
             px, pz = px + math.cos(r) * 1.3, pz + math.sin(r) * 1.3
-            lo = gh(*cpt(zf, da - 2.0))
-            hi = gh(*cpt(zf, db + 2.0))
+            lo = gh(*cpt(zf, da - 3.0))
+            hi = gh(*cpt(zf, db + 2.6))
             ang = r + math.pi / 2 * (1 if (k_ + m_) % 2 else -1)
             flight(px, pz, ang, None, lo, hi, width=1.6)
 print('hill walls', nw, round(time.time() - t0, 1), flush=True)
@@ -2158,6 +2161,9 @@ def shoot(name, loc, tgt, lens, robots=()):
         r.hide_render = True
         for ch in r.children_recursive:
             ch.hide_render = True
+    for o in sc.objects:                       # foam rings belong to the robots of earlier shots
+        if o.name.startswith('batch_foam'):
+            o.hide_render = True
     for rb in robots:
         add_robot(*rb)
     if isinstance(loc[2], str):

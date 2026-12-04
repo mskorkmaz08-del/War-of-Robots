@@ -235,6 +235,15 @@ GLASSD = plain_mat('glassd', (0.02, 0.02, 0.02), 0.1, moss=False)
 GREEN = plain_mat('green', (0.06, 0.10, 0.03), 0.9, moss=False)
 DMETAL = plain_mat('dmetal', (0.07, 0.065, 0.06), 0.6, metal=0.4)
 REBAR = plain_mat('rebar', (0.15, 0.07, 0.04), 0.6, moss=False, metal=0.5)
+CARP = [plain_mat('carp%d' % i, c, 0.45, metal=0.25) for i, c in enumerate([
+    (0.45, 0.05, 0.04), (0.08, 0.15, 0.3), (0.62, 0.62, 0.6), (0.08, 0.08, 0.085), (0.6, 0.48, 0.08),
+    (0.2, 0.3, 0.22), (0.75, 0.74, 0.7), (0.32, 0.33, 0.35), (0.28, 0.06, 0.07), (0.15, 0.2, 0.32)])]
+LIGHTW = plain_mat('lightw', (0.75, 0.74, 0.68), 0.15, moss=False)
+LIGHTR = plain_mat('lightr', (0.45, 0.04, 0.03), 0.2, moss=False)
+LIGHTO = plain_mat('lighto', (0.7, 0.35, 0.05), 0.2, moss=False)
+PLAST = plain_mat('plast', (0.045, 0.045, 0.045), 0.7, moss=True)
+PLATE = plain_mat('plate', (0.7, 0.7, 0.66), 0.4, moss=False)
+
 BRICK = plain_mat('brick', (0.33, 0.16, 0.11), 0.85)
 LEAFS = [plain_mat('leaf%d' % i, c, 0.9, moss=False) for i, c in enumerate([(0.05, 0.09, 0.025), (0.08, 0.11, 0.03), (0.04, 0.06, 0.03), (0.14, 0.11, 0.05)])]
 
@@ -504,6 +513,40 @@ def rooftop(x, z, w, d, top, seed):
         for sx in (-1.5, 1.5):
             for sz in (-1.5, 1.5):
                 cube('leg', (x + w / 4 + sx, z - d / 4 + sz, top + 1.5), (0.25, 0.25, 3), RUST)
+    # stair / lift penthouse with a door, vents, aerials, satellite dishes, skylights, pipe runs
+    px_, pz_ = x + rr.uniform(-w / 4, w / 4), z + rr.uniform(-d / 4, d / 4)
+    pw, pd = min(6.0, w * 0.3), min(4.5, d * 0.3)
+    cube('pent', (px_, pz_, top + 1.9), (pw, pd, 3.8), CONC_D)
+    cube('pentroof', (px_, pz_, top + 3.85), (pw + 0.3, pd + 0.3, 0.15), CONC)
+    cube('door', (px_ + pw / 2 + 0.02, pz_, top + 1.1), (0.05, 1.0, 2.1), RUST)
+    for k in range(rr.randint(2, 6)):
+        vx, vz = x + rr.uniform(-w / 2.4, w / 2.4), z + rr.uniform(-d / 2.4, d / 2.4)
+        cyl(DMETAL, (vx, vz, top), (vx, vz, top + rr.uniform(0.6, 1.4)), rr.uniform(0.15, 0.35), 8)
+    for k in range(rr.randint(0, 3)):
+        ax_, az_ = x + rr.uniform(-w / 2.5, w / 2.5), z + rr.uniform(-d / 2.5, d / 2.5)
+        hh = rr.uniform(3, 9)
+        lean = (rr.uniform(-0.6, 0.6), rr.uniform(-0.6, 0.6)) if rr.random() < 0.3 else (0, 0)
+        cyl(DMETAL, (ax_, az_, top), (ax_ + lean[0], az_ + lean[1], top + hh), 0.05, 4)
+        for q in range(rr.randint(2, 4)):
+            zz = top + hh * rr.uniform(0.5, 0.95)
+            cyl(DMETAL, (ax_ - 0.8, az_, zz), (ax_ + 0.8, az_, zz), 0.025, 3)
+    for k in range(rr.randint(0, 3)):
+        dx_, dz_ = x + rr.uniform(-w / 2.5, w / 2.5), z + rr.uniform(-d / 2.5, d / 2.5)
+        cyl(DMETAL, (dx_, dz_, top), (dx_, dz_, top + 1.0), 0.06, 4)
+        a_ = rr.uniform(0, 6.28)
+        c_ = Vector((dx_ + 0.2 * math.cos(a_), dz_ + 0.2 * math.sin(a_), top + 1.25))
+        n_ = Vector((math.cos(a_), math.sin(a_), 0.6)).normalized()
+        cyl(CONC if rr.random() < 0.7 else DMETAL, c_, c_ + n_ * 0.12, rr.uniform(0.45, 0.9), 12)
+    if w > 20 and d > 20 and rr.random() < 0.5:
+        for k in range(rr.randint(2, 4)):
+            cube('sky', (x + rr.uniform(-w / 3, w / 3), z + rr.uniform(-d / 3, d / 3), top + 0.35), (2.4, 1.6, 0.7), GLASSD, rot=(0, 0, rr.choice([0, math.pi / 2])))
+    if rr.random() < 0.6:
+        y0 = top + 0.5
+        p0 = (x - w / 2 + 1.5, z + rr.uniform(-d / 3, d / 3), y0)
+        p1 = (x + w / 2 - 1.5, p0[1], y0)
+        cyl(RUST, p0, p1, 0.18, 6)
+        for q in range(int(w / 4)):
+            cube('pipesup', (p0[0] + q * 4 + 1, p0[1], top + 0.2), (0.3, 0.6, 0.4), DMETAL)
     if rr.random() < 0.6:   # overgrown roof
         for k in range(rr.randint(3, 8)):
             shrub(x + rr.uniform(-w / 2.5, w / 2.5), z + rr.uniform(-d / 2.5, d / 2.5), top, rr.random() * 1e4, rr.uniform(0.6, 1.3))
@@ -735,6 +778,67 @@ for k, bd in enumerate(blds):
     cnt[dmg] += 1
 print('buildings', cnt, round(time.time() - t0, 1), 's', flush=True)
 
+# facade relief on intact buildings: floor ledges, cornices, tower fins and crowns, plinths
+fr2 = random.Random(808)
+for k, bd in enumerate(blds):
+    if bd.damage != 'none' or bd.kind == 'rubble' or bd.lean != (0.0, 0.0):
+        continue
+    base = F.STREET - 1 if abs(bd.z) < F.TERRACE_EDGE - 30 else gh(bd.x, bd.z) - 0.5
+    top = base + bd.h + 1
+    hw, hd = bd.w / 2, bd.d / 2
+    tower = bd.kind in ('tower', 'leaning')
+    style = fr2.random()
+
+    def ring(zc, out, hgt, mat):
+        cube('lg', (bd.x, bd.z - hd - out / 2, zc), (bd.w + 2 * out, out, hgt), mat)
+        cube('lg', (bd.x, bd.z + hd + out / 2, zc), (bd.w + 2 * out, out, hgt), mat)
+        cube('lg', (bd.x - hw - out / 2, bd.z, zc), (out, bd.d, hgt), mat)
+        cube('lg', (bd.x + hw + out / 2, bd.z, zc), (out, bd.d, hgt), mat)
+    floors = np.arange(base - 1.2 + FLOOR_H, top - 1.0, FLOOR_H)
+    if not tower:
+        every = 1 if style < 0.45 else (2 if style < 0.7 else 0)
+        if every:
+            for q, zc in enumerate(floors):
+                if q % every == 0 and zc > F.WATER - 0.5:
+                    ring(zc, 0.3, 0.25, CONC)
+        if fr2.random() < 0.6:                 # cornice and a heavier band above the ground floor
+            ring(top - 0.4, 0.7, 0.8, CONC)
+            ring(top - 1.1, 0.35, 0.25, CONC)
+        if fr2.random() < 0.5 and floors.size > 1:
+            ring(floors[1], 0.45, 0.6, CONC_D)
+    else:
+        # mechanical-floor bands every 10 floors, vertical fins on some, a crown on top
+        for q, zc in enumerate(floors):
+            if q % 10 == 9:
+                ring(zc + 0.6, 0.25, 1.6, CONC_D)
+        if style < 0.5:
+            sp = 3.2 if style < 0.25 else 6.4
+            for side in range(4):
+                span = bd.w if side < 2 else bd.d
+                for t in np.arange(-span / 2 + sp / 2, span / 2, sp):
+                    if side < 2:
+                        c_ = (bd.x + t, bd.z + (hd + 0.25) * (1 if side == 0 else -1))
+                        sz_ = (0.18, 0.5)
+                    else:
+                        c_ = (bd.x + (hw + 0.25) * (1 if side == 2 else -1), bd.z + t)
+                        sz_ = (0.5, 0.18)
+                    cube('fin', (c_[0], c_[1], (max(base, F.WATER - 1) + top) / 2), (sz_[0], sz_[1], top - max(base, F.WATER - 1)), CONC)
+        cw, cd_ = bd.w * fr2.uniform(0.55, 0.75), bd.d * fr2.uniform(0.55, 0.75)
+        ch = fr2.uniform(5, 9)
+        cube('crown', (bd.x, bd.z, top + ch / 2), (cw, cd_, ch), CONC_D)
+        for q in range(int(cw / 1.2)):      # louvres on the plant screen
+            cube('louv', (bd.x - cw / 2 + 0.6 + q * 1.2, bd.z - cd_ / 2 - 0.08, top + ch / 2), (0.12, 0.16, ch * 0.8), DMETAL)
+        if fr2.random() < 0.7:
+            mh = fr2.uniform(10, 25)
+            cyl(DMETAL, (bd.x, bd.z, top + ch), (bd.x, bd.z, top + ch + mh), 0.35, 6)
+            for q in range(4):
+                zz = top + ch + mh * (0.3 + q * 0.18)
+                cyl(DMETAL, (bd.x - 1.2, bd.z, zz), (bd.x + 1.2, bd.z, zz), 0.06, 4)
+            cube('aw', (bd.x, bd.z, top + ch + mh + 0.2), (0.4, 0.4, 0.4), LIGHTR)
+    # stained concrete plinth where the building meets the water
+    if base < F.WATER:
+        ring(F.WATER + 0.9, 0.2, 2.2, CONC_D)
+
 # fallen tower lying across the river, broken in two, half sunk
 f = F.FALLEN
 dx, dz = f['x1'] - f['x0'], f['z1'] - f['z0']
@@ -792,6 +896,37 @@ for z0, z1, broken in F.motorway_spans():
     cube('deck', (F.MOTORWAY_X, (z0 + z1) / 2, F.MOTORWAY_Y - 0.75), (30, z1 - z0 - 0.2, 1.5), CONC)
     for sx in (-14.6, 14.6, 0):
         cube('bar', (F.MOTORWAY_X + sx, (z0 + z1) / 2, F.MOTORWAY_Y + 0.5), (0.6 if sx else 0.8, z1 - z0 - 0.2, 1.0), CONC)
+    # lamp posts on the central reserve, some bent or down; expansion joint; drain gullies
+    zm = (z0 + z1) / 2
+    if int(z0) % 80 < 40:
+        lean = 0.0 if (int(z0) // 40) % 3 else 25.0
+        a_ = math.radians(lean)
+        p0 = Vector((F.MOTORWAY_X, zm, F.MOTORWAY_Y + 1.0))
+        p1 = p0 + Vector((math.sin(a_) * 10, 0, math.cos(a_) * 10))
+        cyl(DMETAL, p0, p1, 0.14, 6)
+        for sx in (-1, 1):
+            q1 = p1 + Vector((sx * 2.4, 0, -0.2))
+            cyl(DMETAL, p1, q1, 0.07, 4)
+            cube('lamp', (q1.x, q1.y, q1.z - 0.1), (0.9, 0.35, 0.18), PLAST)
+    cube('joint', (F.MOTORWAY_X, z0 + 0.15, F.MOTORWAY_Y + 0.01), (29, 0.25, 0.04), DMETAL)
+    for sx in (-14.0, 14.0):
+        cube('gully', (F.MOTORWAY_X + sx, zm, F.MOTORWAY_Y + 0.01), (0.5, 0.9, 0.04), PLAST)
+    # guardrail posts and steel rail on the outer barriers
+    for zz in np.arange(z0 + 2, z1, 4):
+        for sx in (-13.9, 13.9):
+            cube('gpost', (F.MOTORWAY_X + sx, zz, F.MOTORWAY_Y + 0.5), (0.15, 0.15, 1.0), DMETAL)
+    for sx in (-13.85, 13.85):
+        cube('grail', (F.MOTORWAY_X + sx, zm, F.MOTORWAY_Y + 0.85), (0.08, z1 - z0 - 0.2, 0.32), DMETAL)
+# overhead sign gantries
+GSIGN = plain_mat('gsign', (0.05, 0.22, 0.12), 0.5)
+for zg in (-470.0, -235.0, 235.0, 470.0):
+    for sx in (-15.2, 15.2):
+        cyl(DMETAL, (F.MOTORWAY_X + sx, zg, F.MOTORWAY_Y), (F.MOTORWAY_X + sx, zg, F.MOTORWAY_Y + 7.5), 0.3, 8)
+    for dz in (-0.6, 0.6):
+        cyl(DMETAL, (F.MOTORWAY_X - 15.2, zg + dz, F.MOTORWAY_Y + 7.3), (F.MOTORWAY_X + 15.2, zg + dz, F.MOTORWAY_Y + 7.3), 0.12, 6)
+    for k, (sx, w_) in enumerate(((-8.0, 9.0), (6.0, 7.0))):
+        tilt_ = 0.0 if (zg > 0) == (k == 0) else 0.35
+        cube('gs', (F.MOTORWAY_X + sx, zg - 0.7, F.MOTORWAY_Y + 6.2), (w_, 0.15, 3.0), GSIGN, rot=(tilt_, 0, 0))
 
 # rail viaduct with a steel truss over the river
 zr = float(F.river_z(F.RAIL_X))
@@ -846,32 +981,169 @@ BURNT = plain_mat('burnt', (0.05, 0.045, 0.04), 0.8, metal=0.3)
 TYRE = plain_mat('tyre', (0.03, 0.03, 0.03), 0.9, moss=False)
 
 
-def vehicle(x, z, base, rot, m, seed, tilt=(0, 0), burnt=False):
-    """Small car: body, glasshouse, bonnet slope, four wheels (rims only when burnt)."""
+# side profiles (x forward, z up, metres): lower body to the waistline, and the glasshouse
+CAR_TYPES = {
+    'sedan': dict(L=4.6, W=1.8, r=0.32, wb=1.38, body=[(-2.3, 0.3), (2.25, 0.3), (2.32, 0.5), (2.28, 0.74), (1.15, 0.88), (-1.55, 0.92), (-2.3, 0.86), (-2.34, 0.55)],
+                  glass=[(1.12, 0.88), (0.3, 1.38), (-0.85, 1.38), (-1.55, 0.92)]),
+    'hatch': dict(L=4.0, W=1.74, r=0.3, wb=1.25, body=[(-2.0, 0.3), (1.95, 0.3), (2.02, 0.5), (1.98, 0.72), (1.0, 0.87), (-1.96, 0.9), (-2.03, 0.55)],
+                  glass=[(0.97, 0.87), (0.25, 1.4), (-1.65, 1.42), (-1.96, 0.9)]),
+    'suv': dict(L=4.7, W=1.9, r=0.38, wb=1.42, body=[(-2.35, 0.42), (2.3, 0.42), (2.37, 0.7), (2.33, 1.0), (1.3, 1.12), (-2.3, 1.14), (-2.37, 0.75)],
+                glass=[(1.27, 1.12), (0.6, 1.72), (-2.0, 1.74), (-2.3, 1.14)]),
+    'van': dict(L=5.0, W=1.95, r=0.34, wb=1.55, body=[(-2.5, 0.38), (2.45, 0.38), (2.52, 0.7), (2.46, 1.05), (1.86, 1.15), (1.24, 2.02), (-2.5, 2.08), (-2.54, 0.7)],
+                glass=[(1.88, 1.14), (1.24, 2.0), (0.85, 2.0), (0.85, 1.14)]),
+    'pickup': dict(L=5.3, W=1.92, r=0.38, wb=1.65, body=[(-2.65, 0.45), (2.6, 0.45), (2.67, 0.75), (2.6, 1.05), (1.5, 1.15), (-2.65, 1.17), (-2.7, 0.7)],
+                   glass=[(1.48, 1.15), (0.85, 1.8), (-0.55, 1.82), (-0.6, 1.16)], bed=(-2.55, -0.7)),
+}
+CAR_MIX = ['sedan'] * 4 + ['hatch'] * 3 + ['suv'] * 2 + ['van', 'pickup']
+
+
+def prof_solid(mat, prof, w, T, taper=0.0, ymin=None):
+    """Extrude a side profile across the width (y), narrowing toward the top by taper."""
+    zs = [p[1] for p in prof]
+    z0, z1 = min(zs), max(zs)
+    V = []
+    for (x, z) in prof:
+        f = 1 - taper * (z - z0) / max(z1 - z0, 1e-6)
+        V.append((x, -w / 2 * f, z))
+        V.append((x, w / 2 * f, z))
+    n = len(prof)
+    faces = [(2 * i, 2 * ((i + 1) % n), 2 * ((i + 1) % n) + 1, 2 * i + 1) for i in range(n)]
+    faces.append(tuple(2 * i for i in range(n))[::-1])
+    faces.append(tuple(2 * i + 1 for i in range(n)))
+    bput(mat, T(np.array(V, np.float32)), faces)
+
+
+def lcube(mat, T, c, s, rz=0.0):
+    """Cube in the vehicle's local frame."""
     from mathutils import Euler
+    R = np.array(Euler((0, 0, rz)).to_matrix(), np.float32)
+    v = (_CUBE_V * np.asarray(s, np.float32)) @ R.T + np.asarray(c, np.float32)
+    bput(mat, T(v), _CUBE_F)
+
+
+def lcyl(mat, T, p, q, r, sides=10):
+    v = T(np.array([p, q], np.float32))
+    cyl(mat, v[0], v[1], r, sides)
+
+
+def wheel(T, x, y, r, w, burnt, flat=False):
+    side = 1 if y > 0 else -1
+    zc = r * (0.8 if flat else 1.0)
+    if burnt:
+        lcyl(DMETAL, T, (x, y - side * w * 0.3, zc * 0.75), (x, y + side * w * 0.3, zc * 0.75), r * 0.62, 12)
+        return
+    lcyl(TYRE, T, (x, y - side * w / 2, zc), (x, y + side * w / 2, zc), r, 14)
+    lcyl(DMETAL, T, (x, y + side * w / 2, zc), (x, y + side * (w / 2 + 0.02), zc), r * 0.6, 10)
+
+
+def vehicle(x, z, base, rot, m, seed, tilt=(0, 0), burnt=False, kind=None):
+    """Car with a real side profile: body, glasshouse, roof, pillars, bumpers, lights, mirrors,
+    plates, wheels; some with open doors, smashed glass, flat tyres; burnt ones are bare shells."""
     rr = random.Random(seed)
-    e = (math.radians(tilt[0]), math.radians(tilt[1]), rot)
-    R = Euler(e).to_matrix()
-    o = Vector((x, z, base))
-    L_, W_ = rr.uniform(4.0, 4.7), rr.uniform(1.75, 1.9)
-    body = o + R @ Vector((0, 0, 0.72))
-    cube('car', body, (L_, W_, 0.7), m, rot=e)
-    cube('cab', o + R @ Vector((-0.25, 0, 1.33)), (L_ * 0.5, W_ * 0.9, 0.55), BURNT if burnt else GLASSD, rot=e)
-    cube('roof', o + R @ Vector((-0.25, 0, 1.63)), (L_ * 0.46, W_ * 0.86, 0.06), m, rot=e)
-    for sx in (-L_ * 0.32, L_ * 0.32):
-        for sy in (-W_ * 0.47, W_ * 0.47):
-            c_ = o + R @ Vector((sx, sy, 0.34))
-            a_ = R @ Vector((0, 0.12 if sy > 0 else -0.12, 0))
-            cyl(BURNT if burnt else TYRE, c_ - a_, c_ + a_, 0.2 if burnt else 0.34, 10)
+    kind = kind or CAR_MIX[seed % len(CAR_MIX)]
+    t = CAR_TYPES[kind]
+    L_, W_, r = t['L'], t['W'], t['r']
+    T = _xf((x, z, base), (math.radians(tilt[0]), math.radians(tilt[1]), rot), (1, 1, 1))
+    body = BURNT if burnt else m
+    prof_solid(body, t['body'], W_, T, taper=0.06)
+    gl = t['glass']
+    prof_solid(BURNT if burnt else GLASSD, gl, W_ * 0.9, T, taper=0.12)
+    zr = max(p[1] for p in gl)
+    xs_top = [p[0] for p in gl if p[1] > zr - 0.05]
+    x0, x1 = min(xs_top), max(xs_top)
+    lcube(body, T, ((x0 + x1) / 2, 0, zr + 0.025), (x1 - x0 + 0.06, W_ * 0.79 + 0.04, 0.05))
+    # pillars: A at the windscreen, B in the middle, C at the back
+    za = min(p[1] for p in gl)
+    for px in ((x0 + x1) / 2,) if kind != 'van' else ():
+        lcube(body, T, (px, 0, (za + zr) / 2), (0.14, W_ * 0.8 + 0.06, zr - za))
+    gx_front = max(p[0] for p in gl)
+    gx_back = min(p[0] for p in gl)
+    # bumpers, grille, lights, plates
+    fx = max(p[0] for p in t['body'])
+    bx = min(p[0] for p in t['body'])
+    zb = t['body'][0][1]
+    lcube(PLAST, T, (fx + 0.04, 0, zb + 0.18), (0.16, W_ * 0.98, 0.24))
+    lcube(PLAST, T, (bx - 0.04, 0, zb + 0.18), (0.16, W_ * 0.98, 0.24))
+    if not burnt:
+        lcube(PLAST, T, (fx + 0.02, 0, zb + 0.42), (0.06, W_ * 0.4, 0.16))
+        for sy in (-1, 1):
+            lcube(LIGHTW, T, (fx + 0.01, sy * W_ * 0.36, zb + 0.44), (0.06, W_ * 0.2, 0.12))
+            lcube(LIGHTR, T, (bx - 0.01, sy * W_ * 0.38, zb + 0.5), (0.06, W_ * 0.14, 0.16))
+            lcube(LIGHTO, T, (fx - 0.1, sy * W_ * 0.5, zb + 0.4), (0.12, 0.03, 0.06))
+            lcube(body, T, (gx_front - 0.15, sy * (W_ * 0.47 + 0.08), za + 0.1), (0.18, 0.14, 0.12))
+        lcube(PLATE, T, (fx + 0.13, 0, zb + 0.18), (0.02, 0.5, 0.12))
+        lcube(PLATE, T, (bx - 0.13, 0, zb + 0.3), (0.02, 0.5, 0.12))
+    # door seams and handles
+    for dxs in (0.15, -0.95) if kind not in ('van',) else (0.9,):
+        for sy in (-1, 1):
+            lcube(PLAST, T, (dxs, sy * W_ * 0.5, (zb + za) / 2 + 0.05), (0.02, 0.01, za - zb - 0.1))
+            lcube(DMETAL, T, (dxs - 0.2, sy * W_ * 0.505, za - 0.12), (0.16, 0.02, 0.04))
+    if 'bed' in t:
+        b0, b1 = t['bed']
+        lcube(PLAST, T, ((b0 + b1) / 2, 0, max(p[1] for p in t['body']) - 0.02), (b1 - b0, W_ * 0.86, 0.04))
+    # an open door hanging out
+    if not burnt and rr.random() < 0.2:
+        sy = rr.choice([-1, 1])
+        hx = 0.95
+        ang = rr.uniform(0.6, 1.1) * -sy
+        lcube(body, T, (hx - 0.55 * math.cos(ang), sy * W_ * 0.5 - 0.55 * math.sin(ang), (zb + za) / 2 + 0.1), (1.1, 0.06, za - zb), rz=ang)
+    wb = t['wb']
+    for sx in (-wb, wb):
+        for sy in (-1, 1):
+            wheel(T, sx, sy * W_ * 0.43, r, 0.24, burnt, flat=(rr.random() < 0.15))
+        # dark wheel arches
+        for sy in (-1, 1):
+            lcube(PLAST, T, (sx, sy * W_ * 0.5, zb + r * 0.9), (r * 2.4, 0.03, 0.08))
 
 
-def car(x, z, rot, sink, seed, tilt=(0, 0)):
-    vehicle(x, z, F.STREET - sink, rot, PAINT[seed % len(PAINT)], seed, tilt)
+def truck(x, z, base, rot, seed, tilt=(0, 0)):
+    """Box truck: cab with windscreen, cargo box, chassis, six wheels."""
+    rr = random.Random(seed)
+    T = _xf((x, z, base), (math.radians(tilt[0]), math.radians(tilt[1]), rot), (1, 1, 1))
+    cabm = CARP[seed % len(CARP)]
+    prof_solid(cabm, [(1.6, 0.6), (3.45, 0.6), (3.55, 0.9), (3.5, 1.35), (3.05, 1.45), (2.8, 2.45), (1.6, 2.5)], 2.3, T, 0.05)
+    prof_solid(GLASSD, [(3.07, 1.44), (2.82, 2.38), (2.2, 2.4), (2.2, 1.44)], 2.32, T, 0.05)
+    lcube(PLAST, T, (3.6, 0, 0.75), (0.2, 2.3, 0.3))
+    for sy in (-1, 1):
+        lcube(LIGHTW, T, (3.56, sy * 0.85, 1.05), (0.05, 0.35, 0.15))
+        lcube(PLAST, T, (3.1, sy * 1.3, 2.0), (0.1, 0.25, 0.4))
+    box_c = CARP[6] if seed % 3 else CARP[2]
+    lcube(box_c, T, (-1.1, 0, 2.15), (5.0, 2.45, 2.7))
+    for k in range(6):
+        lcube(PLAST, T, (-3.4 + k * 1.0, 0, 3.5), (0.08, 2.47, 0.05))
+    lcube(PLAST, T, (-0.6, 0, 0.7), (7.6, 1.0, 0.3))
+    for sx in (2.6, -1.6, -2.7):
+        for sy in (-1, 1):
+            wheel(T, sx, sy * 1.0, 0.5, 0.3, False)
 
 
 def bus(x, z, rot, base, seed, tilt=(0, 0)):
-    cube('bus', (x, z, base + 1.8), (12, 2.6, 3.0), BUSP, rot=(math.radians(tilt[0]), math.radians(tilt[1]), rot))
-    cube('busw', (x, z, base + 2.3), (11.4, 2.66, 1.0), GLASSD, rot=(math.radians(tilt[0]), math.radians(tilt[1]), rot))
+    """City bus: window band with pillars, windscreen, doors, wheels, roof units, sign."""
+    rr = random.Random(seed)
+    T = _xf((x, z, base), (math.radians(tilt[0]), math.radians(tilt[1]), rot), (1, 1, 1))
+    m = BUSP if seed % 3 else CARP[6]
+    lcube(m, T, (0, 0, 1.15), (12, 2.55, 1.4))
+    lcube(GLASSD, T, (0, 0, 2.35), (11.9, 2.5, 1.05))
+    lcube(m, T, (0, 0, 3.05), (12, 2.55, 0.35))
+    for k in range(9):
+        lcube(m, T, (-5.6 + k * 1.4, 0, 2.35), (0.14, 2.57, 1.05))
+    lcube(GLASSD, T, (6.0, 0, 2.0), (0.06, 2.3, 1.7))
+    lcube(PLAST, T, (6.0, 0, 2.95), (0.08, 1.6, 0.25))
+    for dx in (4.6, -0.6):
+        lcube(GLASSD, T, (dx, 1.28, 1.6), (1.2, 0.04, 2.3))
+    lcube(PLAST, T, (6.05, 0, 0.6), (0.15, 2.5, 0.35))
+    lcube(PLAST, T, (-6.05, 0, 0.6), (0.15, 2.5, 0.35))
+    for sy in (-1, 1):
+        lcube(LIGHTW, T, (6.03, sy * 0.95, 0.95), (0.05, 0.3, 0.15))
+        lcube(LIGHTR, T, (-6.03, sy * 1.0, 1.0), (0.05, 0.2, 0.3))
+    lcube(DMETAL, T, (-1.5, 0, 3.4), (2.6, 1.6, 0.35))
+    for sx in (3.8, -3.2):
+        for sy in (-1, 1):
+            wheel(T, sx, sy * 1.0, 0.5, 0.3, False)
+
+
+def car(x, z, rot, sink, seed, tilt=(0, 0)):
+    vehicle(x, z, F.STREET - sink, rot, CARP[seed % len(CARP)], seed, tilt)
 
 
 cr = random.Random(21)
@@ -887,10 +1159,13 @@ for k in range(420):
         if cr.random() < 0.5:
             continue
         base = g0
-        vehicle(x, z, base, cr.uniform(0, 6.28), PAINT[k % 6], k)
+        vehicle(x, z, base, cr.uniform(0, 6.28), CARP[k % len(CARP)], k)
         continue
-    if cr.random() < 0.1:
+    roll_ = cr.random()
+    if roll_ < 0.07:
         bus(x, z, cr.uniform(0, 6.28), F.STREET, k, tilt=(cr.uniform(-8, 8), cr.uniform(-8, 8)))
+    elif roll_ < 0.13:
+        truck(x, z, F.STREET, cr.uniform(0, 6.28), k, tilt=(cr.uniform(-6, 6), cr.uniform(-6, 6)))
     else:
         car(x, z, cr.uniform(0, 6.28), cr.uniform(0, 0.8), k, tilt=(cr.uniform(-15, 15), cr.uniform(-15, 15)))
 # floating debris: planks, drums, tyres, bags
@@ -938,7 +1213,10 @@ for k in range(170):
     if any(br and z0 - 4 < zz < z1 + 4 for z0, z1, br in F.motorway_spans()):
         continue
     xx = F.MOTORWAY_X + cr.choice([-10, -6, 6, 10]) + cr.uniform(-1, 1)
-    m_ = BURNT if cr.random() < 0.25 else PAINT[k % 6]
+    m_ = BURNT if cr.random() < 0.25 else CARP[k % len(CARP)]
+    if k % 11 == 0 and m_ is not BURNT:
+        truck(xx, zz, F.MOTORWAY_Y, math.pi / 2 + cr.uniform(-0.2, 0.2), k)
+        continue
     r_ = math.pi / 2 + cr.uniform(-0.4, 0.4)
     vehicle(xx, zz, F.MOTORWAY_Y, r_, m_, k + 5000, burnt=m_ is BURNT)
 # dead street trees standing in the water
@@ -1205,6 +1483,10 @@ if 'fallen' in SHOTS:
 if 'motorway' in SHOTS:
     shoot('motorway', (F.MOTORWAY_X + 6, -360, F.MOTORWAY_Y + 12), (F.MOTORWAY_X - 4, -120, F.MOTORWAY_Y), 22,
           [(R1, F.MOTORWAY_X + 4, -300, 180, F.MOTORWAY_Y)] if R1 else [])
+if 'cars' in SHOTS:
+    shoot('cars', (F.MOTORWAY_X - 6, -352, F.MOTORWAY_Y + 3.0), (F.MOTORWAY_X + 3, -300, F.MOTORWAY_Y + 0.4), 30)
+if 'facades' in SHOTS:
+    shoot('facades', (F.MOTORWAY_X + 14, -110, F.MOTORWAY_Y + 9), (-240, -170, 22), 24)
 if 'rail' in SHOTS:
     shoot('rail', (F.RAIL_X - 5, -232, F.RAIL_Y + 9), (F.RAIL_X + 1, 20, F.RAIL_Y + 8), 22, [(R0, F.RAIL_X - 3.5, -96, 180, F.RAIL_Y)] if R0 else [])
 

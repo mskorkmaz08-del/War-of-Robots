@@ -130,6 +130,27 @@ for sg in (1, -1):
         ax.plot(C.coast_x(zz2) - dw, zz2, color="#e8e2d2", lw=1.3, zorder=7, alpha=0.85)
     zst = C.STAIRS_Z * sg
     ax.plot([float(C.coast_x(zst)) - C.HILL_D0 - C.HILL_RUN, float(C.coast_x(zst)) - C.SEAWALL], [zst, zst], color="#f2ecdc", lw=2.4, ls=(0, (1, 1)), zorder=10)
+# cover outside the town: hard cover (tors, ruins, pillboxes, containers, wrecks) and light cover
+COV = {'tor': ('o', "#8b8a84", 15), 'ruin': ('s', "#a49a86", 11), 'chapel': ('s', "#c2b8a2", 15), 'pillbox': ('h', "#bdb8ac", 11),
+       'containers': ('s', "#b5532f", 11), 'tanks': ('o', "#c8ccce", 9), 'sandbags': ('o', "#8a7a5a", 10), 'mast': ('^', "#d8dde0", 10),
+       'watertower': ('^', "#bdb8ac", 10), 'haystack': ('s', "#d9b862", 8), 'truck': ('s', "#7a5a3c", 7), 'teeth': ('|', "#e2ded4", 9),
+       'wreck': ('D', "#8e4a2c", 14), 'wreck2': ('D', "#8e4a2c", 11), 'lcraft': ('D', "#6c4a32", 10), 'hedgehogs': ('x', "#e0d6c8", 8)}
+for kind, x, z, r, s_ in C.covers():
+    m_, c_, ms = COV[kind]
+    if kind == 'teeth':
+        a_ = math.radians(r)
+        L_ = s_ * 1.3
+        ax.plot([x - math.cos(a_) * L_, x + math.cos(a_) * L_], [z - math.sin(a_) * L_, z + math.sin(a_) * L_], color=c_, lw=3, ls=(0, (1, 0.6)), zorder=11)
+        continue
+    ax.plot([x], [z], marker=m_, ms=ms, mfc=c_, mec="#1d2125", mew=1.2, zorder=11, ls='none')
+from matplotlib.lines import Line2D
+leg = [Line2D([], [], marker=m_, ms=9, mfc=c_, mec="#1d2125", ls='none', label=lab) for lab, (m_, c_, _) in
+       (("granite tor", COV['tor']), ("ruined cottage / chapel", COV['ruin']), ("pillbox", COV['pillbox']), ("container stack", COV['containers']),
+        ("hay stack / abandoned lorry", COV['haystack']), ("wrecked trawler / landing craft", COV['wreck']), ("anti-landing hedgehogs", COV['hedgehogs']))]
+leg.append(Line2D([], [], color="#e2ded4", lw=3, ls=(0, (1, 0.6)), label="dragon's teeth"))
+lg_ = ax.legend(handles=leg, loc='lower left', bbox_to_anchor=(0.005, 0.035), fontsize=10, facecolor="#1d2125", edgecolor="#3a4046", labelcolor="#dde3e8", title="COVER", title_fontsize=11)
+lg_.get_title().set_color("#dde3e8")
+lg_.set_zorder(30)
 # church square paving
 ax.add_patch(Rectangle((C.CHURCH[0] + 8, -22), 22, 44, fc="#bdb6a6", ec="#6a6458", lw=1, zorder=7, alpha=0.9))
 # coastal batteries on the headlands
@@ -158,7 +179,7 @@ route(mid, TEAL)
 route(shore, PURP)
 label(-520, 300, "PLATEAU\nopen fields,\nstone walls for\nhull-down cover", c=GOLD, size=11)
 label(-30, 330, "TOWN\nterraced streets,\nramps and alleys,\nclose fighting", c=TEAL, size=11)
-label(470, -230, "HILLSIDE VILLAGE\nno cliff here: terraces climb\nsmoothly to the plateau,\nhouses on every terrace,\nlanes, a public stair", c=PURP, size=11)
+label(470, -175, "HILLSIDE VILLAGE\nno cliff here: terraces climb\nsmoothly to the plateau,\nhouses on every terrace,\nlanes, a public stair", c=PURP, size=11)
 
 for x, z, name in C.ZONES:
     ax.add_patch(Circle((x, z), 30, fc="#ffffff22", ec=INK, lw=2.5, zorder=14))
@@ -189,7 +210,7 @@ label(-600, 535, "N", size=12)
 ax.plot([400, 600], [-620, -620], color=INK, lw=4, zorder=20)
 label(500, -600, "200 m", size=11)
 
-fig.text(0.04, 0.975, "MAP 4  ·  CLIFF HARBOUR  ·  layout design v5", color=INK, fontsize=26, weight="bold")
+fig.text(0.04, 0.975, "MAP 4  ·  CLIFF HARBOUR  ·  layout design v6", color=INK, fontsize=26, weight="bold")
 fig.text(0.04, 0.962, "Morning, sea wind. A fishing town climbing from its harbour to a church on the cliff top, fields above, beaches below.",
          color="#aab2b8", fontsize=14)
 

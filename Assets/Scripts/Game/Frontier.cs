@@ -107,8 +107,8 @@ namespace RobotArena
                     break;
                 case MapId.Flood:
                     // Overcast, wet and grey: soft light from everywhere, thick haze down the streets.
-                    Light(new Color(0.86f, 0.9f, 1f), 0.55f, 48f, 220f);
-                    Ambient(new Color(0.62f, 0.66f, 0.7f), new Color(0.48f, 0.5f, 0.52f), new Color(0.22f, 0.23f, 0.22f));
+                    Light(new Color(0.9f, 0.93f, 1f), 0.9f, 48f, 220f);
+                    Ambient(new Color(0.8f, 0.84f, 0.9f), new Color(0.66f, 0.68f, 0.7f), new Color(0.34f, 0.35f, 0.33f));
                     Haze(new Color(0.5f, 0.54f, 0.57f), 60f, 900f);
                     Sky(sky, new Color(0.38f, 0.42f, 0.45f), 0.9f);
                     Fx.DustTint = new Color(0.42f, 0.42f, 0.4f);

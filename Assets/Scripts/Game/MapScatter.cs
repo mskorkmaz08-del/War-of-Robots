@@ -10,7 +10,8 @@ namespace RobotArena
     /// Instances are bucketed in 80 m cells; each frame only the cells in front of the
     /// camera and within each kind's draw distance are drawn. Small things (pebbles,
     /// shrubs) and the 3D trees stop at a short distance; the trees carry on as flat
-    /// cards beyond it (MapImpostors).
+    /// cards beyond it (MapImpostors). Rocks and pebbles switch to a lighter copy where
+    /// the difference is under a pixel (MapLod.Cluster).
     /// </summary>
     public class MapScatter : MonoBehaviour
     {
@@ -25,11 +26,15 @@ namespace RobotArena
             public float far;
             public bool tree;
             public Vector3 centre, size;
-            public readonly Dictionary<int, List<Matrix4x4>> cells = new Dictionary<int, List<Matrix4x4>>();
+            public Mesh farMesh;
+            public float farErr;
+            public readonly Dictionary<int, Matrix4x4[]> cells = new Dictionary<int, Matrix4x4[]>();
+            public readonly Dictionary<int, float[]> scale2 = new Dictionary<int, float[]>();
         }
 
         readonly List<Kind> kinds = new List<Kind>();
         readonly Matrix4x4[] batch = new Matrix4x4[1023];
+        readonly Matrix4x4[] farBatch = new Matrix4x4[1023];
         readonly Plane[] planes = new Plane[6];
         bool instancing;
 
@@ -41,15 +46,28 @@ namespace RobotArena
             instancing = SystemInfo.supportsInstancing;
         }
 
-        public void Add(Mesh mesh, Material[] mats, Matrix4x4[] inst, float far, bool tree, Vector3 centre, Vector3 size)
+        public void Add(Mesh mesh, Material[] mats, Matrix4x4[] inst, float far, bool tree, Vector3 centre, Vector3 size, Mesh farMesh = null, float farErr = 0f)
         {
-            var k = new Kind { mesh = mesh, mats = mats, far = far, tree = tree, centre = centre, size = size };
+            var k = new Kind { mesh = mesh, mats = mats, far = far, tree = tree, centre = centre, size = size, farMesh = farMesh, farErr = farErr };
+            var lists = new Dictionary<int, List<Matrix4x4>>();
             foreach (var m in inst)
             {
                 Vector3 p = m.GetColumn(3);
                 int key = CellKey(p.x, p.z);
-                if (!k.cells.TryGetValue(key, out var list)) k.cells[key] = list = new List<Matrix4x4>();
+                if (!lists.TryGetValue(key, out var list)) lists[key] = list = new List<Matrix4x4>();
                 list.Add(m);
+            }
+            foreach (var kv in lists)
+            {
+                var arr = kv.Value.ToArray();
+                var s2 = new float[arr.Length];
+                for (int i = 0; i < arr.Length; i++)
+                {
+                    float sc = Mathf.Max(((Vector3)arr[i].GetColumn(0)).sqrMagnitude, Mathf.Max(((Vector3)arr[i].GetColumn(1)).sqrMagnitude, ((Vector3)arr[i].GetColumn(2)).sqrMagnitude));
+                    s2[i] = sc;
+                }
+                k.cells[kv.Key] = arr;
+                k.scale2[kv.Key] = s2;
             }
             kinds.Add(k);
         }
@@ -69,44 +87,61 @@ namespace RobotArena
             GeometryUtility.CalculateFrustumPlanes(cam, planes);
             // Phones draw the small things and 3D trees a little less far.
             float q = Performance.IsPhone ? 0.8f : 1f;
+            // Pixels per metre at 1 m: the lighter copy is used where it is off by under MapLod.PixelTolerance.
+            float focal = cam.pixelHeight * 0.5f / Mathf.Tan(Mathf.Max(cam.fieldOfView, 1f) * 0.5f * Mathf.Deg2Rad);
             foreach (var k in kinds)
             {
                 float far = (k.tree ? TreeFar : k.far) * (k.far > 500f ? 1f : q);
                 float far2 = far * far;
+                bool lod = k.farMesh != null;
+                float lodD = Mathf.Max(k.farErr * focal / MapLod.PixelTolerance, MapLod.MinDistance);
+                float lod2 = lodD * lodD;
                 int ci0 = Mathf.Clamp(Mathf.FloorToInt((cp.x - far - Origin) / Cell), 0, Grid - 1);
                 int ci1 = Mathf.Clamp(Mathf.FloorToInt((cp.x + far - Origin) / Cell), 0, Grid - 1);
                 int cj0 = Mathf.Clamp(Mathf.FloorToInt((cp.z - far - Origin) / Cell), 0, Grid - 1);
                 int cj1 = Mathf.Clamp(Mathf.FloorToInt((cp.z + far - Origin) / Cell), 0, Grid - 1);
-                int count = 0;
+                int count = 0, farCount = 0;
                 float pad = Mathf.Max(k.size.x, k.size.y, k.size.z) * 1.5f + 4f;
                 for (int j = cj0; j <= cj1; j++)
                 for (int i = ci0; i <= ci1; i++)
                 {
-                    if (!k.cells.TryGetValue(j * Grid + i, out var list)) continue;
+                    int key = j * Grid + i;
+                    if (!k.cells.TryGetValue(key, out var list)) continue;
                     var b = new Bounds(new Vector3(Origin + (i + 0.5f) * Cell, cp.y, Origin + (j + 0.5f) * Cell), new Vector3(Cell + pad, 2000f, Cell + pad));
                     if (!GeometryUtility.TestPlanesAABB(planes, b)) continue;
-                    foreach (var m in list)
+                    float[] s2 = lod ? k.scale2[key] : null;
+                    for (int n = 0; n < list.Length; n++)
                     {
-                        float dx = m.m03 - cp.x, dz = m.m23 - cp.z;
-                        if (dx * dx + dz * dz > far2) continue;
-                        batch[count++] = m;
-                        if (count == batch.Length) { Draw(k, count); count = 0; }
+                        float dx = list[n].m03 - cp.x, dz = list[n].m23 - cp.z;
+                        float d2 = dx * dx + dz * dz;
+                        if (d2 > far2) continue;
+                        if (lod && d2 > lod2 * s2[n])
+                        {
+                            farBatch[farCount++] = list[n];
+                            if (farCount == farBatch.Length) { Draw(k, k.farMesh, farBatch, farCount); farCount = 0; }
+                        }
+                        else
+                        {
+                            batch[count++] = list[n];
+                            if (count == batch.Length) { Draw(k, k.mesh, batch, count); count = 0; }
+                        }
                     }
                 }
-                if (count > 0) Draw(k, count);
+                if (count > 0) Draw(k, k.mesh, batch, count);
+                if (farCount > 0) Draw(k, k.farMesh, farBatch, farCount);
             }
         }
 
-        void Draw(Kind k, int count)
+        void Draw(Kind k, Mesh mesh, Matrix4x4[] list, int count)
         {
             bool shadows = !Performance.IsPhone || !k.tree;
-            for (int s = 0; s < k.mats.Length && s < k.mesh.subMeshCount; s++)
+            for (int s = 0; s < k.mats.Length && s < mesh.subMeshCount; s++)
             {
                 if (instancing)
-                    Graphics.DrawMeshInstanced(k.mesh, s, k.mats[s], batch, count, null,
+                    Graphics.DrawMeshInstanced(mesh, s, k.mats[s], list, count, null,
                         shadows ? ShadowCastingMode.On : ShadowCastingMode.Off, true, 0);
                 else
-                    for (int i = 0; i < count && i < 120; i++) Graphics.DrawMesh(k.mesh, batch[i], k.mats[s], 0);
+                    for (int i = 0; i < count && i < 120; i++) Graphics.DrawMesh(mesh, list[i], k.mats[s], 0);
             }
         }
     }

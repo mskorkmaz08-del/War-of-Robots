@@ -36,6 +36,7 @@ namespace RobotArena
         RectTransform targetMarker;
         Image damageFlash;
         Text fpsText;
+        int lastHpPct = -1;
         float fpsTimer;
         int fpsFrames;
         float lastHealth = -1f;
@@ -610,8 +611,9 @@ namespace RobotArena
                 SetFill(healthFill, hp);
                 if (playerShield != null) SetFill(shieldFill, playerShield.Shield01);
                 healthImg.color = Color.Lerp(UiKit.Red, UiKit.Green, Mathf.InverseLerp(0.2f, 0.7f, hp));
-                string hpText = Mathf.CeilToInt(hp * 100f) + "%";
-                if (healthText.text != hpText) healthText.text = hpText;
+                // Only make a new string when the number changes (no garbage every frame).
+                int hpPct = Mathf.CeilToInt(hp * 100f);
+                if (hpPct != lastHpPct) { lastHpPct = hpPct; healthText.text = hpPct + "%"; }
                 if (playerLoco != null)
                 {
                     SetFill(fuelFill, playerLoco.Fuel01);
@@ -661,6 +663,16 @@ namespace RobotArena
 
         void UpdateFps()
         {
+            if (PerfStats.On)
+            {
+                // Test readout (?perf in the address): FPS, frame time, draw calls, triangles, garbage.
+                if (fpsText.text != PerfStats.Line)
+                {
+                    fpsText.horizontalOverflow = HorizontalWrapMode.Overflow;
+                    fpsText.text = PerfStats.Line;
+                }
+                return;
+            }
             if (!GameSettings.ShowFps)
             {
                 if (fpsText.text.Length > 0) fpsText.text = "";

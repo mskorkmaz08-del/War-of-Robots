@@ -182,7 +182,50 @@ def mesh_data(ob, world=True):
     S = soot[tl][:, 0] if soot is not None else None
     UV = uv[tl] if uv is not None else None
     tmat = pm[tp]
+    if world:
+        P, N = orient_outward(P, N, lv[tl], ob.name)
     return dict(P=P, N=N, C=C, S=S, UV=UV, tmat=tmat, mats=mats)
+
+
+ORIENT_FLIPS = [0, 0]
+
+
+def orient_outward(P, N, vid, name):
+    """Blender renders both sides of a face, so some scene pieces were modelled inside
+    out without it showing. The game culls back faces, so each connected piece whose
+    faces point inward (negative volume about its own centre) is turned the right way."""
+    from scipy.sparse import coo_matrix
+    from scipy.sparse.csgraph import connected_components
+    nt = len(vid) // 3
+    if nt == 0:
+        return P, N
+    tri = vid.reshape(nt, 3)
+    nv = int(vid.max()) + 1
+    rows = np.repeat(np.arange(nt), 3)
+    g = coo_matrix((np.ones(nt * 3), (rows, tri.ravel() + nt)), shape=(nt + nv, nt + nv))
+    ncomp, lab = connected_components(g, directed=False)
+    lab = lab[:nt]
+    T = P.reshape(nt, 3, 3).astype(np.float64)
+    cen = np.zeros((ncomp, 3))
+    cnt = np.bincount(lab, minlength=ncomp).astype(float)
+    for k in range(3):
+        cen[:, k] = np.bincount(lab, T[:, :, k].mean(1), minlength=ncomp) / np.maximum(cnt, 1)
+    a, b, c = (T[:, i] - cen[lab] for i in range(3))
+    vol = np.bincount(lab, np.einsum('ij,ij->i', a, np.cross(b, c)) / 6.0, minlength=ncomp)
+    lo = np.full((ncomp, 3), np.inf); hi = np.full((ncomp, 3), -np.inf)
+    for k in range(3):
+        np.minimum.at(lo[:, k], lab, T[:, :, k].min(1))
+        np.maximum.at(hi[:, k], lab, T[:, :, k].max(1))
+    box = np.prod(np.maximum(hi - lo, 1e-3), 1)
+    bad = vol < -0.1 * box
+    if not bad.any():
+        return P, N
+    ft = bad[lab]
+    ORIENT_FLIPS[0] += int(ft.sum()); ORIENT_FLIPS[1] += int(bad.sum())
+    P = P.reshape(nt, 3, 3).copy(); N = N.reshape(nt, 3, 3).copy()
+    P[ft] = P[ft][:, [0, 2, 1]]
+    N[ft] = -N[ft][:, [0, 2, 1]]
+    return P.reshape(-1, 3), N.reshape(-1, 3)
 
 
 def to_unity(P):
@@ -610,4 +653,5 @@ with open(out, 'wb') as f:
     f.write(b'\0' * pad)
     for p in BL.parts:
         f.write(p)
+log('turned outward', ORIENT_FLIPS[0], 'triangles in', ORIENT_FLIPS[1], 'pieces')
 log('wrote', out, round(os.path.getsize(out) / 1e6, 1), 'MB')

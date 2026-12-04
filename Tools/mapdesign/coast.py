@@ -1,0 +1,222 @@
+"""
+Map 4 "Cliff harbour" (coastal cliff town): the land and layout as data, shared by the
+design sheet and the Blender renders (and later the C# GroundShape port).
+
+Coordinates: x east, z north, metres, y up. Ally base south, enemy north.
+The sea lies to the east. A plateau of stone-walled fields ends in sea cliffs; in the
+middle the cliffs open into a bay where a fishing town climbs in terraces from the
+harbour quay to a church square on the cliff top. Headlands north and south carry old
+coastal gun batteries. A beach and rock shelf runs under the cliffs.
+The map is mirror-symmetric about z = 0 (north half = south half flipped), which keeps it
+fair while the sea stays on one side.
+"""
+import math
+import random
+import numpy as np
+from snow import smooth, noise   # same smoothstep and Perlin noise as map 3
+
+HALF = 600.0
+BASE_Z = 520.0
+PL = 45.0               # plateau (cliff top) height above the sea
+SEA = 0.0
+BEACH = 34.0            # beach / rock shelf width under the cliffs
+CLIFF = 13.0            # horizontal run of the cliff face
+TOWN_Z = 160.0          # half length of the town along the coast
+TERR = [(130.0, 3.0), (98.0, 12.0), (58.0, 21.0), (16.0, 30.0), (-30.0, 38.0), (-82.0, PL)]   # (east edge x, height): quay, 4 terraces, cliff top
+RAMP_Z = (-78.0, 78.0)  # the two ramp streets climbing straight up through the town
+CHURCH = (-56.0, 0.0)
+FARM = (-390.0, 0.0)
+BATT = (372.0, 380.0)   # coastal battery on each headland (z = +-380)
+ZONES = [(FARM[0], FARM[1], "A  FARM"), (CHURCH[0], CHURCH[1], "B  CHURCH SQUARE"), (112.0, 0.0, "C  HARBOUR")]
+
+
+def coast_x(z):
+    """x of the waterline: wavy coast, headlands at z = +-380, the harbour bay in the middle."""
+    a = np.abs(np.asarray(z, float))
+    base = 300.0 + 22.0 * np.sin(a / 90.0 + 0.7) + 10.0 * np.sin(a / 37.0)
+    head = 135.0 * np.exp(-((a - 380.0) / 75.0) ** 2)
+    bay = -172.0 * np.exp(-(a / 150.0) ** 4)
+    return base + head + bay
+
+
+def town_half(x):
+    """Half length of the town along the coast: wide at the quay, narrowing uphill (an amphitheatre in the cliffs)."""
+    return 112.0 + 48.0 * np.clip((np.asarray(x, float) + 100.0) / 230.0, 0.0, 1.0)
+
+
+def _town_h(X):
+    """Terrace heights across the town, with a steep retaining wall between terraces."""
+    # walk west: each terrace starts at its east edge; a 1.5 m wide retaining wall drop
+    out = np.full(X.shape, TERR[0][1])
+    for (xe, h), (xe_prev, h_prev) in zip(TERR[1:], TERR[:-1]):
+        t = smooth(xe + 0.75, xe - 0.75, X)
+        out = out + (h - h_prev) * t
+    return out
+
+
+def _ramp_h(X):
+    """Ramp streets: a steady climb from the quay (x = 130) to the cliff top (x = -110)."""
+    return np.interp(X, [-110.0, 130.0], [PL, TERR[0][1]])
+
+
+def ground(X, Z):
+    X = np.asarray(X, float)
+    Z = np.asarray(Z, float)
+    a = np.abs(Z)
+    cx = coast_x(Z)
+    d = cx - X                                              # + inland, - out to sea
+    # plateau: gentle swells, rising a little to the west
+    plat = PL + 3.0 * noise(X, Z, 0.004, 1.3) + 1.5 * noise(X, Z, 0.012, 2.2) + 8.0 * smooth(-150, -600, X)
+    # beach -> cliff -> plateau
+    bw = BEACH - 14.0 * np.exp(-((a - 380.0) / 60.0) ** 2)      # the beach narrows round the headlands
+    beach = 0.6 + d * 0.07
+    cliff_t = smooth(bw, bw + CLIFF, d + 2.5 * noise(X, Z, 0.03, 3.1))
+    H = beach * (1 - cliff_t) + plat * cliff_t
+    # sea bed
+    H = np.where(d < 0, np.maximum(-14.0, -1.5 + d * 0.12), H)
+    # the town: terraces replace the cliff inside the bay
+    zt = town_half(X)
+    tw = 1 - smooth(zt - 18, zt + 22 + 4.0 * noise(X, Z, 0.02, 8.1), a)
+    land = d > 0
+    town = _town_h(X)
+    for zr in RAMP_Z:
+        r = 1 - smooth(5.0, 9.0, np.abs(Z - zr))
+        town = town * (1 - r) + _ramp_h(X) * r
+    tb = smooth(-84.0, -112.0, X)                      # town top blends into the plateau
+    town = town * (1 - tb) + plat * tb
+    bay_beach = np.where(X > 131.0, 0.6 + d * 0.07, town)                 # round the sides of the bay the quay gives way to shingle
+    town = np.where((X > 131.0) & (a > 115.0), np.minimum(bay_beach, town), town)
+    H = np.where(land, H * (1 - tw) + town * tw, H * (1 - tw) + np.minimum(H, -1.5 + d * 0.12) * tw)
+    # breakwaters: rubble mounds closing the bay, harbour mouth in the middle
+    for p in breakwaters():
+        dd = _poly_dist(X, Z, p)
+        H = np.maximum(H, 4.0 * (1 - smooth(5.0, 11.0, dd)) + H * smooth(5.0, 11.0, dd))
+    # roads cut down the cliffs: ramps to the beach (z = +-470) and a ravine track (z = +-265)
+    for p in ramps():
+        P = np.asarray(p, float)
+        dd, hh = _poly_dist_h(X, Z, P)
+        w = 1 - smooth(6.0, 13.0, dd)
+        H = H * (1 - w) + hh * w
+    # small roughness
+    H = H + 0.5 * noise(X, Z, 0.06, 5.5, 3) * smooth(-0.5, 2.0, H)
+    return H
+
+
+def _poly_dist(X, Z, P):
+    P = np.asarray(P, float)
+    best = np.full(np.shape(X), 1e9)
+    for a, b in zip(P[:-1], P[1:]):
+        ab = b[:2] - a[:2]
+        t = np.clip(((X - a[0]) * ab[0] + (Z - a[1]) * ab[1]) / (ab @ ab), 0, 1)
+        best = np.minimum(best, np.hypot(X - a[0] - t * ab[0], Z - a[1] - t * ab[1]))
+    return best
+
+
+def _poly_dist_h(X, Z, P):
+    best = np.full(np.shape(X), 1e9)
+    hh = np.zeros(np.shape(X))
+    for a, b in zip(P[:-1], P[1:]):
+        ab = b[:2] - a[:2]
+        t = np.clip(((X - a[0]) * ab[0] + (Z - a[1]) * ab[1]) / (ab @ ab), 0, 1)
+        d = np.hypot(X - a[0] - t * ab[0], Z - a[1] - t * ab[1])
+        m = d < best
+        best = np.where(m, d, best)
+        hh = np.where(m, a[2] + (b[2] - a[2]) * t, hh)
+    return best, hh
+
+
+def breakwaters():
+    south = [(262.0, -150.0), (300.0, -112.0), (322.0, -70.0), (328.0, -34.0)]
+    return [south, [(x, -z) for x, z in south]]
+
+
+def ramps():
+    """Cliff roads as (x, z, height) polylines; south ones, mirrored north."""
+    south = [
+        [(-40.0, -500.0, PL + 1), (120.0, -470.0, PL - 2), (230.0, -455.0, 26.0), (262.0, -420.0, 12.0), (250.0, -372.0, 2.0)],   # base road down to the beach
+        [(80.0, -300.0, PL), (180.0, -270.0, 30.0), (240.0, -258.0, 12.0), (282.0, -250.0, 1.8)],                                  # ravine track
+    ]
+    out = []
+    for p in south:
+        out.append(p)
+        out.append([(x, -z, h) for x, z, h in p])
+    return out
+
+
+def roads():
+    """Polylines (x, z) for drawing: coast road on the plateau, town streets, cliff roads."""
+    zz = np.linspace(-560, 560, 80)
+    out = [('coast', np.stack([-150 - 30 * np.cos(zz / 260.0), zz], 1))]
+    for (xe, h) in TERR[1:]:
+        zt = float(town_half(xe - 6.0)) - 12.0
+        out.append(('terrace', np.array([(xe - 6.0, -zt), (xe - 6.0, zt)])))
+    out.append(('quay', np.array([(122.0, -TOWN_Z + 25), (122.0, TOWN_Z - 25)])))
+    for zr in RAMP_Z:
+        out.append(('ramp', np.array([(-140.0, zr), (130.0, zr)])))
+    for p in ramps():
+        out.append(('cliff', np.array([(x, z) for x, z, h in p])))
+    out.append(('farm', np.array([(-160.0, 0.0), (-300.0, 10.0), (FARM[0], FARM[1])])))
+    return out
+
+
+def bases():
+    ally = [(-250, -BASE_Z), (-284, -BASE_Z - 6), (-216, -BASE_Z - 6), (-318, -BASE_Z - 16), (-182, -BASE_Z - 16)]
+    enemy = [(x, -z) for x, z in ally]
+    ra = [(-470, -500), (-40, -520)]
+    re = [(x, -z) for x, z in ra]
+    return ally, enemy, ra, re
+
+
+def town_buildings():
+    """(x, z, w, d, h, kind): houses on each terrace (uphill side), warehouses and fish market on the quay,
+    church and its tower on the top square. w along x, d along z."""
+    rnd = random.Random(44)
+    half = []
+    for (xe, h0), (xe_next, _) in zip(TERR[1:], TERR[2:] + [(-110.0, PL)]):
+        depth = xe - xe_next - 15.0          # street on the east 14 m of each terrace
+        rows = 2 if depth > 24 else 1
+        for row in range(rows):
+            x_back = xe_next + 1.0 + row * depth / rows       # row 0 against the retaining wall above, row 1 facing the street
+            z = -TOWN_Z + 10.0 + rnd.uniform(0, 6)
+            while z < -3.0:
+                w = rnd.uniform(7.0, 12.0)
+                if abs(z + w / 2 - RAMP_Z[0]) < w / 2 + 8 or (xe_next < -80 and z + w > -32) or abs(z) > float(town_half(x_back)) - 14:
+                    z += 3.0
+                    continue
+                hh = rnd.choice((7.0, 10.0, 10.0, 13.0))
+                dd = min(depth / rows - 1.0, rnd.uniform(9.0, 13.0))
+                half.append((x_back + dd / 2, z + w / 2, dd, w - 0.4, hh, 'house'))
+                z += w + (0.0 if rnd.random() < 0.7 else rnd.uniform(2.5, 5.0))
+    # quay: warehouses and the fish market hall
+    half += [(108.0, -128.0, 16.0, 22.0, 9.0, 'warehouse'), (108.0, -100.0, 16.0, 18.0, 8.0, 'warehouse'),
+             (106.0, -40.0, 18.0, 30.0, 8.0, 'market')]
+    # top terrace (38 m) south of the square: a few bigger houses and the harbour office
+    out = half + [(x, -z, w, d, h, k) for x, z, w, d, h, k in half]
+    out.append((CHURCH[0] - 8.0, CHURCH[1], 26.0, 14.0, 14.0, 'church'))
+    out.append((CHURCH[0] - 26.0, CHURCH[1], 7.0, 7.0, 34.0, 'tower'))
+    return out
+
+
+def field_walls():
+    """Dry-stone walls dividing the plateau fields (south half, mirrored)."""
+    rnd = random.Random(7)
+    half = []
+    for x0 in (-560.0, -470.0, -360.0, -250.0):
+        half.append([(x0 + rnd.uniform(-8, 8), -40.0), (x0 + rnd.uniform(-10, 10), -220.0), (x0 + rnd.uniform(-10, 10), -420.0)])
+    for z0 in (-60.0, -150.0, -250.0, -350.0):
+        half.append([(-590.0, z0 + rnd.uniform(-8, 8)), (-420.0, z0 + rnd.uniform(-10, 10)), (-200.0, z0 + rnd.uniform(-10, 10))])
+    for z0 in (-250.0, -350.0, -420.0):
+        half.append([(-120.0, z0), (60.0, z0 + rnd.uniform(-15, 15)), (190.0, z0 + rnd.uniform(-15, 15))])
+    return half + [[(x, -z) for x, z in p] for p in half]
+
+
+def farm_buildings():
+    x, z = FARM
+    return [(x, z + 14, 24, 10, 8, 'farmhouse'), (x + 26, z - 18, 30, 16, 10, 'barn'), (x - 30, z - 22, 18, 12, 7, 'barn'),
+            (x - 10, z + 52, 9, 9, 18, 'windmill'), (x + 20, z + 30, 8, 8, 9, 'silo')]
+
+
+def grid(step=4.0, half=HALF + 80):
+    xs = np.arange(-half, half + 0.1, step)
+    X, Z = np.meshgrid(xs, xs)
+    return xs, X, Z, ground(X, Z)

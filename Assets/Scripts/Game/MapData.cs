@@ -70,6 +70,7 @@ namespace RobotArena
         };
 
         public const MeshUpdateFlags Quiet = MeshUpdateFlags.DontValidateIndices | MeshUpdateFlags.DontNotifyMeshUsers | MeshUpdateFlags.DontRecalculateBounds;
+        public const MeshUpdateFlags SubFlags = MeshUpdateFlags.DontValidateIndices | MeshUpdateFlags.DontNotifyMeshUsers;
 
         public static Material SurfMat, FacadeMat, LeafMat, GroundMat, GroundFarMat, WaterMat;
 
@@ -187,6 +188,17 @@ namespace RobotArena
             FacadeMat.name = "MapFacade";
             if (detail != null) FacadeMat.SetTexture("_MainTex", Tex(detail, "_MainTex"));
             FacadeMat.SetFloat("_WaterLevel", FloodLevel);
+            // Test switch for the live build: ?fac=surf draws the walls with the plain map
+            // material, ?fac=flat with a flat unlit colour.
+            DebugFacade = null;
+            string url = Application.absoluteURL ?? "";
+            if (url.Contains("fac=surf")) DebugFacade = SurfMat;
+            else if (url.Contains("fac=flat"))
+            {
+                var fs = Shader.Find("RobotArena/MapDebugFlat");
+                if (fs != null) DebugFacade = new Material(fs);
+            }
+            if (DebugFacade != null) Debug.Log("[MapData] facade test material " + DebugFacade.shader.name);
 
             LeafMat = FromTemplate(a.mapFoliageMat, "RobotArena/Foliage");
             LeafMat.name = "MapFoliage";
@@ -647,8 +659,10 @@ namespace RobotArena
             if (attrs)
             {
                 mesh.subMeshCount = subCount;
+                // Let Unity fill in each part's vertex range and bounds: a part left with an
+                // empty range can be dropped by the GPU path on some phones and browsers.
                 for (int s = 0; s < subCount; s++)
-                    mesh.SetSubMesh(s, new SubMeshDescriptor(mj.subs[s * 3 + 1], mj.subs[s * 3 + 2]), Quiet);
+                    mesh.SetSubMesh(s, new SubMeshDescriptor(mj.subs[s * 3 + 1], mj.subs[s * 3 + 2]), SubFlags);
             }
             mesh.bounds = new Bounds(bmin + Vector3.Scale(bs, Vector3.one * 65535f) * 0.5f, Vector3.Scale(bs, Vector3.one * 65535f) + Vector3.one * 0.1f);
             return mesh;
@@ -696,7 +710,7 @@ namespace RobotArena
             for (int s = 0; s < subCount; s++)
             {
                 int kind = mj.subs[s * 3];
-                mats[s] = kind == 1 ? FacadeMat : kind == 2 ? LeafMat : SurfMat;
+                mats[s] = kind == 1 ? (DebugFacade != null ? DebugFacade : FacadeMat) : kind == 2 ? LeafMat : SurfMat;
             }
             return mats;
         }

@@ -238,7 +238,7 @@ namespace RobotArena
             else mesh.SetIndexBufferData(all, 0, 0, kept, MapData.Quiet);
             mesh.subMeshCount = subCount;
             for (int s = 0; s < subCount; s++)
-                mesh.SetSubMesh(s, new SubMeshDescriptor(starts[s], tris[s].Count), MapData.Quiet);
+                mesh.SetSubMesh(s, new SubMeshDescriptor(starts[s], tris[s].Count), MapData.SubFlags);
             mesh.RecalculateBounds();
             return mesh;
         }

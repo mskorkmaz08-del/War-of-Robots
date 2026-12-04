@@ -208,7 +208,7 @@ namespace RobotArena
             int packed = -1;
             var np = NetSession.I != null ? NetSession.I.Players.Find(p => p.id == owner) : null;
             if (np != null && np.type == type) packed = np.loadout;
-            pos = ClearSpot(pos);
+            pos = OnGround(ClearSpot(pos));
             var go = RobotFactory.Build(type, pos, FacingCentre(pos, 0), 0, Livery.Player, true, name, LoadoutFrom(type, packed), RobotFactory.BattleScale, 0);
             go.AddComponent<NetProxy>();
             var d = go.GetComponent<Damageable>();
@@ -346,6 +346,15 @@ namespace RobotArena
         /// Never put a robot on top of another one: if anything stands at pos (a robot,
         /// a wreck, a base structure), the nearest open ground around it with room to stand.
         /// </summary>
+        /// <summary>Lifts a spawn spot onto the map's ground: layout spots carry y = 0, but
+        /// the new maps' bases sit on high ground (the harbour's plateau is ~46 m up), and a
+        /// robot built at y = 0 there starts inside the hill and falls out of the world.</summary>
+        public static Vector3 OnGround(Vector3 pos)
+        {
+            pos.y = Mathf.Max(pos.y, BattleGround.HeightAt(pos.x, pos.z));
+            return pos;
+        }
+
         public static Vector3 ClearSpot(Vector3 pos)
         {
             if (SpotFree(pos)) return pos;
@@ -384,7 +393,7 @@ namespace RobotArena
 
         public Damageable SpawnPlayer(Vector3 pos)
         {
-            pos = ClearSpot(pos);
+            pos = OnGround(ClearSpot(pos));
             var type = PlayerType;
             var loadout = Loadout.ForPlayer(type);
             var playerGo = RobotFactory.Build(type, pos, FacingCentre(pos, 0), 0, Livery.Player, true, RobotCatalog.Get(type).name, loadout);
@@ -418,7 +427,7 @@ namespace RobotArena
         /// <summary>Builds an AI robot for either team.</summary>
         public Damageable SpawnRobot(RobotType type, int team, Vector3 pos, string name, bool altLivery = false)
         {
-            pos = ClearSpot(pos);
+            pos = OnGround(ClearSpot(pos));
             var info = RobotCatalog.Get(type);
             Livery livery = team == 0 ? Livery.Ally : (altLivery || Enemies.Count % 2 == 1 ? Livery.Enemy2 : Livery.Enemy);
             // Not every enemy of a type carries the same guns: some field one of the other fits.

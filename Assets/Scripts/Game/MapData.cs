@@ -74,6 +74,9 @@ namespace RobotArena
 
         public static Material SurfMat, FacadeMat, LeafMat, GroundMat, GroundFarMat, WaterMat;
 
+        /// <summary>Test switch (?fac=...): drawn in place of the facade material when set.</summary>
+        static Material DebugFacade;
+
         /// <summary>Distance detail levels of the map being built (ground chunks, tiles).</summary>
         static MapLod lod;
 

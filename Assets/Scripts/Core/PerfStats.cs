@@ -8,6 +8,8 @@ namespace RobotArena
     /// FPS line shows frame time, draw calls, triangles and garbage per frame; the same
     /// line goes to the browser console every two seconds as "[perf] ...". Without the
     /// parameter nothing runs.
+    /// "&off=shadow,ground,far,tiles,scatter,cards,water,lights" also hides those parts
+    /// (comma-separated), to find out which part of a map costs what on a given device.
     /// </summary>
     public class PerfStats : MonoBehaviour
     {
@@ -20,12 +22,21 @@ namespace RobotArena
         float time, worst;
         double sumDraws, sumBatches, sumTris, sumVerts, sumGc;
 
+        static string off = "";
+
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
         static void Init()
         {
             string url = Application.absoluteURL;
             if (string.IsNullOrEmpty(url) || !url.Contains("perf")) return;
             On = true;
+            int i = url.IndexOf("off=");
+            if (i >= 0)
+            {
+                int j = i + 4, k = j;
+                while (k < url.Length && url[k] != '&' && url[k] != '#') k++;
+                off = url.Substring(j, k - j);
+            }
             var go = new GameObject("PerfStats");
             DontDestroyOnLoad(go);
             go.AddComponent<PerfStats>();
@@ -47,8 +58,34 @@ namespace RobotArena
 
         static double Last(ProfilerRecorder r) => r.Valid ? r.LastValue : -1;
 
+        float nextHide;
+
+        static bool Off(string part) => off.Contains(part);
+
+        /// <summary>Test switch: hides the map parts named in "off=".</summary>
+        void Hide()
+        {
+            if (off.Length == 0 || Time.unscaledTime < nextHide) return;
+            nextHide = Time.unscaledTime + 1f;
+            void H(string name, string part)
+            {
+                if (!Off(part)) return;
+                // Renderers only: the colliders stay, so robots still stand on the ground.
+                var go = GameObject.Find(name);
+                if (go != null) foreach (var r in go.GetComponentsInChildren<Renderer>()) r.enabled = false;
+            }
+            if (Off("ground") || Off("tiles"))
+                foreach (var l in FindObjectsByType<MapLod>(FindObjectsSortMode.None)) l.enabled = false;
+            H("Ground", "ground"); H("FarLand", "far"); H("MapTiles", "tiles"); H("TreeCards", "cards"); H("Water", "water");
+            if (Off("scatter"))
+                foreach (var sc in FindObjectsByType<MapScatter>(FindObjectsSortMode.None)) sc.enabled = false;
+            if (Off("shadow")) QualitySettings.shadows = ShadowQuality.Disable;
+            if (Off("lights")) QualitySettings.pixelLightCount = 0;
+        }
+
         void Update()
         {
+            Hide();
             float dt = Time.unscaledDeltaTime;
             frames++;
             time += dt;
@@ -59,7 +96,7 @@ namespace RobotArena
             Line = (frames / time).ToString("0.0") + " FPS  " + (time / frames * 1000f).ToString("0") + " ms (worst " + (worst * 1000f).ToString("0") + ")  "
                  + "draws " + Avg(sumDraws, 1, "") + "  batches " + Avg(sumBatches, 1, "") + "  tris " + Avg(sumTris, 1000, "k")
                  + "  verts " + Avg(sumVerts, 1000, "k") + "  gc " + Avg(sumGc, 1024, " KB");
-            Debug.Log("[perf] " + Line);
+            Debug.Log("[perf] " + Line + "  quality " + QualitySettings.GetQualityLevel() + " shadows " + QualitySettings.shadows + "/" + QualitySettings.shadowCascades + "/" + QualitySettings.shadowDistance + " lights " + QualitySettings.pixelLightCount + " phone " + Performance.IsPhone + " " + Screen.width + "x" + Screen.height);
             frames = 0; time = 0f; worst = 0f;
             sumDraws = sumBatches = sumTris = sumVerts = sumGc = 0;
         }

@@ -363,7 +363,7 @@ namespace RobotArena
                     if (L.cores != null && L.cores.Length >= 2)
                     {
                         Vector3 c = L.cores[s < 0 ? 0 : 1];
-                        want = team == 0 ? c : new Vector3(-c.x, 0f, -c.z);
+                        want = team == 0 ? c : new Vector3(L.mirrorNorthSouth ? c.x : -c.x, 0f, -c.z);
                     }
                     Vector3 p = NavGrid.OpenSpot(want, 2);
                     var core = Structures.PowerCore(p, team, Quaternion.LookRotation(fwd).eulerAngles.y);

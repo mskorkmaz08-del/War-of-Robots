@@ -4,7 +4,7 @@ using UnityEngine;
 namespace RobotArena
 {
     public enum GameMode { TeamBattle, Domination, Survival, Mission, KingOfTheHill, Siege, Escort, FreeForAll }
-    public enum MapId { Foundry, Dockyard, Canyon, FrozenPass, RuinedCity, Refinery, Highlands, LaunchSite, Airbase, DrySea, Mine, Flood, Valley }
+    public enum MapId { Foundry, Dockyard, Canyon, FrozenPass, RuinedCity, Refinery, Highlands, LaunchSite, Airbase, DrySea, Mine, Flood, Valley, Coast }
 
     public class ModeInfo
     {
@@ -77,6 +77,7 @@ namespace RobotArena
             new MapInfo { map = MapId.Mine, name = "OPEN-PIT MINE", description = "An abandoned copper pit 70 m deep. Haul roads spiral down the benches; fight over the crusher plant, the floor and the Saddle." },
             new MapInfo { map = MapId.Flood, name = "FLOODED CITY", description = "Downtown under water. Wade the streets between broken towers; three crossings over the deep river." },
             new MapInfo { map = MapId.Valley, name = "SNOW VALLEY", description = "A frozen logging valley: spruce forest, an old sawmill, the log landing and an iced-up dam. Machines frost over." },
+            new MapInfo { map = MapId.Coast, name = "CLIFF HARBOUR", description = "A fishing town climbing from its harbour to the cliff-top church; farm fields above, a shallow sea to wade below." },
         };
 
         public static readonly List<MissionInfo> Missions = new List<MissionInfo>

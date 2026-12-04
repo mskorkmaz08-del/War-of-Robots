@@ -61,6 +61,11 @@ elif MAP == 'flood':
     script = os.path.join(HERE, 'render_flood.py')
     sys.argv = [script, '/tmp/x', '1', 'none']
     NAME = 'Flood'
+elif MAP == 'coast':
+    import coast as MOD
+    script = os.path.join(HERE, 'render_coast.py')
+    sys.argv = [script, '/tmp/x', '1', 'none']
+    NAME = 'Coast'
 else:
     import snow as MOD
     script = os.path.join(HERE, 'render_valley.py')
@@ -84,13 +89,26 @@ for o in sc.objects:
     elif o.name.startswith('batch_leaf'):
         d = o.modifiers.new('simplify', 'DECIMATE')
         d.ratio = 0.22
+    elif MAP == 'coast' and o.name.startswith('batch_'):
+        # the harbour's masonry: thousands of chamfered stones and boxes. Flat runs merge;
+        # the rough field stones and grass tufts are simplified (soft shapes, it barely shows).
+        rough = {'batch_fieldstone': 0.12, 'batch_granite': 0.18, 'batch_grass': 0.15, 'batch_thrift': 0.3, 'batch_straw': 0.4, 'batch_whitepaint': 0.4, 'batch_dark': 0.5, 'batch_tyre': 0.4, 'batch_galv': 0.5,
+                 'batch_door0': 0.5, 'batch_door1': 0.5, 'batch_door2': 0.5, 'batch_door3': 0.5, 'batch_door4': 0.5, 'batch_door5': 0.5}
+        if o.name not in ('batch_grass', 'batch_thrift'):
+            d = o.modifiers.new('dissolve', 'DECIMATE')
+            d.decimate_type = 'DISSOLVE'
+            d.angle_limit = math.radians(2.0)
+            d.delimit = {'NORMAL', 'MATERIAL', 'UV'}
+        if o.name in rough:
+            d = o.modifiers.new('simplify', 'DECIMATE')
+            d.ratio = rough[o.name]
 dg = bpy.context.evaluated_depsgraph_get()
 
 # ---------------------------------------------------------------- materials
-SKIP_MATS = {'dust', 'fog', 'mist', 'haze', 'far'} if MAP != 'valley' else {'dust', 'fog', 'mist', 'haze'}
+SKIP_MATS = {'dust', 'fog', 'mist', 'haze', 'far', 'foam', 'seavol'} if MAP != 'valley' else {'dust', 'fog', 'mist', 'haze'}
 GROUND_NAMES = {'land', 'ground'}
-WATER_MATS = {'water': 'water', 'riverice': 'ice', 'lakeice': 'ice'}
-WEATHER = {'mine': 1.0, 'flood': 0.0, 'valley': 0.0}
+WATER_MATS = {'water': 'water', 'riverice': 'ice', 'lakeice': 'ice', 'sea': 'water'}
+WEATHER = {'mine': 1.0, 'flood': 0.0, 'valley': 0.0, 'coast': 0.3}
 
 
 def lin2srgb(c):
@@ -111,7 +129,7 @@ def game_mat(m):
         return ('surf', dict(col=g['col'], rough=g.get('rough', 0.85), metal=g.get('metal', 0.0), weather=w))
     if m.name.startswith('Leaf'):
         return ('leaf', {})
-    if m.name in ('VC', 'weathered') or m.name.startswith('VC'):
+    if m.name in ('VC', 'weathered', 'rockmat') or m.name.startswith('VC'):
         return ('vc', dict(weather=WEATHER[MAP]))
     log('unknown material', m.name, '-> grey')
     return ('surf', dict(col=(0.3, 0.3, 0.3), rough=0.8, metal=0.0, weather=0.0))
@@ -360,7 +378,7 @@ def pack_mesh(groups, with_attrs=True):
 objs = [o for o in sc.objects if o.type == 'MESH' and not o.hide_render]
 ground_obs = [o for o in objs if o.name in GROUND_NAMES]
 water_obs = [o for o in objs if o.material_slots and o.material_slots[0].material is not None and o.material_slots[0].material.name in WATER_MATS]
-far_obs = [o for o in objs if o.name == 'far' and MAP == 'valley']
+far_obs = [o for o in objs if o.name == 'far' and MAP in ('valley', 'coast')]
 rest = [o for o in objs if o not in ground_obs and o not in water_obs and o not in far_obs]
 rest = [o for o in rest if not (o.material_slots and o.material_slots[0].material is not None and o.material_slots[0].material.name in SKIP_MATS)]
 by_mesh = collections.defaultdict(list)
@@ -404,6 +422,36 @@ def grid_of(ob):
     return xs, H, attrs
 
 
+def coast_paint(Hg, M1, M2, Xg, Zg):
+    """The harbour's ground for the game's tinted recipe (GroundMode 1): the colour the
+    Blender terrain material gives each place, as sRGB, plus masks (rock, road, wet)."""
+    paved, rock, sand, cobble = (M1[..., k] for k in range(4))
+    crop, track, shingle = M2[..., 0], M2[..., 1], M2[..., 2]
+    stops = np.array([0.0, 0.2, 0.45, 0.7, 0.95])
+    cols = np.array([(0.045, 0.1, 0.018), (0.07, 0.11, 0.025), (0.13, 0.13, 0.04), (0.3, 0.22, 0.07), (0.09, 0.055, 0.03)])
+    k = np.clip(np.searchsorted(stops, crop, side='right') - 1, 0, 4)
+    g = cols[k] * 1.9
+    nz = MOD.noise(Xg, Zg, 0.03, 4.4)[..., None]
+    g = g * (0.85 + 0.3 * nz)
+    dirt = np.array((0.3, 0.25, 0.17))
+    g = g + (dirt - g) * (track[..., None] * 0.8)
+    sandc = np.array((0.52, 0.45, 0.33)) * (1 - shingle[..., None]) + np.array((0.4, 0.39, 0.37)) * shingle[..., None]
+    wet = np.clip((0.8 - Hg) / 0.7, 0, 1)[..., None]
+    sandc = sandc * (1 - 0.35 * wet)
+    seabed = np.clip((-0.5 - Hg) / 1.5, 0, 1)[..., None]
+    sandc = sandc + (np.array((0.16, 0.17, 0.09)) - sandc) * seabed * 0.6
+    c = g + (sandc - g) * sand[..., None]
+    rk = np.array((0.24, 0.23, 0.21))
+    c = c + (rk - c) * rock[..., None]
+    road = np.clip(np.maximum(paved, cobble), 0, 1)
+    c = c + (np.array((0.17, 0.17, 0.17)) - c) * road[..., None]
+    mk = np.zeros(Hg.shape + (4,))
+    mk[..., 0] = rock
+    mk[..., 1] = road
+    mk[..., 2] = wet[..., 0] * sand
+    return lin2srgb(c * 1.15), mk
+
+
 gob = ground_obs[0]
 gxs, GH, GA = grid_of(gob)
 fx = np.arange(-FINE_HALF, FINE_HALF + 0.01, FINE_STEP)
@@ -423,6 +471,8 @@ elif MAP == 'flood':
     mask[..., 2] = np.clip((-H - 3.0) / 6.0, 0, 1)      # river bed silt
     gz, gx = np.gradient(H, FINE_STEP)
     mask[..., 0] = np.clip((np.hypot(gx, gz) - 0.6) / 0.6, 0, 1)
+elif MAP == 'coast':
+    col[..., :3], mask = coast_paint(H, sample_grid(gxs, GA['Mask'], fx), sample_grid(gxs, GA['Mask2'], fx), X, Z)
 else:
     m = sample_grid(gxs, GA['Mask'][..., :3], fx)
     col[..., :3] = 0.5
@@ -467,6 +517,20 @@ elif MAP == 'flood':
     fcol = np.zeros(FH.shape + (4,))
     fcol[..., :3] = 0.5
     fmask = np.zeros(FH.shape + (4,))
+elif MAP == 'coast':
+    # the plateau rolls on inland into hills; the sea floor falls away (render_coast's 'far' formula)
+    FH = MOD.ground(AX, AZ)
+    hills = MOD.smooth(800, 4000, -AX + 0.3 * np.abs(AZ)) * (60 + 260 * (0.5 + 0.5 * MOD.noise(AX, AZ, 0.0004, 3.1, 4)))
+    FH = np.where(FH > 1, FH + hills, np.minimum(FH, -6.0 - 30 * MOD.smooth(700, 3000, AX)))
+    gz, gx = np.gradient(FH, FAR_STEP)
+    frock = np.clip((np.hypot(gx, gz) - 0.6) / 0.4, 0, 1)
+    fsand = 1 - MOD.smooth(2.5, 7.0, FH)
+    fcrop = ((np.floor(AX / 140) * 7 + np.floor(AZ / 120) * 3) * 12.9898 % 1.0)
+    fcrop = np.round(np.abs(np.sin(fcrop * 91.7)) * 4) / 4 * 0.75
+    M1 = np.stack([np.zeros_like(FH), frock, fsand, np.zeros_like(FH)], -1)
+    M2 = np.stack([fcrop, np.zeros_like(FH), np.zeros_like(FH), np.ones_like(FH)], -1)
+    fcol = np.zeros(FH.shape + (4,))
+    fcol[..., :3], fmask = coast_paint(FH, M1, M2, AX, AZ)
 else:
     # The distant range, from the same formula as render_valley's 'far' mesh (that mesh's
     # vertex spacing is uneven, so it is not resampled here).
@@ -547,6 +611,7 @@ def collidable(P):
     return ext[2] >= 2.5 and max(ext[0], ext[1]) >= 1.0
 
 
+PER_OB = collections.Counter()
 n_static_tris = 0
 for o in static_obs:
     md = mesh_data(o)
@@ -566,6 +631,7 @@ for o in static_obs:
             for kk in ('P', 'N', 'C', 'UV', 'X'):
                 d[kk].append(g[kk][sel])
         n_static_tris += len(c)
+        PER_OB[o.name] += len(c)
     # collision
     if o.data.name.startswith('batch_'):
         lab = component_ids(md)
@@ -580,6 +646,7 @@ for o in static_obs:
     elif collidable(md['P']):
         add_collision(md['P'])
 log('static tris', n_static_tris, 'tiles', len(tiles))
+log('heaviest', PER_OB.most_common(25))
 
 J['tiles'] = []
 tot_v = 0

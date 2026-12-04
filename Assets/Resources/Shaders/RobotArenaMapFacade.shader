@@ -35,16 +35,26 @@ Shader "RobotArena/MapFacade"
             float3 worldPos;
             float3 worldNormal;
             float4 color : COLOR;
-            float4 wallA;      // wall u, wall v, mortar / 2, moss
-            float2 wallB;      // window width / 64, broken share
+            // wall u, wall v, then two bytes packed in each of z and w:
+            // z = mortar byte * 256 + window width byte, w = moss byte * 256 + broken byte.
+            // One interpolator fewer than storing them apart (the same count as MapSurface).
+            float4 wallA;
         };
 
         void vert(inout appdata_full v, out Input o)
         {
             UNITY_INITIALIZE_OUTPUT(Input, o);
             o.color = v.color;
-            o.wallA = float4(v.texcoord.xy, v.texcoord1.xy);
-            o.wallB = v.texcoord1.zw;
+            float4 b = floor(v.texcoord1 * 255 + 0.5);
+            o.wallA = float4(v.texcoord.xy, b.x * 256 + b.z, b.y * 256 + b.w);
+        }
+
+        // Splits a packed pair back into two 0-1 values (high byte, low byte).
+        float2 Unpack(float z)
+        {
+            float hi = floor((z + 0.5) / 256);
+            float lo = floor(z - hi * 256 + 0.5);
+            return float2(hi, lo) / 255;
         }
 
         float Hash(float2 c) { return frac(sin(dot(c, float2(12.9898, 78.233))) * 43758.5453); }
@@ -59,9 +69,11 @@ Shader "RobotArena/MapFacade"
             half4 albedo = tex2D(_MainTex, q.zy) * w.x + tex2D(_MainTex, q.xz) * w.y + tex2D(_MainTex, q.xy) * w.z;
             half detail = lerp(1, dot(albedo.rgb, half3(0.3, 0.59, 0.11)) * 1.6, _Detail);
 
-            half mortar = IN.wallA.z * 2;
-            half winW = max(IN.wallB.x * 64, 0.5);
-            half broken = IN.wallB.y;
+            float2 mw = Unpack(IN.wallA.z);
+            float2 mb = Unpack(IN.wallA.w);
+            half mortar = mw.x * 2;
+            half winW = max(mw.y * 64, 0.5);
+            half broken = mb.y;
             float2 size = float2(winW, _FloorH);
             float2 cell = floor(IN.wallA.xy / size);
             float2 f = IN.wallA.xy - cell * size;
@@ -89,7 +101,7 @@ Shader "RobotArena/MapFacade"
             half3 c = lerp(glass, wall, isWall);
 
             // The flooded city's weathering (same as MapSurface recipe 2).
-            half amount = IN.wallA.w;
+            half amount = mb.x;
             half st = Range(Noise3(float3(p.x * 0.9, p.y * 0.06, p.z * 0.9) / 8, w), 0.45, 0.75) * 0.55;
             c = lerp(c, c * half3(0.10, 0.10, 0.085), st);
             half patch = Range(Noise3D(p * 0.18 / 8, w), 0.42, 0.56);

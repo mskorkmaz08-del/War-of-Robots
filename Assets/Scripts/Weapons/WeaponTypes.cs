@@ -15,10 +15,12 @@ namespace RobotArena
         {
             var muzzle = NextMuzzle();
             Vector3 dir = AimDirection(muzzle);
-            Vector3 inherit = body != null ? Compat.GetVelocity(body) : Vector3.zero;
-            var shell = Shell.Spawn(muzzle.position + dir * 1.5f, dir * shellSpeed + inherit, owner, color);
+            Bloom();
+            var shell = Shell.Spawn(muzzle.position + dir * 1.5f, dir * Gun.speed, owner, color);
             shell.damage = damage;
             shell.radius = blastRadius;
+            shell.direct = true;
+            shell.splash = Gun.splash;
 
             Fx.MuzzleFlash(muzzle.position, dir, 1.6f);
             GameAudio.Play(Sfx.Cannon, muzzle.position, 1f, Random.Range(0.9f, 1.05f));
@@ -90,6 +92,7 @@ namespace RobotArena
         {
             var muzzle = NextMuzzle();
             Vector3 dir = AimDirection(muzzle);
+            Bloom();
             Vector3 from = muzzle.position;
             Vector3 to = from + dir * range;
 
@@ -97,7 +100,7 @@ namespace RobotArena
             {
                 to = hit.point;
                 var d = hit.collider.GetComponentInParent<Damageable>();
-                if (d != null) d.TakeDamage(damage, hit.point, owner);
+                if (d != null) Gunnery.Hit(owner, d, hit, dir, damage, Gunnery.Kind.Energy, false);
                 if (hit.rigidbody != null && !hit.rigidbody.isKinematic)
                     hit.rigidbody.AddForceAtPosition(dir * Mathf.Min(2f, 400f / hit.rigidbody.mass) * (d != null ? 0.5f : 1f), hit.point, ForceMode.VelocityChange);
                 Fx.Sparks(hit.point, hit.normal, 10, 18f, 70f);
@@ -161,6 +164,7 @@ namespace RobotArena
             var muzzle = Current;
             shot++;
             Vector3 dir = AimDirection(muzzle);
+            Bloom();
             Vector3 from = muzzle.position;
             Vector3 to = from + dir * range;
 
@@ -170,10 +174,10 @@ namespace RobotArena
                 var d = hit.collider.GetComponentInParent<Damageable>();
                 if (d != null)
                 {
-                    d.TakeDamage(damage, hit.point, owner);
+                    Gunnery.Hit(owner, d, hit, dir, damage, Gunnery.Kind.Energy, true);
                     if (d.Body != null) d.Body.AddForceAtPosition((dir * knockback + Vector3.up * 2f) * 0.5f, Vector3.Lerp(hit.point, d.Body.worldCenterOfMass, 0.5f), ForceMode.VelocityChange);
                 }
-                Explosions.Detonate(hit.point, 10f, 70f, 16f, owner, 2f);
+                Explosions.Detonate(hit.point, 10f, 70f, 16f, owner, 2f, d);
             }
 
             Beam.Spawn(from, to, 2.4f, color, 0.5f);

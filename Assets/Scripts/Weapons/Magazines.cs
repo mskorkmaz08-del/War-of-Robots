@@ -22,7 +22,6 @@ namespace RobotArena
             switch (id)
             {
                 case WeaponId.Gatling: return new Mag { rounds = 80, reload = 2.8f };      // ~5.6 s of fire
-                case WeaponId.HeavyCannon: return new Mag { rounds = 6, reload = 3.2f };   // 6 shells
                 case WeaponId.RocketPods: return new Mag { rounds = 12, reload = 3.2f };   // 6 pairs
                 case WeaponId.Flamethrower: return new Mag { rounds = 50, reload = 3f };   // 5 s of fuel (0.1 s per round)
                 case WeaponId.Autocannon: return new Mag { rounds = 5, reload = 3f };      // 5 three-shell bursts

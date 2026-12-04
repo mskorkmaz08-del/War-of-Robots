@@ -12,8 +12,9 @@ namespace RobotArena
         float spinSpeed;
         AudioSource fireLoop;
 
-        void Start()
+        protected override void Start()
         {
+            base.Start();
             fireLoop = gameObject.AddComponent<AudioSource>();
             GameAudio.Configure3D(fireLoop, 25f, 380f);
             fireLoop.clip = GameAudio.GatlingLoop();
@@ -41,14 +42,18 @@ namespace RobotArena
         {
             var muzzle = NextMuzzle();
             Vector3 dir = AimDirection(muzzle);
-            dir = Quaternion.AngleAxis(Random.Range(-1.2f, 1.2f), Random.onUnitSphere) * dir;
+            Bloom();
             Vector3 from = muzzle.position;
             Vector3 to = from + dir * range;
             if (HitScan(from, dir, range, out RaycastHit hit))
             {
                 to = hit.point;
                 var d = hit.collider.GetComponentInParent<Damageable>();
-                if (d != null) d.TakeDamage(damage, hit.point, owner);
+                if (d != null)
+                {
+                    var r = Gunnery.Hit(owner, d, hit, dir, damage, Gunnery.Kind.Kinetic, false);
+                    if (r.ricochet) Fx.Sparks(hit.point, Vector3.Reflect(dir, hit.normal), 8, 25f, 30f);
+                }
                 if (hit.rigidbody != null && !hit.rigidbody.isKinematic)
                     hit.rigidbody.AddForceAtPosition(dir * Mathf.Min(1.5f, 300f / hit.rigidbody.mass) * (d != null ? 0.5f : 1f), hit.point, ForceMode.VelocityChange);
                 Fx.Sparks(hit.point, hit.normal, 6, 16f, 80f);
@@ -70,6 +75,7 @@ namespace RobotArena
         {
             var muzzle = NextMuzzle();
             Vector3 dir = AimDirection(muzzle);
+            Bloom();
             var m = Missile.Spawn(muzzle.position + dir * 0.8f, dir, owner, null);
             m.damage = damage;
             m.radius = radius;
@@ -237,8 +243,9 @@ namespace RobotArena
         static readonly Collider[] Hits = new Collider[64];
         static readonly System.Collections.Generic.HashSet<Damageable> Seen = new System.Collections.Generic.HashSet<Damageable>();
 
-        void Start()
+        protected override void Start()
         {
+            base.Start();
             flames = new ParticleSystem[muzzles.Length];
             for (int i = 0; i < muzzles.Length; i++)
             {

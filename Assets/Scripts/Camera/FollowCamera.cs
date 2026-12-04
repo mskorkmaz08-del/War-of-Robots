@@ -35,6 +35,22 @@ namespace RobotArena
         [Tooltip("Seconds without look input before the camera drifts back behind the robot while it moves.")]
         public float recenterDelay = 2.5f;
 
+        [Header("Zoom (sniper view)")]
+        [Tooltip("Field of view multiplier when zoomed in.")]
+        public float zoomFovMul = 0.32f;
+
+        /// <summary>Zoomed in for long-range aim: narrow view from just above the robot's head.</summary>
+        public bool Zoomed { get; private set; }
+        float zoomK;
+        float robotHeight = 10f;
+        /// <summary>Look input is scaled by this, so aiming zoomed in is as fine as the view.</summary>
+        public float LookScale => Mathf.Lerp(1f, zoomFovMul * 1.15f, zoomK);
+
+        public void SetZoom(bool on)
+        {
+            Zoomed = on && target != null;
+        }
+
         float yaw;
         float pitch;
         float lastLookTime = -999f;
@@ -59,6 +75,8 @@ namespace RobotArena
             height = newHeight;
             lookHeight = newLookHeight;
             targetBody = target != null ? target.GetComponent<Rigidbody>() : null;
+            Zoomed = false;
+            zoomK = 0f;
             // A walker's hips turn to face whichever way it walks while its upper body aims
             // where you look, so the view stays where you put it instead of swinging round.
             recenter = target == null || target.GetComponent<WalkerLocomotion>() == null;
@@ -84,6 +102,7 @@ namespace RobotArena
             Bounds b = rs[0].bounds;
             foreach (var r in rs) b.Encapsulate(r.bounds);
             float h = Mathf.Max(4f, b.size.y);
+            robotHeight = h;
             float len = Mathf.Max(b.size.x, b.size.z);
             float top = b.max.y - target.position.y;
             lookHeight = top - h * 0.16f;
@@ -193,16 +212,26 @@ namespace RobotArena
             {
                 desired = pivot + toCam.normalized * Mathf.Max(5f, hit.distance - 1f);
             }
+            // Zoomed: a gunner's view from just above the head, so the robot is out of the way.
+            zoomK = Mathf.MoveTowards(zoomK, Zoomed ? 1f : 0f, dt * 5f);
+            if (zoomK > 0f)
+            {
+                Vector3 sight = pivot + Vector3.up * (robotHeight * 0.3f) + rotation * Vector3.forward * 1.5f;
+                float k = zoomK * zoomK * (3f - 2f * zoomK);
+                desired = Vector3.Lerp(desired, sight, k);
+            }
             // Never go under the ground (hills included).
             desired.y = Mathf.Max(desired.y, BattleGround.HeightAt(desired.x, desired.z) + 2.5f);
 
-            transform.position = Vector3.Lerp(transform.position, desired, 1f - Mathf.Exp(-followSharpness * 2f * dt));
+            // Zoomed, the sight sits tight on the robot (no lag that would smear the aim).
+            transform.position = Vector3.Lerp(transform.position, desired, 1f - Mathf.Exp(-Mathf.Lerp(followSharpness * 2f, 40f, zoomK) * dt));
             transform.rotation = rotation;
 
             if (cam != null)
             {
                 float fov = baseFov + Mathf.Clamp01((speedNow - 15f) / 40f) * speedFovBoost;
-                cam.fieldOfView = Mathf.Lerp(cam.fieldOfView, fov, 1f - Mathf.Exp(-3f * dt));
+                fov = Mathf.Lerp(fov, baseFov * zoomFovMul, zoomK);
+                cam.fieldOfView = zoomK > 0f && zoomK < 1f || Zoomed ? fov : Mathf.Lerp(cam.fieldOfView, fov, 1f - Mathf.Exp(-3f * dt));
             }
 
             ApplyShake(dt);
@@ -211,7 +240,8 @@ namespace RobotArena
         void ApplyShake(float dt)
         {
             if (trauma <= 0f) return;
-            float s = trauma * trauma;
+            // Zoomed in, the same shake would throw the narrow view far off: damp it.
+            float s = trauma * trauma * Mathf.Lerp(1f, 0.35f, zoomK);
             // Low-frequency rumble reads as something huge; fast jitter reads as a small toy.
             float t = Time.time * 11f;
             float pitch = maxShakeAngle * s * (Mathf.PerlinNoise(seed, t) * 2f - 1f);

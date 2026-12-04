@@ -23,7 +23,7 @@ namespace RobotArena
         {
             switch (id)
             {
-                case WeaponId.HeavyCannon: return new Stats { damage = 180f, cooldown = 0.8f };
+                case WeaponId.HeavyCannon: return new Stats { damage = 400f, cooldown = 2.8f }; // single shot, long reload
                 case WeaponId.PulseLaser: return new Stats { damage = 18f, cooldown = 0.12f };
                 case WeaponId.Gatling: return new Stats { damage = 15f, cooldown = 0.07f };
                 case WeaponId.RocketPods: return new Stats { damage = 72f, cooldown = 0.28f };

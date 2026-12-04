@@ -12,9 +12,9 @@ namespace RobotArena
         public Slot slot = Slot.Primary;
         public Transform[] muzzles = new Transform[0];
         public float cooldown = 1f;
-        [Tooltip("How far (degrees) shots may bend from the barrel toward the aim point.")]
+        [Tooltip("Unused since the gunnery rework: shots never bend toward targets.")]
         public float aimAssist = 8f;
-        [Tooltip("Random inaccuracy in degrees (used to make enemies miss sometimes).")]
+        [Tooltip("Extra random inaccuracy in degrees on top of the aiming circle.")]
         public float spread;
         public Color color = new Color(1f, 0.6f, 0.2f);
 
@@ -66,13 +66,92 @@ namespace RobotArena
         protected virtual void Update()
         {
             TickMagazine();
-            if (Triggered && IsReady && !TurretStillSwinging())
+            if (Triggered && IsReady)
             {
                 lastFire = Time.time;
                 if (owner != null) owner.DropShield();
                 Fire();
                 UseRound();
             }
+        }
+
+        // =====================================================================
+        // Aiming circle
+        // =====================================================================
+
+        Gunnery.Spec gun;
+        bool gunKnown;
+        float dispersion = -1f;
+        Vector3 lastGunFwd;
+        bool hasLastGunFwd;
+        float swingRate;
+
+        /// <summary>How this gun aims (accuracy, settle time, shell speed).</summary>
+        public Gunnery.Spec Gun
+        {
+            get
+            {
+                if (!gunKnown) { gun = Gunnery.For(this); gunKnown = true; }
+                return gun;
+            }
+        }
+
+        /// <summary>Radius of the aiming circle now, in degrees. Shots land inside it.</summary>
+        public float Dispersion => dispersion < 0f ? Gun.max * 0.5f : dispersion;
+        /// <summary>0 = wide open, 1 = fully aimed.</summary>
+        public float Aimed01 => Gun.None ? 1f : Mathf.Clamp01(1f - (Dispersion - Gun.aimed) / Mathf.Max(0.01f, Gun.max * 0.35f));
+        /// <summary>Seconds until the next shot can go (reload or magazine).</summary>
+        public float ReloadLeft => Reloading ? Mathf.Max(0f, reloadEnd - Time.time) : Mathf.Max(0f, lastFire + Cooldown - Time.time);
+
+        protected virtual void Start()
+        {
+            // The main gun tells the turret how fast its shells fly, so it elevates for range.
+            if (slot == Slot.Primary && turret != null && !Gun.None)
+            {
+                turret.projectileSpeed = Gun.speed;
+                turret.compensateGravity = Gun.gravity;
+            }
+        }
+
+        /// <summary>
+        /// The circle opens up while the robot walks or drives, while its guns swing (turning,
+        /// tracking, the sway of a stride) and with each shot, then shrinks back when it holds
+        /// steady. Same for the player and the AI.
+        /// </summary>
+        void LateUpdate()
+        {
+            var g = Gun;
+            if (g.None) return;
+            float dt = Time.deltaTime;
+            if (dt <= 0f) return;
+            Vector3 fwd = turret != null ? turret.GunForward : transform.forward;
+            if (hasLastGunFwd)
+            {
+                float rate = Vector3.Angle(lastGunFwd, fwd) / dt;
+                swingRate = Mathf.Lerp(swingRate, rate, 1f - Mathf.Exp(-12f * dt));
+            }
+            lastGunFwd = fwd;
+            hasLastGunFwd = true;
+            float speed = 0f;
+            if (body != null)
+            {
+                Vector3 v = Compat.GetVelocity(body);
+                speed = new Vector2(v.x, v.z).magnitude;
+            }
+            // A giant's stride rocks the guns a little even when it stands: ignore tiny sway.
+            float swing = Mathf.Max(0f, swingRate - 4f);
+            float wanted = Mathf.Min(g.max, g.aimed + g.move * Mathf.Max(0f, speed - 0.6f) + g.swing * swing);
+            if (dispersion < 0f) dispersion = g.max * 0.5f;
+            if (wanted > dispersion) dispersion = Mathf.Lerp(dispersion, wanted, 1f - Mathf.Exp(-14f * dt));
+            else dispersion = wanted + (dispersion - wanted) * Mathf.Exp(-3f / Mathf.Max(0.2f, g.aimTime) * dt);
+        }
+
+        /// <summary>Each shot kicks the aim open.</summary>
+        protected void Bloom(float k = 1f)
+        {
+            var g = Gun;
+            if (g.None) return;
+            dispersion = Mathf.Min(g.max, Dispersion + g.shot * k);
         }
 
         protected virtual void OnEnable() { Ammo = magazine; reloadEnd = -1f; reloadPending = false; }
@@ -116,28 +195,6 @@ namespace RobotArena
 
         protected abstract void Fire();
 
-        /// <summary>
-        /// Player only: while the guns are still swinging onto a locked enemy,
-        /// wait instead of spraying shots into the scenery.
-        /// </summary>
-        bool TurretStillSwinging()
-        {
-            if (slot != Slot.Primary || !IsPlayer || turret == null || turret.Target == null || muzzles.Length == 0 || muzzles[0] == null)
-            {
-                waitingSince = -1f;
-                return false;
-            }
-            // Only guns that swing with the turret wait. Missile tubes and mortar
-            // racks are fixed to the hull and guide their shots themselves.
-            Transform aimed = turret.pitchPivot != null ? turret.pitchPivot : turret.yawPivot;
-            if (aimed == null || !muzzles[0].IsChildOf(aimed)) return false;
-            if (turret.AimError(muzzles[0]) <= 25f) { waitingSince = -1f; return false; }
-            // Never hold fire for long, whatever the geometry.
-            if (waitingSince < 0f) waitingSince = Time.time;
-            return Time.time - waitingSince < 0.4f;
-        }
-
-        float waitingSince = -1f;
 
         protected Transform NextMuzzle()
         {
@@ -147,15 +204,22 @@ namespace RobotArena
             return m != null ? m : transform;
         }
 
+        /// <summary>
+        /// Where a shot from this muzzle goes: along the guns as they point now (they may
+        /// still be swinging toward the crosshair), converging on the range they are set to,
+        /// scattered inside the aiming circle. No bending toward targets: a bad aim misses.
+        /// </summary>
         protected Vector3 AimDirection(Transform muzzle)
         {
             Vector3 dir = muzzle.forward;
             if (turret != null)
             {
-                Vector3 wanted = (turret.AimPoint - muzzle.position).normalized;
-                float bend = IsPlayer ? Mathf.Max(aimAssist, 25f) : aimAssist;
-                dir = Vector3.RotateTowards(muzzle.forward, wanted, bend * Mathf.Deg2Rad, 0f).normalized;
+                Vector3 p = turret.GunOrigin + turret.GunForward * turret.GunRange;
+                Vector3 to = p - muzzle.position;
+                // A muzzle right at (or past) the convergence point just fires along the guns.
+                dir = to.sqrMagnitude > 4f && Vector3.Dot(to, turret.GunForward) > 0f ? to.normalized : turret.GunForward;
             }
+            if (!Gun.None) dir = Gunnery.Scatter(dir, Dispersion);
             if (spread > 0f)
                 dir = Quaternion.AngleAxis(Random.Range(-spread, spread), Random.onUnitSphere) * dir;
             return dir.normalized;
@@ -171,7 +235,7 @@ namespace RobotArena
         /// <summary>Raycast that skips the owner's own colliders.</summary>
         protected bool HitScan(Vector3 from, Vector3 dir, float range, out RaycastHit hit)
         {
-            return GroundProbe.Cast(from, dir, range, body, out hit);
+            return Gunnery.Cast(from, dir, range, body, out hit);
         }
     }
 }

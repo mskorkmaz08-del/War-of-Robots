@@ -3,9 +3,11 @@ using UnityEngine;
 namespace RobotArena
 {
     /// <summary>
-    /// Finds the nearest enemy in front of the robot and swings the upper body
-    /// (yaw) and gun arms (pitch) toward it, leading moving targets.
-    /// Auto-aim keeps the game playable on a phone.
+    /// Swings the upper body (yaw) and gun arms (pitch) toward the aim point at their own
+    /// speed. The player aims by hand: the aim point is whatever sits under the crosshair,
+    /// the guns elevate for the range when their shells drop, and nothing leads or locks on
+    /// for you. AI pilots aim at their chosen enemy like a person would: they lead it as best
+    /// they can and their aim wanders and settles while they hold it.
     /// </summary>
     public class Turret : MonoBehaviour, IDisableOnDeath
     {
@@ -21,10 +23,10 @@ namespace RobotArena
         public float range = 260f;
         [Tooltip("Half-angle in front of the hull where targets are picked up.")]
         public float acquireCone = 80f;
-        [Tooltip("Speed of the main gun's projectile, used to lead targets. 0 = instant.")]
+        [Tooltip("Speed of the main gun's projectile, used to elevate for range (and by AI to lead). 0 = instant.")]
         public float projectileSpeed;
         public bool compensateGravity;
-        [Tooltip("Player robots aim where this camera looks, locking onto enemies near the crosshair.")]
+        [Tooltip("Player robots aim where this camera looks.")]
         public FollowCamera aimCamera;
         public float crosshairLockAngle = 13f;
 
@@ -32,10 +34,24 @@ namespace RobotArena
         public bool netControlled;
         public Vector3 netAim;
 
+        /// <summary>
+        /// Player: the enemy under the crosshair (homing specials lock onto it, the HUD reads
+        /// it out). AI: the enemy it is shooting at.
+        /// </summary>
         public Damageable Target { get; private set; }
         /// <summary>AI robots: the enemy the pilot chose. The turret tracks it whichever way the hull faces.</summary>
         public Damageable preferred;
+        /// <summary>The point being aimed at (under the crosshair, or the AI's chosen spot).</summary>
         public Vector3 AimPoint { get; private set; }
+        /// <summary>Where the guns point to reach the aim point (above it when shells drop).</summary>
+        public Vector3 GunAimPoint { get; private set; }
+
+        /// <summary>Where the guns pivot.</summary>
+        public Vector3 GunOrigin => pitchPivot != null ? pitchPivot.position : yawPivot != null ? yawPivot.position : transform.position;
+        /// <summary>The way the guns actually point right now (they lag behind the crosshair).</summary>
+        public Vector3 GunForward => pitchPivot != null ? pitchPivot.forward : yawPivot != null ? yawPivot.forward : transform.forward;
+        /// <summary>The range the guns are set to: shots from the arms converge there.</summary>
+        public float GunRange { get; private set; } = 150f;
 
         Damageable self;
         float retargetTimer;
@@ -45,56 +61,58 @@ namespace RobotArena
         float lastHullYaw;
         bool hasHullYaw;
 
+        // AI aim: how well this pilot leads, and an error that wanders and settles.
+        float leadSkill = 0.85f;
+        float aimError = 1.6f;
+        Damageable errorFor;
+        Vector3 noiseSeed;
+
         void Awake()
         {
             self = GetComponent<Damageable>();
+            leadSkill = Random.Range(0.55f, 1.05f);
+            noiseSeed = new Vector3(Random.value, Random.value, Random.value) * 100f;
         }
 
         void Update()
         {
             retargetTimer -= Time.deltaTime;
+            Vector3 origin = GunOrigin;
             if (netControlled)
             {
                 Target = null;
                 retargetTimer = 1f;
-            }
-            else if (aimCamera == null && preferred != null && !preferred.IsDead)
-            {
-                Target = preferred;
-            }
-            else if (retargetTimer <= 0f || Target == null || Target.IsDead)
-            {
-                retargetTimer = aimCamera != null ? 0.1f : 0.3f;
-                Target = aimCamera != null ? FindTargetNearCrosshair() : FindTarget();
-            }
-
-            Vector3 origin = pitchPivot != null ? pitchPivot.position : transform.position;
-            if (netControlled) AimPoint = netAim;
-            else if (Target != null)
-            {
-                Vector3 aim = Target.Center;
-                if (projectileSpeed > 0f)
-                {
-                    float t = Vector3.Distance(origin, aim) / projectileSpeed;
-                    Vector3 v = Target.Body != null ? Compat.GetVelocity(Target.Body) : Vector3.zero;
-                    aim += v * t * 0.85f;
-                    if (compensateGravity) aim += Vector3.up * 0.5f * Physics.gravity.magnitude * t * t;
-                }
-                AimPoint = aim;
+                AimPoint = netAim;
             }
             else if (aimCamera != null)
             {
-                // Aim at whatever is under the crosshair.
-                Ray ray = aimCamera.AimRay;
-                AimPoint = GroundProbe.Cast(ray.origin, ray.direction, 600f, self != null ? self.Body : null, out RaycastHit hit)
-                    ? hit.point
-                    : ray.origin + ray.direction * 600f;
+                AimByHand();
             }
             else
             {
-                Vector3 flatForward = Vector3.ProjectOnPlane(transform.forward, Vector3.up).normalized;
-                AimPoint = origin + flatForward * 120f;
+                if (preferred != null && !preferred.IsDead) Target = preferred;
+                else if (retargetTimer <= 0f || Target == null || Target.IsDead)
+                {
+                    retargetTimer = 0.3f;
+                    Target = FindTarget();
+                }
+                if (Target != null) AimPoint = PilotAim(Target, origin);
+                else
+                {
+                    Vector3 flatForward = Vector3.ProjectOnPlane(transform.forward, Vector3.up).normalized;
+                    AimPoint = origin + flatForward * 120f;
+                }
             }
+
+            // Shells that drop need the guns raised for the range.
+            GunAimPoint = AimPoint;
+            float dist = Vector3.Distance(origin, AimPoint);
+            if (compensateGravity && projectileSpeed > 0f && dist > 5f)
+            {
+                Vector3 launch = GrenadeLauncher.Ballistic(origin, AimPoint, projectileSpeed);
+                GunAimPoint = origin + launch.normalized * dist;
+            }
+            GunRange = Mathf.Clamp(dist, 20f, 1200f);
 
             if (yawPivot != null)
             {
@@ -104,7 +122,7 @@ namespace RobotArena
                 float hullYaw = Mathf.Atan2(hullFwd.x, hullFwd.z) * Mathf.Rad2Deg;
                 if (hasHullYaw) yaw = Mathf.Clamp(Mathf.DeltaAngle(0f, yaw - Mathf.DeltaAngle(lastHullYaw, hullYaw)), -maxYaw, maxYaw);
                 lastHullYaw = hullYaw; hasHullYaw = true;
-                Vector3 local = transform.InverseTransformDirection(AimPoint - yawPivot.position);
+                Vector3 local = transform.InverseTransformDirection(GunAimPoint - yawPivot.position);
                 float wantedYaw = Mathf.Clamp(Mathf.Atan2(local.x, local.z) * Mathf.Rad2Deg, -maxYaw, maxYaw);
                 yaw = Mathf.MoveTowardsAngle(yaw, wantedYaw, yawSpeed * Time.deltaTime);
                 // Hit flinch: a damped spring that rocks the upper body and settles back.
@@ -116,7 +134,7 @@ namespace RobotArena
             if (pitchPivot != null)
             {
                 Transform space = yawPivot != null ? yawPivot : transform;
-                Vector3 local = space.InverseTransformDirection(AimPoint - pitchPivot.position);
+                Vector3 local = space.InverseTransformDirection(GunAimPoint - pitchPivot.position);
                 float wantedPitch = -Mathf.Atan2(local.y, new Vector2(local.x, local.z).magnitude) * Mathf.Rad2Deg;
                 wantedPitch = Mathf.Clamp(wantedPitch, -maxPitch, -minPitch);
                 pitch = Mathf.MoveTowardsAngle(pitch, wantedPitch, pitchSpeed * Time.deltaTime);
@@ -132,58 +150,76 @@ namespace RobotArena
             flinchVel += kick;
         }
 
-        /// <summary>Angle in degrees between where a muzzle points and the aim point.</summary>
+        /// <summary>Angle in degrees between where the guns point and where they need to point.</summary>
         public float AimError(Transform muzzle)
         {
-            if (muzzle == null) return 180f;
-            return Vector3.Angle(muzzle.forward, AimPoint - muzzle.position);
+            return Vector3.Angle(GunForward, GunAimPoint - GunOrigin);
         }
 
-        /// <summary>The enemy closest to the centre of the screen, if any is near it.</summary>
-        Damageable FindTargetNearCrosshair()
+        /// <summary>
+        /// The player: aim at whatever is under the crosshair, near or far. The enemy under it
+        /// (or right beside it, legs included) becomes the target for homing specials and the
+        /// HUD readout. Nothing pulls the view or the guns onto anyone.
+        /// </summary>
+        void AimByHand()
         {
-            Damageable best = null;
-            float bestAngle = crosshairLockAngle;
             Ray ray = aimCamera.AimRay;
-            // Sticky lock: keep the current enemy while it stays fairly near the
-            // crosshair, so strafing or backing up doesn't flick the aim elsewhere.
-            Damageable current = Target;
-            if (current != null && !current.IsDead && Vector3.Distance(current.Center, transform.position) <= range)
+            Damageable under = null;
+            if (Gunnery.Cast(ray.origin, ray.direction, 1500f, self != null ? self.Body : null, out RaycastHit hit))
             {
-                float a = CrosshairAngle(ray, current);
-                if (a < crosshairLockAngle * 2.2f)
+                AimPoint = hit.point;
+                under = hit.collider.GetComponentInParent<Damageable>();
+                if (under != null && (under.IsDead || under == self || (self != null && under.team == self.team))) under = null;
+            }
+            else AimPoint = ray.origin + ray.direction * 1500f;
+
+            if (under == null)
+            {
+                // The crosshair over a walker's legs (which have no armour box) still counts.
+                float best = 0f;
+                float maxDist = Vector3.Distance(ray.origin, AimPoint) + 10f;
+                foreach (var d in Damageable.All)
                 {
-                    best = current;
-                    bestAngle = Mathf.Min(bestAngle, a) - 5f; // others must be clearly closer
-                    keepLockUntil = Time.time + 0.6f;
-                }
-                else if (Time.time < keepLockUntil)
-                {
-                    // Briefly slid off (a sharp step or a jolt): hold the lock a moment
-                    // unless another enemy is right under the crosshair.
-                    best = current;
+                    if (d == null || d == self || d.IsDead || (self != null && d.team == self.team)) continue;
+                    Vector3 to = d.Center - ray.origin;
+                    float dist = to.magnitude;
+                    if (dist > maxDist || dist > 1500f) continue;
+                    float off = Vector3.Angle(ray.direction, to) - Mathf.Atan2(d.size * 2.2f, dist) * Mathf.Rad2Deg;
+                    if (off < best) { best = off; under = d; }
                 }
             }
-            foreach (var d in Damageable.All)
+            if (under != null)
             {
-                if (d == null || d == self || d.IsDead || d == current) continue;
-                if (self != null && d.team == self.team) continue;
-                if (Vector3.Distance(d.Center, transform.position) > range) continue;
-                float angle = CrosshairAngle(ray, d);
-                if (angle < bestAngle)
-                {
-                    bestAngle = angle;
-                    best = d;
-                }
+                Target = under;
+                keepLockUntil = Time.time + 0.35f;
             }
-            return best;
+            else if (Target != null && (Target.IsDead || Time.time > keepLockUntil)) Target = null;
         }
 
-        static float CrosshairAngle(Ray ray, Damageable d)
+        /// <summary>
+        /// Where an AI pilot aims: the enemy's centre, led by its own guess of the shell's
+        /// flight time, plus an error that wanders and shrinks while it holds the same enemy
+        /// (and grows while it walks).
+        /// </summary>
+        Vector3 PilotAim(Damageable t, Vector3 origin)
         {
-            // Big robots are easier to lock: allow a wider angle when they're close.
-            Vector3 to = d.Center - ray.origin;
-            return Vector3.Angle(ray.direction, to) - Mathf.Atan2(d.size * 6f, to.magnitude) * Mathf.Rad2Deg;
+            if (t != errorFor) { errorFor = t; aimError = 1.6f; }
+            float mySpeed = self != null && self.Body != null ? Compat.GetVelocity(self.Body).magnitude : 0f;
+            float settle = 0.3f + mySpeed * 0.05f;
+            aimError = Mathf.MoveTowards(aimError, settle, Time.deltaTime * 0.55f);
+            Vector3 aim = t.Center;
+            if (projectileSpeed > 0f)
+            {
+                float time = Vector3.Distance(origin, aim) / projectileSpeed;
+                Vector3 v = t.Body != null ? Compat.GetVelocity(t.Body) : Vector3.zero;
+                aim += v * time * leadSkill;
+            }
+            float tt = Time.time * 0.45f;
+            Vector3 wander = new Vector3(
+                Mathf.PerlinNoise(noiseSeed.x, tt) - 0.5f,
+                (Mathf.PerlinNoise(noiseSeed.y, tt) - 0.5f) * 0.7f,
+                Mathf.PerlinNoise(noiseSeed.z, tt) - 0.5f) * 2f;
+            return aim + wander * t.size * 3f * aimError * 0.6f;
         }
 
         Damageable FindTarget()

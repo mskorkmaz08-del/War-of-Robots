@@ -34,9 +34,10 @@ namespace RobotArena
     }
 
     /// <summary>
-    /// Plays recorded sound effects (CC0 recordings from Freesound, see CREDITS.md) stored
-    /// in Resources/Audio. Each effect has a few variations picked at random so repeated
-    /// shots and footsteps don't sound identical. One-shots go through a pool of 3D sources.
+    /// Plays recorded sound effects (CC0 / CC BY recordings from Freesound, see CREDITS.md)
+    /// stored in Resources/Audio. Each effect has a few variations picked at random so
+    /// repeated shots and footsteps don't sound identical. One-shots go through a pool of
+    /// 3D sources. Effects not in Files are silent.
     /// </summary>
     public class GameAudio : MonoBehaviour
     {
@@ -44,36 +45,14 @@ namespace RobotArena
 
         static GameAudio instance;
 
-        // Which files make up each effect. Empty = deliberately silent.
-        static readonly Dictionary<Sfx, string[]> Files = new Dictionary<Sfx, string[]>
-        {
-            { Sfx.Footstep, new[] { "footstep_0", "footstep_1", "footstep_2", "footstep_3", "footstep_4" } },
-            { Sfx.Servo, new[] { "servo_0", "servo_1" } },
-            { Sfx.Cannon, new[] { "cannon_0", "cannon_1", "cannon_2", "cannon_3" } },
-            { Sfx.Explosion, new[] { "explosion_0", "explosion_1", "explosion_2" } },
-            { Sfx.BigExplosion, new[] { "bigexplosion_0", "bigexplosion_1" } },
-            { Sfx.MissileLaunch, new[] { "missile_0", "missile_1" } },
-            { Sfx.Laser, new[] { "laser_0", "laser_1" } },
-            { Sfx.RailCharge, new[] { "railcharge_0" } },
-            { Sfx.RailFire, new[] { "railfire_0", "railfire_1" } },
-            { Sfx.MetalHit, new[] { "metalhit_0", "metalhit_1", "metalhit_2", "metalhit_3" } },
-            { Sfx.Landing, new[] { "landing_0", "landing_1" } },
-            { Sfx.UiClick, new[] { "ui_click" } },
-            { Sfx.Debris, new[] { "debris_0", "debris_1", "debris_2" } },
-            { Sfx.Whoosh, new[] { "boost_0" } },
-            { Sfx.Alarm, new string[0] }, // the old warning beeps are gone: dying robots no longer beep
-            { Sfx.Stomp, new[] { "stomp_0", "stomp_1", "stomp_2", "stomp_3", "stomp_4" } },
-            { Sfx.LockOn, new string[0] },
-            { Sfx.Victory, new[] { "victory" } },
-            { Sfx.Defeat, new[] { "defeat" } },
-            { Sfx.HitTaken, new[] { "metalhit_0", "metalhit_1", "metalhit_3" } },
-            { Sfx.Sizzle, new[] { "zap_0", "zap_1" } },
-            { Sfx.Confirm, new[] { "deploy_boom" } },
-            { Sfx.Gatling, new string[0] }, // the gatling uses a continuous loop instead
-            { Sfx.Tesla, new[] { "tesla_0" } },
-            { Sfx.Hiss, new[] { "hiss_0" } },
-            { Sfx.FlameStart, new[] { "flame_start" } },
-        };
+        // Which files make up each effect. Every old effect was removed on 2026-12-04 at
+        // Mustafa's request; sounds come back one event at a time, only after he has
+        // listened to them and picked one. An effect with no files is silent.
+        static readonly Dictionary<Sfx, string[]> Files = new Dictionary<Sfx, string[]>();
+
+        // Every file that exists in Resources/Audio. Anything else is silent without a load
+        // attempt (no "missing sound" warnings while effects are still being chosen).
+        static readonly HashSet<string> Available = new HashSet<string> { "music_menu" };
 
         readonly Dictionary<Sfx, AudioClip[]> clips = new Dictionary<Sfx, AudioClip[]>();
         static readonly Dictionary<string, AudioClip> loops = new Dictionary<string, AudioClip>();
@@ -137,6 +116,7 @@ namespace RobotArena
 
         static AudioClip Load(string name)
         {
+            if (!Available.Contains(name)) return null;
             var c = Resources.Load<AudioClip>("Audio/" + name);
             if (c == null) Debug.LogWarning("Missing sound: " + name);
             return c;

@@ -88,6 +88,10 @@ def ground(X, Z):
     town = town * (1 - tb) + plat * tb
     bay_beach = np.where(X > 131.0, 0.6 + d * 0.07, town)                 # round the sides of the bay the quay gives way to shingle
     town = np.where((X > 131.0) & (a > 115.0), np.minimum(bay_beach, town), town)
+    # harbour basin: deep enough to moor the boats against the quay wall (x = 131.5), still wadeable
+    q = smooth(131.0, 133.0, X) * (1 - smooth(108.0, 124.0, a))
+    basin = np.minimum(seabed(X, Z, np.minimum(d, -30.0)), -3.0 + 0.3 * noise(X, Z, 0.05, 7.3))
+    town = town * (1 - q) + basin * q
     H = np.where(land, H * (1 - tw) + town * tw, H * (1 - tw) + np.minimum(H, seabed(X, Z, d)) * tw)
     # breakwaters: rubble mounds closing the bay, harbour mouth in the middle
     for p in breakwaters():

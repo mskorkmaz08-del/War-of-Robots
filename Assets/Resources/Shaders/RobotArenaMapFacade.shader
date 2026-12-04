@@ -73,7 +73,11 @@ Shader "RobotArena/MapFacade"
             isWall = max(isWall, step(0.5, abs(n.y)));
             half r = Hash(cell + floor(p.xz * 0.01));
             half intact = step(broken, r);
-            half3 glass = lerp(half3(0, 0, 0), _Glass.rgb, intact);
+            // Behind intact glass: a dim room, some with pale blinds drawn; broken = dark hole.
+            half r2 = Hash(cell * 1.7 + 3.1 + floor(p.xz * 0.01));
+            half3 room = lerp(half3(0.012, 0.012, 0.011), half3(0.05, 0.045, 0.04), r2);
+            room = lerp(room, half3(0.16, 0.15, 0.13), step(0.86, r2));
+            half3 glass = lerp(half3(0, 0, 0), lerp(room, _Glass.rgb, 0.35), intact);
             // Recessed look: the window's edge is darker, the reveal shadowed.
             float2 e = min(f - m, size - m - f);
             half edge = saturate(min(e.x, e.y) / 0.25);
@@ -98,7 +102,10 @@ Shader "RobotArena/MapFacade"
 
             o.Albedo = FromLin(c) * lerp(1, detail, isWall);
             o.Metallic = 0;
-            o.Smoothness = lerp(lerp(0.2, 0.92, intact), 0.15, isWall);
+            // Dirty, slightly rough glass with the frame and reveal shading it: a soft sky sheen
+            // instead of a mirror (a mirror of the sky photo makes the glass look see-through).
+            o.Smoothness = lerp(lerp(0.2, 0.62, intact), 0.15, isWall);
+            o.Occlusion = lerp(0.35, 1, isWall);
             o.Alpha = 1;
         }
         ENDCG

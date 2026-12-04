@@ -1300,11 +1300,11 @@ for k, p in enumerate(C.breakwaters()):
     armour_line(p, 40 + k)
 
 
-def hull(x, z, rot, seed, Ln=18.0, B=5.2, D=2.1, S=2.0, paint=None, wheel=True):
+def hull(x, z, rot, seed, Ln=18.0, B=5.2, D=2.1, S=2.0, paint=None, wheel=True, heel=0.0, zoff=0.0, pitch=0.0):
     """Fishing boat: a lofted hull (antifouling below the waterline), deck, bulwarks, wheelhouse, mast, gantry, nets."""
     rr = random.Random(seed)
     paint = paint or rr.choice(BOATC)
-    T = _xf((x, z, 0.0), (0, 0, rot), (1, 1, 1))
+    T = _xf((x, z, zoff), (pitch, heel, rot), (1, 1, 1))
     secs = []
     for t in np.linspace(0, 1, 14):
         hb = B / 2 * (1 - (max(0, t - 0.55) / 0.45) ** 1.8) * (0.86 + 0.14 * math.sin(min(t, 0.55) / 0.55 * math.pi / 2))
@@ -1541,7 +1541,7 @@ print('village', round(time.time() - t0, 1), flush=True)
 
 # =========================================================== the hillside: retaining walls, stairs, lanes, gardens
 t0 = time.time()
-TRACK = [np.array([(p_[0], p_[1]) for p_ in rp]) for rp in C.ramps()[2:4]]
+TRACK = [np.array([(p_[0], p_[1]) for p_ in rp]) for rp in C.ramps()]
 WALLS_D = C.hill_levels()
 WALLS_AB = []
 _dd = np.linspace(C.HILL_D0, C.HILL_D0 + C.HILL_RUN, 40000)
@@ -1604,17 +1604,20 @@ for sg in (1, -1):
             xm, _ = cpt(zm, dmid)
             if near_track(xm, zm) < 8.0:
                 continue
-            lo = gh(*cpt(zm, da - 2.0))
-            hi = gh(*cpt(zm, db + 2.0))
+            lo = gh(*cpt(zm, da - 3.0))
+            hi = gh(*cpt(zm, db + 2.6))
             if hi - lo < 1.5:
                 continue
-            T = (db - da + 2.4) / kk
-            x0, _ = cpt(z0, dmid)
-            x1, _ = cpt(z1, dmid)
-            wall_run(GRANITE, x0, z0, x1, z1, lo - 0.6, hi + 0.04, T)
+            # the wall fills the terrain step from just seaward of its foot to the edge of the terrace above;
+            # its top stays just under the lane surface so the lane paving runs right up to the parapet
+            d0w, d1w = da - 2.1, db + 2.1          # covers the 2 m terrain-grid ramp either side
+            T = (d1w - d0w) / kk
+            x0, _ = cpt(z0, (d0w + d1w) / 2)
+            x1, _ = cpt(z1, (d0w + d1w) / 2)
+            wall_run(GRANITE, x0, z0, x1, z1, lo - 0.6, hi - 0.03, T)
             # parapet on the seaward edge of the wall top, broken where the public stair arrives
             if abs(a + 1.0 - C.STAIRS_Z) > 1.8:
-                dp = da - 1.2 + 0.3 * kk
+                dp = d0w + 0.3 * kk
                 xp0, _ = cpt(z0, dp)
                 xp1, _ = cpt(z1, dp)
                 wall_run(GRANITE, xp0, z0, xp1, z1, hi - 0.1, hi + 0.95, 0.5)
@@ -1626,10 +1629,10 @@ for sg in (1, -1):
         # the public stair: a flight straight up the face of every wall at STAIRS_Z
         zst = C.STAIRS_Z * sg
         tx, r, kk = frame(zst)
-        lo = gh(*cpt(zst, da - 2.0))
-        hi = gh(*cpt(zst, db + 2.0))
+        lo = gh(*cpt(zst, da - 3.0))
+        hi = gh(*cpt(zst, db + 2.6))
         run = (hi - lo) / 0.18 * 0.3
-        fx, fz = cpt(zst, da - 1.2)
+        fx, fz = cpt(zst, da - 2.1)
         fx, fz = fx + math.cos(r) * run, fz + math.sin(r) * run          # foot of the flight, out on the terrace below
         flight(fx, fz, r + math.pi, None, lo, hi, width=2.6)
         # side flights along the wall face, Naples-style scalette, two per wall per side
@@ -1638,12 +1641,12 @@ for sg in (1, -1):
             if abs(abs(zf) - C.STAIRS_Z) < 14 or float(C.village_t(zf)) < 0.8:
                 continue
             tx, r, kk = frame(zf)
-            px, pz = cpt(zf, da - 1.2)
+            px, pz = cpt(zf, da - 2.1)
             if near_track(px, pz) < 14:
                 continue
             px, pz = px + math.cos(r) * 1.3, pz + math.sin(r) * 1.3
-            lo = gh(*cpt(zf, da - 2.0))
-            hi = gh(*cpt(zf, db + 2.0))
+            lo = gh(*cpt(zf, da - 3.0))
+            hi = gh(*cpt(zf, db + 2.6))
             ang = r + math.pi / 2 * (1 if (k_ + m_) % 2 else -1)
             flight(px, pz, ang, None, lo, hi, width=1.6)
 print('hill walls', nw, round(time.time() - t0, 1), flush=True)
@@ -1941,14 +1944,15 @@ def tractor(x, z, rot, seed):
         cyl_l(T, TYRE, (1.5, e * 0.7, 0.5), (1.5, e * 1.05, 0.5), 0.5, 14)
 
 
-tractor(C.FARM[0] + 8, C.FARM[1] - 4, 0.7, 1)
-for k in range(8):                                             # stacked bales by the barn
-    x_, z_ = C.FARM[0] - 30 + (k % 4) * 1.6, C.FARM[1] - 34 + (k // 4) * 0.0
-    g1 = gh(x_, z_)
-    cyl(STRAW, (x_, z_ - 0.65, g1 + 0.78 + (k // 4) * 1.5), (x_, z_ + 0.65, g1 + 0.78 + (k // 4) * 1.5), 0.78, 14)
-blob(DARK, (C.FARM[0] + 40, C.FARM[1] - 40, gh(C.FARM[0] + 40, C.FARM[1] - 40) - 0.4), (5, 3.5, 1.6), 71, sub=2, amp=0.35)
+tractor(C.FARM[0] + 10, C.FARM[1] - 6, 0.7, 1)
+for sg_ in (1, -1):
+    for k in range(8):                                         # stacked bales beside the yard
+        x_, z_ = C.FARM[0] - 8 + (k % 4) * 1.6, (C.FARM[1] + 47) * sg_
+        g1 = gh(x_, z_)
+        cyl(STRAW, (x_, z_ - 0.65, g1 + 0.78 + (k // 4) * 1.5), (x_, z_ + 0.65, g1 + 0.78 + (k // 4) * 1.5), 0.78, 14)
+    blob(DARK, (C.FARM[0] + 50, 44 * sg_, gh(C.FARM[0] + 50, 44 * sg_) - 0.4), (5, 3.5, 1.6), 71, sub=2, amp=0.35)
 for e in range(3):
-    x_, z_ = C.FARM[0] + 30 + e * 3, C.FARM[1] + 28
+    x_, z_ = C.FARM[0] + 46 + e * 3, C.FARM[1]
     g1 = gh(x_, z_)
     cube((x_, z_, g1 + 0.4), (2.6, 0.8, 0.7), GALV)
 
@@ -2033,6 +2037,589 @@ PINKF = leafy('thrift', (0.75, 0.35, 0.5))
 for (mx, mz, mr, mn) in ((-300, -95, 45, 9000), (-340, -40, 30, 3000), (0, -560, 60, 9000), (-14, -505, 30, 3000), (390, -410, 40, 7000), (360, -360, 30, 2500)):
     meadow(mx, mz, mr, mn if not LITE else mn // 6, int(mx * 7 + mz))
 print('detail', round(time.time() - t0, 1), flush=True)
+
+
+# =========================================================== cover across the open ground: base kit, tors, ruins, pillboxes, wrecks
+t0 = time.time()
+CONT = [wmat('cont%d' % k, c, 0.55, metal=0.4, salt=0.2, var=0.6) for k, c in enumerate(((0.38, 0.08, 0.04), (0.05, 0.16, 0.32), (0.1, 0.24, 0.14), (0.45, 0.3, 0.06), (0.34, 0.34, 0.32), (0.2, 0.08, 0.05)))]
+HESCO = wmat('hesco', (0.15, 0.13, 0.09), 0.9, streak=False, var=0.5)
+MESH = wmat('mesh', (0.3, 0.3, 0.28), 0.5, metal=0.6, streak=False)
+SANDB = wmat('sandbag', (0.42, 0.37, 0.27), 0.95, streak=False, var=0.4)
+OLIVEP = wmat('olivepaint', (0.12, 0.13, 0.07), 0.6, salt=0.1, var=0.5)
+TARP = wmat('tarp', (0.1, 0.16, 0.1), 0.8, streak=False, var=0.4)
+
+
+def loc(T, p):
+    return T(np.array([p], np.float32))[0]
+
+
+def drums(x, z, n, seed):
+    rr = random.Random(seed)
+    for k in range(n):
+        a_, d_ = rr.uniform(0, 6.28), rr.uniform(0, 1.6)
+        px, pz = x + math.cos(a_) * d_, z + math.sin(a_) * d_
+        g1 = gh(px, pz)
+        m_ = rr.choice((RUSTM, RUSTM, BLUEP, OLIVEP, RED))
+        if rr.random() < 0.2:                                # one knocked over
+            b_ = rr.uniform(0, 6.28)
+            cyl(m_, (px, pz, g1 + 0.3), (px + math.cos(b_) * 0.88, pz + math.sin(b_) * 0.88, g1 + 0.3), 0.3, 12)
+        else:
+            cyl(m_, (px, pz, g1 - 0.05), (px, pz, g1 + 0.88), 0.3, 12)
+            cyl(m_, (px, pz, g1 + 0.3), (px, pz, g1 + 0.34), 0.315, 12)
+
+
+def crates(x, z, n, seed):
+    rr = random.Random(seed)
+    for k in range(n):
+        px, pz = x + rr.uniform(-2, 2), z + rr.uniform(-2, 2)
+        s_ = rr.uniform(0.7, 1.3)
+        g1 = gh(px, pz)
+        cube((px, pz, g1 + s_ / 2 - 0.05 + (s_ if k % 4 == 3 else 0)), (s_ * 1.2, s_, s_), rr.choice((WOOD, WOODG, OLIVEP)), rot=(0, 0, rr.uniform(0, 3.14)))
+
+
+def container(T, c, rot, m_, open_=False):
+    """ISO 40 ft container in frame T: corrugated walls, corner castings, cargo doors with locking bars."""
+    L_, W_, H_ = 12.19, 2.44, 2.59
+    cx, cy, cz = c
+    box_l(T, m_, (cx, cy, cz + H_ / 2), (L_ - 0.1, W_ - 0.08, H_ - 0.1), (0, 0, rot))
+    ca, sa = math.cos(rot), math.sin(rot)
+    for t in np.arange(-L_ / 2 + 0.5, L_ / 2 - 0.4, 0.28):          # corrugations
+        for e in (-1, 1):
+            box_l(T, m_, (cx + ca * t - sa * e * (W_ / 2 - 0.02), cy + sa * t + ca * e * (W_ / 2 - 0.02), cz + H_ / 2), (0.14, 0.05, H_ - 0.25), (0, 0, rot))
+    for ex in (-1, 1):                                               # corner posts and rails
+        for ey in (-1, 1):
+            box_l(T, DARK if m_ is CONT[4] else m_, (cx + ca * ex * (L_ / 2 - 0.08) - sa * ey * (W_ / 2 - 0.08), cy + sa * ex * (L_ / 2 - 0.08) + ca * ey * (W_ / 2 - 0.08), cz + H_ / 2), (0.18, 0.18, H_), (0, 0, rot))
+        for ez in (0.06, H_ - 0.06):
+            box_l(T, m_, (cx + ca * ex * (L_ / 2 - 0.08), cy + sa * ex * (L_ / 2 - 0.08), cz + ez), (0.16, W_, 0.14), (0, 0, rot))
+    for ey in (-0.75, -0.3, 0.3, 0.75):                              # locking bars on the doors
+        p_ = (cx + ca * (L_ / 2 + 0.02) - sa * ey, cy + sa * (L_ / 2 + 0.02) + ca * ey)
+        cyl_l(T, GALV, (p_[0], p_[1], cz + 0.15), (p_[0], p_[1], cz + H_ - 0.15), 0.03, 6)
+
+
+def containers(x, z, rot, n, seed):
+    rr = random.Random(seed)
+    g0 = min(gh(x + dx, z + dz) for dx in (-7, 0, 7) for dz in (-7, 0, 7)) - 0.15
+    T = _xf((x, z, g0), (0, 0, math.radians(rot)), (1, 1, 1))
+    slots = [(0, 0, 0), (0, 2.55, 0), (0.6, 1.2, 2.59), (0, 5.4, 0), (-0.4, 4.0, 2.59)][:n + 2]
+    for k, (dx, dy, dz) in enumerate(slots):
+        container(T, (dx, dy, dz), rr.uniform(-0.04, 0.04), rr.choice(CONT))
+    p_ = loc(T, (8.5, 2.0, 0))
+    drums(p_[0], p_[1], 5, seed)
+    p_ = loc(T, (-8.0, 1.0, 0))
+    crates(p_[0], p_[1], 4, seed + 1)
+    # a fork-lift pallet stack and camouflage net draped off the top stack
+    for k in range(4):
+        box_l(T, WOODG, (7.2, -2.6, 0.08 + k * 0.15), (1.2, 1.0, 0.12))
+
+
+def hesco_ring(x, z, r, seed, gap=0.6):
+    rr = random.Random(seed)
+    g1 = gh(x, z)
+    n_ = int(2 * math.pi * r / 1.55)
+    for k in range(n_):
+        a_ = k / n_ * 2 * math.pi
+        if abs(((a_ + math.pi / 2) + math.pi) % (2 * math.pi) - math.pi) < gap:
+            continue                                              # entrance at the back
+        px, pz = x + math.cos(a_) * r, z + math.sin(a_) * r
+        for tier in range(2 if k % 3 else 1):
+            zb = gh(px, pz) - 0.2 + tier * 2.1
+            cube((px, pz, zb + 1.05), (1.5, 1.5, 2.1), HESCO, rot=(0, 0, a_))
+            for e in (-0.75, 0.75):                               # wire-mesh frame
+                for f_ in (-0.75, 0.75):
+                    q_ = (px + math.cos(a_) * e - math.sin(a_) * f_, pz + math.sin(a_) * e + math.cos(a_) * f_)
+                    cyl(MESH, (q_[0], q_[1], zb), (q_[0], q_[1], zb + 2.12), 0.025, 4)
+            cube((px, pz, zb + 2.08), (1.52, 1.52, 0.04), MESH, rot=(0, 0, a_))
+    # sandbag parapet stacked in front of the low bays
+    for k in range(int(n_ * 1.6)):
+        a_ = rr.uniform(-math.pi, math.pi)
+        if abs(((a_ + math.pi / 2) + math.pi) % (2 * math.pi) - math.pi) < gap + 0.3:
+            continue
+        px, pz = x + math.cos(a_) * (r - 1.6), z + math.sin(a_) * (r - 1.6)
+        cube((px, pz, gh(px, pz) + 0.2 + 0.3 * (k % 3)), (0.85, 0.45, 0.3), SANDB, rot=(rr.uniform(-0.1, 0.1), 0, a_ + math.pi / 2 + rr.uniform(-0.2, 0.2)))
+    crates(x + 1.5, z - 1.0, 3, seed + 3)
+    # a field gun under a tarp in the middle
+    cube((x, z, g1 + 1.0), (4.0, 2.2, 1.6), TARP, rot=(0, 0, 0.3))
+    cyl(GUNM, (x + 1.5, z + 0.5, g1 + 1.4), (x + 5.0, z + 1.6, g1 + 1.9), 0.12, 10)
+
+
+def fuel_tanks(x, z, n, seed):
+    g1 = min(gh(x + dx, z + dz) for dx in (-10, 10) for dz in (-10, 10))
+    for k in range(n):
+        zz = z + (k - (n - 1) / 2) * 5.0
+        for e in (-3.5, 0, 3.5):
+            cube((x + e, zz, g1 + 0.6), (0.6, 2.6, 1.4), CONC)
+        cyl(GALV, (x - 6, zz, g1 + 2.6), (x + 6, zz, g1 + 2.6), 1.6, 24)
+        for e in (-6.05, 6.05):
+            cyl(GALV, (x + e, zz, g1 + 2.6), (x + e * 1.03, zz, g1 + 2.6), 1.5, 24)
+        cyl(STEEL, (x, zz, g1 + 4.1), (x, zz, g1 + 4.6), 0.3, 8)
+        cyl(STEEL, (x - 4, zz - 1.2, g1 + 1.2), (x - 4, zz - 1.2, g1 + 0.2), 0.08, 6)
+    for (a_, b_, c_, d_) in ((-8.5, -n * 2.5 - 1.5, 8.5, -n * 2.5 - 1.5), (-8.5, n * 2.5 + 1.5, 8.5, n * 2.5 + 1.5), (-8.5, -n * 2.5 - 1.5, -8.5, n * 2.5 + 1.5), (8.5, -n * 2.5 - 1.5, 8.5, n * 2.5 + 1.5)):
+        wall_run(CONC, x + a_, z + b_, x + c_, z + d_, g1 - 0.4, g1 + 1.2, 0.4)        # bund wall
+    drums(x + 11, z, 6, seed)
+
+
+def lattice_mast(x, z, h, seed):
+    g1 = gh(x, z)
+    b0, b1 = 3.2, 0.6
+    corners = [(-1, -1), (1, -1), (1, 1), (-1, 1)]
+    P_ = lambda c, t: (x + c[0] * (b0 + (b1 - b0) * t) / 2, z + c[1] * (b0 + (b1 - b0) * t) / 2, g1 + t * h)
+    for c in corners:
+        cyl(GALV, P_(c, -0.01), P_(c, 1.0), 0.09, 6)
+    nseg = 14
+    for k in range(nseg):
+        t0_, t1_ = k / nseg, (k + 1) / nseg
+        for i in range(4):
+            a_, b_ = corners[i], corners[(i + 1) % 4]
+            cyl(GALV, P_(a_, t0_), P_(b_, t1_), 0.035, 4)
+            cyl(GALV, P_(b_, t0_), P_(a_, t1_), 0.035, 4)
+            cyl(GALV, P_(a_, t1_), P_(b_, t1_), 0.04, 4)
+    for k, (ht, ang) in enumerate(((0.8, 0.4), (0.65, 2.3), (0.72, 4.0))):      # microwave dishes and panels
+        px, pz = x + math.cos(ang) * 0.9, z + math.sin(ang) * 0.9
+        cyl(WHITE, (px, pz, g1 + ht * h), (px + math.cos(ang) * 0.5, pz + math.sin(ang) * 0.5, g1 + ht * h), 0.75, 16, r2=0.35)
+    for ang in (0.0, 2.1, 4.2):
+        cube((x + math.cos(ang) * 0.6, z + math.sin(ang) * 0.6, g1 + h * 0.93), (0.15, 0.4, 2.2), WHITE, rot=(0, 0, ang))
+    cyl(RED, (x, z, g1 + h), (x, z, g1 + h + 0.5), 0.15, 8)
+    # equipment cabin and fence
+    cube((x + 5, z - 1, g1 + 1.3), (4.0, 2.6, 2.6), CREAM)
+    cube((x + 5, z - 1, g1 + 2.66), (4.3, 2.9, 0.12), GALV)
+    for k in range(24):
+        a_ = k / 24 * 2 * math.pi
+        px, pz = x + 1.5 + math.cos(a_) * 8, z + math.sin(a_) * 8
+        cyl(GALV, (px, pz, gh(px, pz) - 0.2), (px, pz, gh(px, pz) + 2.2), 0.04, 5)
+
+
+def water_tower(x, z, seed):
+    g1 = gh(x, z)
+    hh = 16.0
+    for k in range(4):
+        a_ = k * math.pi / 2 + math.pi / 4
+        cyl(CONC, (x + math.cos(a_) * 4.2, z + math.sin(a_) * 4.2, g1 - 0.3), (x + math.cos(a_) * 2.6, z + math.sin(a_) * 2.6, g1 + hh), 0.45, 10)
+    for t in (0.33, 0.66):
+        for k in range(4):
+            a_, b_ = k * math.pi / 2 + math.pi / 4, (k + 1) * math.pi / 2 + math.pi / 4
+            rr_ = 4.2 + (2.6 - 4.2) * t
+            cyl(CONC, (x + math.cos(a_) * rr_, z + math.sin(a_) * rr_, g1 + t * hh), (x + math.cos(b_) * rr_, z + math.sin(b_) * rr_, g1 + t * hh), 0.3, 6)
+    cyl(CONC, (x, z, g1 + hh - 0.3), (x, z, g1 + hh + 0.3), 4.2, 28)
+    cyl(CONC, (x, z, g1 + hh + 0.3), (x, z, g1 + hh + 6.5), 4.0, 28)
+    cyl(CONC, (x, z, g1 + hh + 6.5), (x, z, g1 + hh + 7.6), 4.1, 28, r2=0.8)
+    for k in range(int((hh + 6.5) / 0.35)):                          # ladder up one leg
+        y_ = g1 + 0.3 + k * 0.35
+        cube((x + 4.3, z, y_), (0.06, 0.5, 0.04), GALV)
+    cyl(STEEL, (x + 4.33, z - 0.25, g1), (x + 4.33, z - 0.25, g1 + hh + 6.5), 0.03, 4)
+    cyl(STEEL, (x + 4.33, z + 0.25, g1), (x + 4.33, z + 0.25, g1 + hh + 6.5), 0.03, 4)
+
+
+def tor(x, z, rot, s, seed):
+    """Granite tor: stacked weathered slabs on a bedrock dome, clitter boulders scattered downslope."""
+    rr = random.Random(seed)
+    g1 = gh(x, z)
+    for k in range(3):                                               # the bedrock dome the stacks stand on
+        a_ = math.radians(rot) + k * 2.1
+        place_tree(ROCKC[(seed + k) % 6], x + math.cos(a_) * 3 * s * (k > 0), z + math.sin(a_) * 3 * s * (k > 0), (1.7 * s, 1.5 * s, 0.45 * s), rr.uniform(0, 6.28), sink=0.6)
+    for stack in range(rr.randint(2, 3)):
+        a_ = math.radians(rot) + stack * 2.2 + rr.uniform(-0.3, 0.3)
+        sx, sz = x + math.cos(a_) * 6.0 * s * (stack > 0), z + math.sin(a_) * 6.0 * s * (stack > 0)
+        zb = gh(sx, sz) - 0.3
+        for lvl in range(rr.randint(3, 4) - (stack > 0)):
+            w_ = s * rr.uniform(5.0, 7.0) * (1 - lvl * 0.12)
+            th = s * rr.uniform(2.2, 3.0)
+            place_tree(ROCKW[rr.randrange(6)], sx + rr.uniform(-0.5, 0.5), sz + rr.uniform(-0.5, 0.5), (w_ / 3.6, w_ / 4.0, th / 1.8),
+                       rr.uniform(0, 6.28), (rr.uniform(-0.06, 0.06), rr.uniform(-0.06, 0.06)), sink=0.0, base=zb)
+            zb += th * 1.15
+    for k in range(rr.randint(14, 22)):                              # clitter
+        a_, d_ = rr.uniform(0, 6.28), rr.uniform(9, 26) * s
+        px, pz = x + math.cos(a_) * d_, z + math.sin(a_) * d_
+        place_tree(ROCKW[rr.randrange(6)], px, pz, rr.uniform(0.35, 0.9) * s, rr.uniform(0, 6.28), (rr.uniform(-0.3, 0.3), rr.uniform(-0.3, 0.3)), sink=0.4)
+    for k in range(rr.randint(5, 9)):
+        a_, d_ = rr.uniform(0, 6.28), rr.uniform(6, 16) * s
+        place_tree(rr.choice(GORSE + GORSEF), x + math.cos(a_) * d_, z + math.sin(a_) * d_, rr.uniform(0.9, 1.5), rr.uniform(0, 6.28), sink=0.3)
+
+
+def ruined_walls(T, W_, L_, H_, seed, mat, gable=True, openings=()):
+    """Roofless stone walls in frame T (W across x, L along y), broken tops, door and window gaps, gable ends."""
+    rr = random.Random(seed)
+    th = 0.7
+    sides = [((-W_ / 2, -L_ / 2), (W_ / 2, -L_ / 2), True), ((W_ / 2, -L_ / 2), (W_ / 2, L_ / 2), False),
+             ((W_ / 2, L_ / 2), (-W_ / 2, L_ / 2), True), ((-W_ / 2, L_ / 2), (-W_ / 2, -L_ / 2), False)]
+    for si, (a_, b_, is_gable) in enumerate(sides):
+        Ln = math.hypot(b_[0] - a_[0], b_[1] - a_[1])
+        ux, uy = (b_[0] - a_[0]) / Ln, (b_[1] - a_[1]) / Ln
+        ang = math.atan2(uy, ux)
+        broken = rr.uniform(0.25, 0.75)
+        bw_ = rr.uniform(0.2, 0.45)
+        n_ = int(Ln / 0.6)
+        for k in range(n_):
+            t = (k + 0.5) / n_
+            top = H_
+            if gable and is_gable:
+                top = H_ + (W_ / 2 * 0.75) * (1 - abs(t - 0.5) * 2)
+            # a broken stretch: the wall slumps down to a stump, with a ragged but continuous top
+            fall = max(0.0, 1.0 - abs(t - broken) / bw_)
+            top = top * (1 - 0.85 * fall ** 0.7) - rr.uniform(0, 0.3) - 0.4 * math.sin(k * 1.7 + seed) ** 2
+            px, py = a_[0] + ux * t * Ln, a_[1] + uy * t * Ln
+            gaps = [(o[1], o[2], o[3]) for o in openings if o[0] == si and abs(t * Ln - o[1] * Ln) < o[2] / 2]
+            if gaps:
+                _, w_o, (s0, s1) = gaps[0]
+                if s0 > 0.05:
+                    box_l(T, mat, (px, py, s0 / 2 - 0.3), (0.62, th, s0 + 0.6), (0, 0, ang))
+                if top > s1 + 0.3:
+                    box_l(T, mat, (px, py, (s1 + top) / 2), (0.62, th, top - s1), (0, 0, ang))
+                continue
+            box_l(T, mat, (px, py, (top - 0.6) / 2), (0.62, th, top + 0.6), (0, 0, ang))
+        for o in openings:                                           # granite lintels over the openings
+            if o[0] == si and o[3][1] < H_:
+                c_ = o[1] * Ln
+                box_l(T, GRANITE, (a_[0] + ux * c_, a_[1] + uy * c_, o[3][1] + 0.15), (o[2] + 0.6, th + 0.05, 0.3), (0, 0, ang))
+
+
+def rubble(x, z, r, n, seed, mat=FIELDST):
+    rr = random.Random(seed)
+    for k in range(n):
+        a_, d_ = rr.uniform(0, 6.28), r * math.sqrt(rr.random())
+        px, pz = x + math.cos(a_) * d_, z + math.sin(a_) * d_
+        s_ = rr.uniform(0.25, 0.6)
+        cube((px, pz, gh(px, pz) + s_ * 0.3), (s_ * 1.4, s_, s_ * 0.8), mat, rot=(rr.uniform(-0.4, 0.4), rr.uniform(-0.4, 0.4), rr.uniform(0, 3.14)))
+
+
+def ruin(x, z, rot, seed):
+    rr = random.Random(seed)
+    W_, L_ = rr.uniform(6.5, 7.5), rr.uniform(10, 13)
+    g0 = min(gh(x + dx, z + dz) for dx in (-6, 6) for dz in (-6, 6))
+    T = _xf((x, z, g0), (0, 0, math.radians(rot)), (1, 1, 1))
+    ruined_walls(T, W_, L_, rr.uniform(4.8, 5.8), seed, FIELDST,
+                 openings=((1, 0.5, 1.2, (0.0, 2.2)), (1, 0.2, 1.0, (1.0, 2.2)), (1, 0.8, 1.0, (1.0, 2.2)), (3, 0.5, 1.0, (1.0, 2.1)), (3, 0.5, 1.0, (3.4, 4.4))))
+    # chimney stack on one gable, fallen roof timbers and slates inside
+    box_l(T, FIELDST, (0, -L_ / 2 - 0.1, 3.5), (1.4, 0.9, 7.0 + W_ * 0.35))
+    for k in range(4):
+        p_ = loc(T, (rr.uniform(-2, 2), rr.uniform(-L_ / 3, L_ / 3), 0))
+        a_ = rr.uniform(0, 6.28)
+        cyl(WOODG, (p_[0], p_[1], g0 + 0.1), (p_[0] + math.cos(a_) * 4.5, p_[1] + math.sin(a_) * 4.5, g0 + rr.uniform(0.5, 3.0)), 0.12, 6)
+    p_ = loc(T, (0, 0, 0))
+    rubble(p_[0], p_[1], 4.5, 60, seed)
+    for k in range(25):
+        q_ = loc(T, (rr.uniform(-W_ / 2, W_ / 2), rr.uniform(-L_ / 2, L_ / 2), 0))
+        cube((q_[0], q_[1], gh(q_[0], q_[1]) + 0.05), (0.5, 0.3, 0.02), SLATE, rot=(rr.uniform(-0.3, 0.3), rr.uniform(-0.3, 0.3), rr.uniform(0, 3.14)))
+    # an ash tree growing in the corner, brambles over the stumps
+    q_ = loc(T, (W_ / 2 - 1.5, L_ / 2 - 1.5, 0))
+    place_tree(OAKS[rr.randrange(5)], q_[0], q_[1], rr.uniform(0.6, 0.85), rr.uniform(0, 6.28), (0, -0.1))
+    for k in range(6):
+        q_ = loc(T, (rr.uniform(-W_, W_), rr.choice((-1, 1)) * rr.uniform(L_ / 2, L_ / 2 + 2), 0))
+        place_tree(HEDGE[rr.randrange(4)], q_[0], q_[1], rr.uniform(0.5, 0.9), rr.uniform(0, 6.28), sink=0.4)
+
+
+def chapel(x, z, rot, seed):
+    rr = random.Random(seed)
+    W_, L_ = 8.5, 19.0
+    g0 = min(gh(x + dx, z + dz) for dx in (-10, 10) for dz in (-10, 10))
+    T = _xf((x, z, g0), (0, 0, math.radians(rot)), (1, 1, 1))
+    op = [(0, 0.5, 2.2, (0.0, 3.6)), (2, 0.5, 2.4, (1.6, 6.4))]
+    for f_ in (0.2, 0.42, 0.64, 0.84):
+        op += [(1, f_, 1.3, (2.0, 5.2)), (3, f_, 1.3, (2.0, 5.2))]
+    ruined_walls(T, W_, L_, 7.5, seed, GRANITE, openings=tuple(op))
+    for e in (-1, 1):                                                # buttresses
+        for f_ in (0.08, 0.32, 0.54, 0.74, 0.95):
+            box_l(T, GRANITE, (e * (W_ / 2 + 0.6), -L_ / 2 + f_ * L_, 2.6), (1.2, 1.0, 6.4), (0, 0, 0))
+    # bell-cote on the west gable, the bell still hanging
+    box_l(T, CHURCHST, (0, -L_ / 2, 11.8), (2.2, 0.8, 2.6))
+    cyl_l(T, GUNM, (0, -L_ / 2, 11.4), (0, -L_ / 2, 12.2), 0.4, 12, r2=0.2)
+    p_ = loc(T, (0, 0, 0))
+    rubble(p_[0], p_[1], 7.0, 140, seed, CHURCHST)
+    # churchyard: leaning headstones and a low boundary wall
+    for k in range(26):
+        q_ = loc(T, (rr.uniform(-W_ / 2 - 9, W_ / 2 + 9), rr.uniform(-L_ / 2 - 6, L_ / 2 + 8), 0))
+        if abs(q_[0] - p_[0]) < W_ / 2 + 2 and abs(q_[1] - p_[1]) < L_ / 2 + 2:
+            continue
+        cube((q_[0], q_[1], gh(q_[0], q_[1]) + 0.45), (0.12, 0.65, 1.1), GRANITE, rot=(rr.uniform(-0.25, 0.25), rr.uniform(-0.2, 0.2), math.radians(rot)))
+    for (a_, b_) in (((-W_ / 2 - 11, -L_ / 2 - 8), (W_ / 2 + 11, -L_ / 2 - 8)), ((W_ / 2 + 11, -L_ / 2 - 8), (W_ / 2 + 11, L_ / 2 + 10)), ((-W_ / 2 - 11, -L_ / 2 - 8), (-W_ / 2 - 11, L_ / 2 + 10))):
+        q0, q1 = loc(T, (a_[0], a_[1], 0)), loc(T, (b_[0], b_[1], 0))
+        n_ = int(math.hypot(q1[0] - q0[0], q1[1] - q0[1]) / 1.5)
+        for k in range(n_):
+            if 0.42 < k / n_ < 0.5:
+                continue
+            q_ = q0 + (q1 - q0) * (k + 0.5) / n_
+            cube((q_[0], q_[1], gh(q_[0], q_[1]) + 0.45), (1.55, 0.7, 1.3), FIELDST, rot=(0, 0, math.atan2(q1[1] - q0[1], q1[0] - q0[0])))
+    for k in range(3):
+        q_ = loc(T, (rr.choice((-1, 1)) * rr.uniform(W_ / 2 + 4, W_ / 2 + 9), rr.uniform(-L_ / 2, L_ / 2), 0))
+        place_tree(PINES[rr.randrange(3)], q_[0], q_[1], rr.uniform(0.7, 0.9), rr.uniform(0, 6.28), (0, -0.12))
+
+
+def haystack(x, z, rot, seed):
+    rr = random.Random(seed)
+    g0 = min(gh(x + dx, z + dz) for dx in (-5, 5) for dz in (-5, 5))
+    T = _xf((x, z, g0), (0, 0, math.radians(rot)), (1, 1, 1))
+    R_ = 0.78
+    for lvl, n_ in enumerate((5, 4, 3)):
+        for row in range(2):
+            for k in range(n_):
+                px = (k - (n_ - 1) / 2) * 1.6
+                py = (row - 0.5) * 1.25
+                pz = R_ + lvl * 1.42
+                if lvl == 2 and rr.random() < 0.2:
+                    continue
+                m_ = BALEW if (lvl == 0 and rr.random() < 0.5) else STRAW
+                cyl_l(T, m_, (px, py - 0.62, pz), (px, py + 0.62, pz), R_, 16)
+    for k in range(3):                                               # one fallen bale and loose straw
+        q_ = loc(T, (rr.uniform(-6, 6), rr.uniform(3, 5), 0))
+        cyl(STRAW, (q_[0], q_[1], gh(q_[0], q_[1]) + R_), (q_[0] + 1.2, q_[1] + 0.3, gh(q_[0], q_[1]) + R_), R_, 16)
+    q_ = loc(T, (0, 0, 0))
+    blob(STRAW, (q_[0], q_[1], gh(q_[0], q_[1])), (6.0, 3.5, 0.15), seed, sub=2, amp=0.5)
+
+
+def truck(x, z, rot, seed):
+    """Abandoned lorry: rusting cab, flatbed, slumped on a flat tyre."""
+    rr = random.Random(seed)
+    g0 = gh(x, z)
+    T = _xf((x, z, g0), (rr.uniform(-0.04, 0.04), rr.uniform(-0.06, 0.0), math.radians(rot)), (1, 1, 1))
+    pm = rr.choice((RUSTM, GREENP, BLUEP, OLIVEP))
+    box_l(T, DARK, (0, 0, 1.0), (9.0, 0.9, 0.35))
+    box_l(T, pm, (3.4, 0, 2.0), (2.2, 2.45, 2.3))                   # cab
+    box_l(T, GLASS, (4.52, 0, 2.5), (0.04, 2.1, 0.9))
+    box_l(T, RUSTM, (4.55, 0, 1.3), (0.1, 2.2, 0.6))
+    for e in (-1, 1):
+        box_l(T, GLASS, (3.6, e * 1.23, 2.5), (1.0, 0.04, 0.7))
+    box_l(T, RUSTM, (-1.4, 0, 1.45), (6.8, 2.5, 0.2))               # flatbed with side boards
+    for e in (-1, 1):
+        box_l(T, WOODG, (-1.4, e * 1.2, 1.9), (6.8, 0.08, 0.7))
+    box_l(T, WOODG, (-4.8, 0, 1.9), (0.08, 2.4, 0.7))
+    for ex in (3.2, -2.4, -3.8):
+        for ey in (-1, 1):
+            cyl_l(T, TYRE, (ex, ey * 0.9, 0.52), (ex, ey * 1.25, 0.52), 0.52, 14)
+    q_ = loc(T, (-1.4, 0, 0))
+    crates(q_[0], q_[1], 3, seed)
+    for k in range(3):
+        q_ = loc(T, (rr.uniform(-6, 6), rr.choice((-1, 1)) * rr.uniform(2, 4), 0))
+        place_tree(rr.choice(GORSE + HEDGE), q_[0], q_[1], rr.uniform(0.5, 0.9), rr.uniform(0, 6.28), sink=0.3)
+
+
+def pillbox(x, z, rot, seed):
+    """Hexagonal wartime pillbox: thick concrete walls with embrasures, a heavy roof slab, half dug in."""
+    rr = random.Random(seed)
+    g0 = gh(x, z) - 0.7
+    R_ = 4.6
+    for k in range(6):
+        a0, a1 = k / 6 * 2 * math.pi + math.radians(rot), (k + 1) / 6 * 2 * math.pi + math.radians(rot)
+        p0 = (x + math.cos(a0) * R_, z + math.sin(a0) * R_)
+        p1 = (x + math.cos(a1) * R_, z + math.sin(a1) * R_)
+        mid = ((p0[0] + p1[0]) / 2, (p0[1] + p1[1]) / 2)
+        if k == 3:                                                   # doorway at the back, behind a blast wall
+            wall_run(CONC, p0[0], p0[1], p0[0] + (p1[0] - p0[0]) * 0.3, p0[1] + (p1[1] - p0[1]) * 0.3, g0, g0 + 2.6, 1.0)
+            wall_run(CONC, p0[0] + (p1[0] - p0[0]) * 0.7, p0[1] + (p1[1] - p0[1]) * 0.7, p1[0], p1[1], g0, g0 + 2.6, 1.0)
+            ang = (a0 + a1) / 2
+            q0 = (x + math.cos(ang) * (R_ + 2.4) - math.sin(ang) * 2.2, z + math.sin(ang) * (R_ + 2.4) + math.cos(ang) * 2.2)
+            q1 = (x + math.cos(ang) * (R_ + 2.4) + math.sin(ang) * 2.2, z + math.sin(ang) * (R_ + 2.4) - math.cos(ang) * 2.2)
+            wall_run(CONC, q0[0], q0[1], q1[0], q1[1], g0, g0 + 2.3, 0.8)
+            continue
+        wall_run(CONC, p0[0], p0[1], p1[0], p1[1], g0, g0 + 1.35, 1.0)                 # below the embrasure
+        wall_run(CONC, p0[0], p0[1], mid[0] - (p1[0] - p0[0]) * 0.18, mid[1] - (p1[1] - p0[1]) * 0.18, g0 + 1.35, g0 + 2.6, 1.0)
+        wall_run(CONC, mid[0] + (p1[0] - p0[0]) * 0.18, mid[1] + (p1[1] - p0[1]) * 0.18, p1[0], p1[1], g0 + 1.35, g0 + 2.6, 1.0)
+        wall_run(CONC, p0[0], p0[1], p1[0], p1[1], g0 + 1.9, g0 + 2.6, 1.0)
+    cyl(CONC, (x, z, g0 + 2.6), (x, z, g0 + 3.15), R_ + 0.9, 6)
+    for k in range(5):
+        a_ = rr.uniform(0, 6.28)
+        place_tree(rr.choice(GORSE + GORSEF), x + math.cos(a_) * (R_ + 3), z + math.sin(a_) * (R_ + 3), rr.uniform(0.7, 1.2), rr.uniform(0, 6.28), sink=0.3)
+
+
+def teeth(x, z, rot, n, seed):
+    """Dragon's teeth: two staggered rows of truncated concrete pyramids across the approach."""
+    rr = random.Random(seed)
+    a_ = math.radians(rot)
+    for k in range(n * 2):
+        row = k % 2
+        t = (k // 2 - n / 2) * 2.6 + row * 1.3
+        px = x + math.cos(a_) * t - math.sin(a_) * (row - 0.5) * 2.4
+        pz = z + math.sin(a_) * t + math.cos(a_) * (row - 0.5) * 2.4
+        g1 = gh(px, pz)
+        s_ = rr.uniform(0.9, 1.1)
+        cyl(CONC, (px, pz, g1 - 0.3), (px, pz, g1 + 1.7 * s_), 1.15 * s_, 4, r2=0.45 * s_)
+        if rr.random() < 0.3:
+            place_tree(GORSE[rr.randrange(3)], px + 1.2, pz, rr.uniform(0.5, 0.8), rr.uniform(0, 6.28), sink=0.3)
+
+
+def hedgehogs(x, z, n, seed):
+    """Czech hedgehogs: three crossed steel angles, rusting in the shallows and on the beach."""
+    rr = random.Random(seed)
+    for k in range(n):
+        px, pz = x + rr.uniform(-25, 25), z + rr.uniform(-30, 30)
+        g1 = gh(px, pz)
+        yaw = rr.uniform(0, 3.14)
+        s_ = rr.uniform(1.3, 1.6)
+        for ax_ in ((1, 0, 0.55), (0, 1, 0.55), (0.0, 0.0, 1.0)):
+            v_ = Vector(ax_).normalized()
+            v_.rotate(Euler((rr.uniform(-0.2, 0.2), rr.uniform(-0.2, 0.2), yaw)))
+            c_ = Vector((px, pz, g1 + s_ * 0.55))
+            cube(tuple(c_), (0.16, 0.16, s_ * 2.0), RUSTM, rot=tuple(v_.to_track_quat('Z', 'Y').to_euler()))
+
+
+def landing_craft(x, z, rot, seed):
+    rr = random.Random(seed)
+    g0 = gh(x, z) - 0.4
+    T = _xf((x, z, g0), (0.03, -0.07, math.radians(rot)), (1, 1, 1))
+    L_, B_ = 16.0, 5.0
+    box_l(T, RUSTM, (0, 0, 0.4), (L_, B_, 0.8))
+    for e in (-1, 1):
+        box_l(T, RUSTM, (0, e * (B_ / 2 - 0.15), 1.6), (L_, 0.3, 2.4))
+    box_l(T, RUSTM, (-L_ / 2 + 0.15, 0, 1.8), (0.3, B_, 2.8))
+    box_l(T, GREENP, (-L_ / 2 + 1.5, 0, 3.4), (2.2, 2.6, 1.6))     # wheelhouse at the stern
+    # bow ramp dropped onto the sand
+    box_l(T, RUSTM, (L_ / 2 + 1.8, 0, 0.5), (4.0, B_ - 0.6, 0.25), (0, 0.32, 0))
+    for k in range(8):
+        box_l(T, RUSTM, (L_ / 2 + 0.4 + k * 0.45, 0, 0.92 - k * 0.12), (0.08, B_ - 0.8, 0.08), (0, 0.32, 0))
+    q_ = loc(T, (0, 0, 0))
+    blob(SEAWEED, (q_[0], q_[1], gh(q_[0], q_[1]) + 0.05), (9, 4, 0.2), seed, sub=2, amp=0.5)
+
+
+def dutch_barn(x, z, rot, seed):
+    """Open-sided steel hay barn: five bays of I-section columns under a curved roof, stacked with bales."""
+    rr = random.Random(seed)
+    g0 = min(gh(x + dx, z + dz) for dx in (-14, 14) for dz in (-14, 14)) - 0.2
+    T = _xf((x, z, g0), (0, 0, math.radians(rot)), (1, 1, 1))
+    L_, W_, H_ = 27.0, 11.0, 7.5
+    for i in range(6):
+        y = -L_ / 2 + i * L_ / 5
+        for e in (-1, 1):
+            box_l(T, GALV, (e * W_ / 2, y, H_ / 2), (0.3, 0.2, H_))
+        for j in range(10):                                         # curved rafter
+            a0, a1 = math.pi * j / 10, math.pi * (j + 1) / 10
+            p0 = (-math.cos(a0) * W_ / 2, y, H_ + math.sin(a0) * 2.4)
+            p1 = (-math.cos(a1) * W_ / 2, y, H_ + math.sin(a1) * 2.4)
+            cyl_l(T, GALV, p0, p1, 0.1, 4)
+    for j in range(12):                                             # curved sheet roof
+        a0, a1 = math.pi * j / 12, math.pi * (j + 1) / 12
+        xm = -(math.cos(a0) + math.cos(a1)) / 2 * (W_ / 2 + 0.3)
+        zm = H_ + (math.sin(a0) + math.sin(a1)) / 2 * 2.5 + 0.1
+        wd = math.hypot((math.cos(a1) - math.cos(a0)) * (W_ / 2 + 0.3), (math.sin(a1) - math.sin(a0)) * 2.5) + 0.05
+        box_l(T, TIN if j % 5 else RUSTM, (xm, 0, zm), (wd, L_ + 1.0, 0.06), (0, -math.atan2((math.sin(a1) - math.sin(a0)) * 2.5, (math.cos(a1) - math.cos(a0)) * -(W_ / 2)), 0))
+    box_l(T, TIN, (0, -L_ / 2 - 0.05, H_ - 2.5), (W_, 0.06, 5.0))       # clad gable end on the weather side
+    # bales stacked in four of the bays, rectangular and round
+    for bay in range(5):
+        if bay == 2 and rr.random() < 0.6:
+            continue
+        y0 = -L_ / 2 + bay * L_ / 5 + 0.6
+        tiers = rr.randint(2, 4)
+        for t in range(tiers):
+            for cx_ in np.arange(-W_ / 2 + 0.9, W_ / 2 - 0.5, 1.25):
+                for cy_ in np.arange(y0, y0 + L_ / 5 - 1.0, 2.4):
+                    box_l(T, STRAW, (cx_, cy_ + 1.2, 0.45 + t * 0.9), (1.2, 2.35, 0.88), (0, 0, rr.uniform(-0.03, 0.03)))
+    q_ = loc(T, (W_ / 2 + 4, 0, 0))
+    tractor(q_[0], q_[1], math.radians(rot) + rr.uniform(-0.5, 0.5), seed)
+    q_ = loc(T, (-W_ / 2 - 3, rr.uniform(-8, 8), 0))
+    drums(q_[0], q_[1], 4, seed)
+
+
+def stone_shed(x, z, rot, seed):
+    """Long granite cattle byre with a slate roof and a walled yard in front."""
+    rr = random.Random(seed)
+    r_ = math.radians(rot)
+    T, gc, top, rise = building(x, z, 7.5, 24.0, 5.0, seed, rot=r_, wall=FIELDST, roof=SLATE, pitch=0.55, floors=-1, chimneys=False,
+                                back_windows=False, dormers=False)
+    for y in np.linspace(-9, 9, 4):                                 # stable doors
+        box_l(T, DOORC[rr.randrange(len(DOORC))], (3.78, y, gc + 1.1), (0.06, 1.4, 2.2))
+    for (a_, b_) in (((3.8, -12), (14, -12)), ((14, -12), (14, 12)), ((3.8, 12), (14, 12))):
+        q0, q1 = loc(T, (a_[0], a_[1], 0)), loc(T, (b_[0], b_[1], 0))
+        n_ = int(math.hypot(q1[0] - q0[0], q1[1] - q0[1]) / 1.5)
+        for k in range(n_):
+            if a_[0] == 14 and 0.42 < k / n_ < 0.58:
+                continue                                            # gateway
+            q_ = q0 + (q1 - q0) * (k + 0.5) / n_
+            cube((q_[0], q_[1], gh(q_[0], q_[1]) + 0.55), (1.55, 0.75, 1.5), FIELDST, rot=(0, 0, math.atan2(q1[1] - q0[1], q1[0] - q0[0])))
+    q_ = loc(T, (9, rr.uniform(-6, 6), 0))
+    for k in range(3):
+        cube((q_[0] + k * 0.1, q_[1] + k * 2.8, gh(q_[0], q_[1]) + 0.4), (0.8, 2.6, 0.7), GALV, rot=(0, 0, r_))
+
+
+def slurry_tank(x, z, seed):
+    g1 = min(gh(x + dx, z + dz) for dx in (-9, 9) for dz in (-9, 9)) - 0.3
+    R_ = 8.0
+    cyl(CONC, (x, z, g1), (x, z, g1 + 4.6), R_, 40)
+    for k in range(40):                                             # panel joints
+        a_ = k / 40 * 2 * math.pi
+        cube((x + math.cos(a_) * (R_ + 0.02), z + math.sin(a_) * (R_ + 0.02), g1 + 2.3), (0.06, 0.18, 4.6), CONC, rot=(0, 0, a_))
+    cyl(DARK, (x, z, g1 + 4.45), (x, z, g1 + 4.5), R_ - 0.25, 40)
+    for k in range(int(4.6 / 0.35)):                                # ladder and walkway
+        cube((x + R_ + 0.3, z, g1 + 0.3 + k * 0.35), (0.06, 0.6, 0.04), GALV)
+    cube((x + R_ - 0.6, z, g1 + 4.7), (2.0, 1.0, 0.08), GALV)
+    for e in (-1, 1):
+        cyl(GALV, (x + R_ + 0.3, z + e * 0.3, g1), (x + R_ + 0.3, z + e * 0.3, g1 + 5.6), 0.03, 4)
+
+
+def bale_wall(x, z, rot, seed):
+    """Long wall of big square bales stacked three high and sheeted, weighed down with tyres."""
+    rr = random.Random(seed)
+    T = _xf((x, z, gh(x, z)), (0, 0, math.radians(rot)), (1, 1, 1))
+    for i in range(16):
+        y = (i - 7.5) * 2.45
+        g_ = gh(*loc(T, (0, y, 0))[:2]) - gh(x, z)
+        for t in range(3 if i % 6 else 2):
+            for e in (-0.62, 0.62):
+                box_l(T, BALEW if t == 2 else STRAW, (e, y, g_ + 0.45 + t * 0.9), (1.2, 2.4, 0.9))
+        if i % 6:
+            for j in range(2):
+                cyl_l(T, TYRE, (rr.uniform(-0.6, 0.6), y + rr.uniform(-0.6, 0.6), g_ + 2.72), (rr.uniform(-0.6, 0.6), y + rr.uniform(-0.6, 0.6), g_ + 2.95), 0.45, 12)
+
+
+cnt = {}
+for k, (kind, x, z, rot, s) in enumerate(C.covers()):
+    sd = 9000 + k * 17
+    cnt[kind] = cnt.get(kind, 0) + 1
+    if kind == 'containers':
+        containers(x, z, rot, s, sd)
+    elif kind == 'tanks':
+        fuel_tanks(x, z, s, sd)
+    elif kind == 'sandbags':
+        hesco_ring(x, z, 7.5, sd)
+    elif kind == 'mast':
+        lattice_mast(x, z, 38.0, sd)
+    elif kind == 'watertower':
+        water_tower(x, z, sd)
+    elif kind == 'tor':
+        tor(x, z, rot, s, sd)
+    elif kind == 'chapel':
+        chapel(x, z, rot, sd)
+    elif kind == 'ruin':
+        ruin(x, z, rot, sd)
+    elif kind == 'haystack':
+        haystack(x, z, rot, sd)
+    elif kind == 'truck':
+        truck(x, z, rot, sd)
+    elif kind == 'pillbox':
+        pillbox(x, z, rot, sd)
+    elif kind == 'teeth':
+        teeth(x, z, rot, s, sd)
+    elif kind == 'hedgehogs':
+        hedgehogs(x, z, s, sd)
+    elif kind == 'wreck':
+        hull(x, z, math.radians(rot), sd, Ln=40.0, B=10.0, D=4.2, S=4.6, paint=RUSTM, heel=0.95, zoff=-2.4, pitch=0.08)
+    elif kind == 'wreck2':
+        hull(x, z, math.radians(rot), sd, Ln=26.0, B=7.0, D=3.0, S=3.2, paint=RUSTM, heel=-0.8, zoff=-2.6, pitch=-0.18)
+    elif kind == 'lcraft':
+        landing_craft(x, z, rot, sd)
+    elif kind == 'dutchbarn':
+        dutch_barn(x, z, rot, sd)
+    elif kind == 'shed':
+        stone_shed(x, z, rot, sd)
+    elif kind == 'slurry':
+        slurry_tank(x, z, sd)
+    elif kind == 'balewall':
+        bale_wall(x, z, rot, sd)
+
+# field boulders and gorse scattered over the plateau, so the open fields are never quite bare
+fr = random.Random(4242)
+nb = 0
+for k in range(1400):
+    x_, z_ = fr.uniform(-590, 260), fr.uniform(-590, 590)
+    if (float(C.coast_x(z_)) - x_) < float(C.shelf_w(z_)) + C.CLIFF + 8 or float(C.town_half(x_)) + 25 > abs(z_) and x_ > -110:
+        continue
+    if near_road(x_, z_, 6) or any(math.hypot(x_ - b_[0], z_ - b_[1]) < 30 for b_ in C.bases()[0] + C.bases()[1]):
+        continue
+    if abs(x_ - C.FARM[0]) < 60 and abs(z_ - C.FARM[1]) < 80:
+        continue
+    if fr.random() < 0.45:
+        place_tree(ROCKW[fr.randrange(6)], x_, z_, fr.uniform(0.3, 1.0), fr.uniform(0, 6.28), (fr.uniform(-0.3, 0.3), fr.uniform(-0.3, 0.3)), sink=0.35)
+    else:
+        for j in range(fr.randint(1, 4)):
+            place_tree(fr.choice(GORSE + GORSEF), x_ + fr.uniform(-3, 3), z_ + fr.uniform(-3, 3), fr.uniform(0.7, 1.3), fr.uniform(0, 6.28), sink=0.3)
+    nb += 1
+print('covers', cnt, 'scatter', nb, round(time.time() - t0, 1), flush=True)
 
 flush_batches()
 print("props", round(time.time() - T0, 1), flush=True)
@@ -2158,6 +2745,9 @@ def shoot(name, loc, tgt, lens, robots=()):
         r.hide_render = True
         for ch in r.children_recursive:
             ch.hide_render = True
+    for o in sc.objects:                       # foam rings belong to the robots of earlier shots
+        if o.name.startswith('batch_foam'):
+            o.hide_render = True
     for rb in robots:
         add_robot(*rb)
     if isinstance(loc[2], str):
@@ -2193,9 +2783,22 @@ CAMS = {
     'village': ((float(C.coast_x(-312)) - 17, -312, '1.9'), (float(C.coast_x(-190)) - 22, -190, '5'), 24, [(R1, float(C.coast_x(-245)) + 16, -245, 160)]),
     'shallows2': ((float(C.coast_x(-286)) - 5, -286, '2.4'), (350, -150, '7'), 26, [(R1, 350, -190, 200)]),
     'naples': ((405, -150, '4.5'), (262, -272, '20'), 24, [(R1, 366, -212, 215)]),
+    'plateau': ((-236, -380, '12'), (-290, -305, '5'), 24, [(R0, -232, -335, 330)]),
+    'basekit': ((-58, -548, '12'), (-112, -488, '3'), 26, [(R1, -95, -520, 230)]),
+    'wreck': ((412, -228, '5'), (442, -262, '3'), 28, [(R1, 448, -236, 150)]),
+    'pillbox': ((92, -252, '12'), (-40, -200, '2'), 24, []),
+    'c_tor': ((-250, -360, 75), (-300, -300, 48), 30, []),
+    'c_chapel': ((-150, -375, 70), (-195, -330, 44), 30, []),
+    'c_base': ((-55, -430, 75), (-110, -495, 47), 30, []),
+    'c_ruin': ((-270, -440, 65), (-305, -402, 48), 30, []),
+    'c_wreck': ((395, -215, 30), (440, -262, 0), 30, []),
+    'c_hay': ((-295, -150, 60), (-330, -115, 48), 30, []),
+    'c_farm': ((-250, -150, 90), (-390, -60, 48), 30, []),
+    'c_dbarn': ((-300, -110, 30), (-322, -72, 50), 30, []),
     'lane': ((184.2, -200, 24.6), (215, -270, 16), 22, []),
     'hillair': ((480, -150, 85), (250, -245, 18), 26, []),
-    'farm': ((-440, -110, '5'), (-396, 30, '11'), 26, [(R1, -380, -40, 235)]),
+    'farm': ((-478, -150, '9'), (-385, -12, '8'), 24, [(R1, -430, -92, 215)]),
+    'farmhills': ((-250, -330, 72), (-430, -150, 46), 26, [(R0, -335, -262, 300)]),
     'base': ((-40, -568, 64), (210, -420, 28), 26, [(R0, 40, -492, 280), (R1, 95, -486, 285)]),
 }
 if os.environ.get('CAM'):

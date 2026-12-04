@@ -61,6 +61,21 @@ def _ramp_h(X):
     return np.interp(X, [-110.0, 130.0], [PL, TERR[0][1]])
 
 
+FARM_HILLS = [   # (x, |z|, radius, height): rolling ground on the farm side, mirrored so both teams get the same
+    (-300.0, 235.0, 62.0, 11.0), (-505.0, 245.0, 75.0, 15.0), (-245.0, 470.0, 52.0, 8.0), (-440.0, 470.0, 60.0, 10.0),
+    (-570.0, 120.0, 55.0, 9.0), (-260.0, 120.0, 45.0, 7.0), (-420.0, 340.0, 48.0, -5.0), (-345.0, 395.0, 40.0, 6.0),
+]
+
+
+def farm_hills(X, A):
+    """Hills and hollows on the west plateau: hull-down positions and dead ground around the farm."""
+    out = np.zeros_like(np.asarray(X, float))
+    for hx, hz, r, h in FARM_HILLS:
+        d2 = ((X - hx) / r) ** 2 + ((A - hz) / (r * 0.8)) ** 2
+        out = out + h * np.exp(-d2) * (1 + 0.12 * np.sin(X * 0.05 + hz))
+    return out
+
+
 def ground(X, Z):
     X = np.asarray(X, float)
     Z = np.asarray(Z, float)
@@ -69,6 +84,7 @@ def ground(X, Z):
     d = cx - X                                              # + inland, - out to sea
     # plateau: gentle swells, rising a little to the west
     plat = PL + 3.0 * noise(X, Z, 0.004, 1.3) + 1.5 * noise(X, Z, 0.012, 2.2) + 8.0 * smooth(-150, -600, X)
+    plat = plat + farm_hills(X, a)
     # beach -> cliff -> plateau
     bw = BEACH - 14.0 * np.exp(-((a - 380.0) / 60.0) ** 2)      # the beach narrows round the headlands
     beach = 0.6 + d * 0.07
@@ -78,6 +94,8 @@ def ground(X, Z):
     vz = village_t(Z)
     sw = smooth(SEAWALL - 0.8, SEAWALL + 0.8, d)
     hill = (0.6 + d * 0.07) * (1 - sw) + hill_h(d, plat) * sw
+    top_ = smooth(HILL_D0 + HILL_RUN - 6.0, HILL_D0 + HILL_RUN + 18.0, d)      # past the top terrace the plateau carries on as it is
+    hill = hill * (1 - top_) + plat * top_
     H = H * (1 - vz) + hill * vz
     # sea bed
     H = np.where(d < 0, seabed(X, Z, d), H)
@@ -199,7 +217,7 @@ def shore_buildings():
             Dc = front + dep * kk / 2 + rnd.uniform(0, 0.4)
             xc = float(coast_x(zc)) - Dc
             zc2 = zc
-            near_track = float(_poly_dist(np.array([xc]), np.array([zc2]), np.array([(x_, z_) for x_, z_, h_ in ramps()[2]]))[0])
+            near_track = min(float(_poly_dist(np.array([xc]), np.array([zc2]), np.array([(x_, z_) for x_, z_, h_ in ramps()[j_]]))[0]) for j_ in (0, 2))
             if rnd.random() < 0.9 and near_track > 10.0 + dep / 2:
                 half.append((xc, zc2, dep, fr - 0.3, rnd.choice(hs), 'cottage', rot))
             fr = fr / kk                                   # step along z by the frontage's z-extent
@@ -251,7 +269,7 @@ def breakwaters():
 def ramps():
     """Cliff roads as (x, z, height) polylines; south ones, mirrored north."""
     south = [
-        [(-40.0, -500.0, PL + 1), (120.0, -470.0, PL - 2), (230.0, -455.0, 26.0), (262.0, -420.0, 12.0), (250.0, -372.0, 2.0)],   # base road down to the beach
+        [(-40.0, -500.0, PL + 1), (120.0, -470.0, PL - 2), (220.0, -425.0, PL - 4), (268.0, -352.0, 30.0), (305.0, -322.0, 14.0), (330.0, -306.0, VILLAGE_H + 0.3)],   # base road down through the hillside village to the promenade
         [(80.0, -300.0, PL), (180.0, -270.0, 30.0), (232.0, -258.0, 12.0), (262.0, -255.0, VILLAGE_H + 0.3)],                                  # ravine track
     ]
     out = []
@@ -330,12 +348,43 @@ def field_walls():
 
 
 def farm_buildings():
+    """The farm at objective A, laid out symmetrically about z = 0 so neither team gets the better cover."""
     x, z = FARM
-    return [(x, z + 14, 24, 10, 8, 'farmhouse'), (x + 26, z - 18, 30, 16, 10, 'barn'), (x - 30, z - 22, 18, 12, 7, 'barn'),
-            (x - 10, z + 52, 9, 9, 18, 'windmill'), (x + 20, z + 30, 8, 8, 9, 'silo')]
+    return [(x, z, 24, 10, 8, 'farmhouse'), (x + 28, z - 27, 30, 16, 10, 'barn'), (x + 28, z + 27, 30, 16, 10, 'barn'),
+            (x - 32, z - 31, 18, 12, 7, 'barn'), (x - 32, z + 31, 18, 12, 7, 'barn'),
+            (x - 42, z, 9, 9, 18, 'windmill'), (x + 6, z - 31, 7, 7, 9, 'silo'), (x + 6, z + 31, 7, 7, 9, 'silo')]
 
 
 def grid(step=4.0, half=HALF + 80):
     xs = np.arange(-half, half + 0.1, step)
     X, Z = np.meshgrid(xs, xs)
     return xs, X, Z, ground(X, Z)
+
+
+def covers():
+    """Cover for the open ground outside the town (south half, mirrored north):
+    (kind, x, z, rot_deg, size). Robots stand about 13 m tall, so the hard cover is big:
+    granite tors, ruined cottages and a chapel, pillboxes, container stacks, a wrecked trawler."""
+    half = [
+        # base: container stacks, fuel tanks, sandbagged gun pits, a comms mast, a water tower
+        ('containers', -112.0, -488.0, 10.0, 3), ('containers', 125.0, -500.0, -14.0, 3), ('containers', -20.0, -462.0, 85.0, 2),
+        ('tanks', 150.0, -530.0, 0.0, 2), ('sandbags', -95.0, -515.0, 0.0, 1), ('sandbags', 95.0, -512.0, 0.0, 1),
+        ('mast', -250.0, -548.0, 0.0, 1), ('watertower', -150.0, -540.0, 0.0, 1),
+        # plateau: granite tors (hard cover in the open), ruined cottages and a ruined chapel
+        ('tor', 25.0, -318.0, 0.0, 1.3), ('tor', -300.0, -300.0, 40.0, 1.1), ('tor', -505.0, -470.0, 120.0, 1.2),
+        ('tor', -410.0, -200.0, 200.0, 0.9), ('tor', 140.0, -388.0, 300.0, 0.8), ('tor', -150.0, -432.0, 60.0, 1.0), ('tor', -578.0, -122.0, 10.0, 1.1),
+        ('chapel', -195.0, -330.0, 15.0, 1), ('ruin', -305.0, -402.0, -10.0, 1), ('ruin', -525.0, -300.0, 80.0, 1),
+        ('ruin', -205.0, -205.0, 5.0, 1), ('ruin', -440.0, -110.0, -30.0, 1), ('ruin', -380.0, -480.0, 25.0, 1), ('ruin', 80.0, -440.0, -75.0, 1), ('ruin', -60.0, -282.0, 70.0, 1),
+        ('haystack', -330.0, -115.0, 20.0, 1), ('haystack', -485.0, -390.0, 70.0, 1), ('haystack', -120.0, -300.0, -20.0, 1),
+        ('dutchbarn', -322.0, -72.0, 5.0, 1), ('dutchbarn', -505.0, -188.0, 95.0, 1), ('shed', -455.0, -34.0, 88.0, 1), ('shed', -282.0, -180.0, 2.0, 1),
+        ('slurry', -345.0, -165.0, 0.0, 1), ('balewall', -398.0, -262.0, 20.0, 1), ('balewall', -540.0, -395.0, 75.0, 1), ('balewall', -300.0, -32.0, 90.0, 1),
+        ('tor', -515.0, -278.0, 30.0, 1.0), ('ruin', -300.0, -235.0, 50.0, 1),
+        ('truck', -180.0, -262.0, 95.0, 1), ('truck', -164.0, -425.0, 80.0, 1), ('truck', -25.0, -395.0, 30.0, 1),
+        # cliff top: wartime pillboxes and dragon's-teeth lines covering the approaches from the sea
+        ('pillbox', 70.0, -215.0, 90.0, 1), ('pillbox', 205.0, -410.0, 70.0, 1), ('pillbox', -95.0, -175.0, 120.0, 1),
+        ('teeth', -50.0, -200.0, 0.0, 9), ('teeth', 160.0, -330.0, 35.0, 7), ('teeth', -400.0, -30.0, 90.0, 6),
+        # beach and shallows: a wrecked trawler, a stranded landing craft, anti-landing hedgehogs
+        ('wreck', 440.0, -262.0, 25.0, 1), ('lcraft', 398.0, -352.0, 60.0, 1), ('wreck2', 500.0, -118.0, -70.0, 1),
+        ('hedgehogs', 405.0, -330.0, 0.0, 14), ('hedgehogs', 300.0, -150.0, 0.0, 8),
+    ]
+    return half + [(k, x, -z, -r, s) for k, x, z, r, s in half]

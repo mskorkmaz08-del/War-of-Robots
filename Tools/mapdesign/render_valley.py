@@ -1135,6 +1135,6 @@ if 'river' in SHOTS:
 if 'landing' in SHOTS:
     shoot('landing', (S.CAMP[0] - 60, S.CAMP[1] - 150, '12'), (S.CAMP[0] + 60, S.CAMP[1] + 40, '6'), 22, [(R0, S.CAMP[0] + 10, S.CAMP[1] - 90, 160)] if R0 else [])
 if 'dam' in SHOTS:
-    shoot('dam', (cx - rx - 100, cz - 26, '10'), (cx - rx - 2, cz + 4, '12'), 30, [(R1, cx - rx - 52, cz - 4, 250)] if R1 else [])
+    shoot('dam', (cx - rx - 110, cz - 22, '8'), (cx - rx - 2, cz + 2, '9'), 30, [(R1, cx - rx - 42, cz - 30, 250)] if R1 else [])
 if 'forest' in SHOTS:
-    shoot('forest', (148, -258, '3.2'), (245, -221, '7'), 28, [(R0, 186, -239, 245)] if R0 else [])
+    shoot('forest', (148, -258, '3.2'), (245, -221, '9'), 24, [(R0, 200, -235, 245)] if R0 else [])

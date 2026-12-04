@@ -151,13 +151,14 @@ namespace RobotArena
             {
                 var info = maps[i];
                 var tint = MapTints[i % MapTints.Length];
-                // Three big cards with a picture of the map; rows of three or four smaller
+                // Up to four big cards with a picture of the map; rows of three or four smaller
                 // sketch cards if there are ever many maps again.
                 var photo = Resources.Load<Sprite>("UI/Maps/" + MapData.FileFor(info.map));
-                bool big = maps.Count <= 3;
-                int cols = maps.Count > 9 ? 4 : 3;
+                bool big = maps.Count <= 4;
+                int cols = maps.Count > 9 || maps.Count == 4 ? 4 : 3;
                 float cw = cols == 4 ? 430f : 560f, gap = cols == 4 ? 446f : 590f;
-                float ch = big ? 560f : 248f, vh = big ? 333f : 96f;
+                float vh = big ? (cw - 60f) / 1.5f : 96f;          // photos are 3:2
+                float ch = big ? vh + 227f : 248f;
                 var card = Card(mapPanel.transform, new Vector2((i % cols - (cols - 1) * 0.5f) * gap, big ? 20f : 205f - (i / cols) * 262f), new Vector2(cw, ch), () => PickMap(info.map));
                 var view = UiKit.Rect("View", card, new Vector2(0.5f, 1f), new Vector2(0f, big ? -20f - vh * 0.5f : -62f), new Vector2(cw - 60f, vh));
                 if (photo != null)

@@ -132,7 +132,7 @@ namespace RobotArena
                 // Drive or roll to a stop.
                 if (Mathf.Abs(throttle) > 0.05f)
                 {
-                    bool overSpeed = forwardSpeed * Mathf.Sign(throttle) > maxSpeed;
+                    bool overSpeed = forwardSpeed * Mathf.Sign(throttle) > maxSpeed * Wading.SpeedFactor(hit.point);
                     if (!overSpeed)
                         rb.AddForceAtPosition(fwd * throttle * driveAccel * massShare, hit.point, ForceMode.Force);
                 }

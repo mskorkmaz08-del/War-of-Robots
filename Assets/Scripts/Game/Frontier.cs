@@ -113,6 +113,14 @@ namespace RobotArena
                     Sky(sky, new Color(0.38f, 0.42f, 0.45f), 0.9f);
                     Fx.DustTint = new Color(0.42f, 0.42f, 0.4f);
                     break;
+                case MapId.Coast:
+                    // Clear morning: the sun low over the sea in the east-south-east, sea haze.
+                    Light(new Color(1f, 0.9f, 0.76f), 1.3f, 30f, 120f);
+                    Ambient(new Color(0.58f, 0.66f, 0.78f), new Color(0.56f, 0.58f, 0.6f), new Color(0.3f, 0.3f, 0.26f));
+                    Haze(new Color(0.7f, 0.76f, 0.82f), 180f, 1700f);
+                    Sky(sky, new Color(0.58f, 0.66f, 0.76f), 1.1f);
+                    Fx.DustTint = new Color(0.5f, 0.46f, 0.38f);
+                    break;
                 default:
                     // Cold, clear winter day: a low sun from the south-south-east, blue shadows, valley mist.
                     Light(new Color(1f, 0.92f, 0.8f), 1.25f, 20f, 150f);

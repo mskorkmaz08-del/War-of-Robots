@@ -32,14 +32,15 @@ namespace RobotArena
                 case MapId.Mine: return "Mine";
                 case MapId.Flood: return "Flood";
                 case MapId.Valley: return "Valley";
+                case MapId.Coast: return "Coast";
                 default: return null;
             }
         }
 
         public static bool IsNew(MapId map) => FileFor(map) != null;
 
-        /// <summary>Weathering recipe of the map's surfaces (MapSurface shader): 1 mine, 2 flood, 3 snow.</summary>
-        public static int Recipe(MapId map) => map == MapId.Mine ? 1 : map == MapId.Flood ? 2 : 3;
+        /// <summary>Weathering recipe of the map's surfaces (MapSurface shader): 1 mine, 2 flood and harbour (grime, moss, water line), 3 snow.</summary>
+        public static int Recipe(MapId map) => map == MapId.Mine ? 1 : map == MapId.Flood || map == MapId.Coast ? 2 : 3;
 
         /// <summary>Flood water level (the flooded city stands in water up to y = 0).</summary>
         public const float FloodLevel = 0f;
@@ -207,6 +208,14 @@ namespace RobotArena
                     if (dirtN != null) GroundMat.SetTexture("_BaseN", Tex(T(1), "_PatchN") ?? dirtN);
                     GroundMat.SetFloat("_GroundMode", 1f);
                     break;
+                case MapId.Coast:
+                    // The harbour's colours are baked into the ground paint (GroundMode 1, like the mine);
+                    // the textures only add detail: soil, slate cliffs, asphalt and setts.
+                    Set("Base", dirt, 5f); Set("Patch", gravel, 4f); Set("Rock", cliff, 9f); Set("Rock2", rock, 3f);
+                    Set("Road", asphalt, 6f); Set("Churn", dirt, 6f); Set("Ice", ice, 8f);
+                    if (dirtN != null) GroundMat.SetTexture("_BaseN", dirtN);
+                    GroundMat.SetFloat("_GroundMode", 1f);
+                    break;
                 case MapId.Flood:
                     Set("Base", asphalt, 6f); Set("Patch", rubble, 5f); Set("Rock", rock, 9f); Set("Rock2", rock, 3f);
                     Set("Road", asphalt, 6f); Set("Churn", dirt, 6f); Set("Ice", ice, 8f);
@@ -228,6 +237,12 @@ namespace RobotArena
                 // Milky turquoise mine water, no scum.
                 WaterMat.SetColor("_Color", new Color(0.03f, 0.17f, 0.15f, 1f));
                 WaterMat.SetFloat("_ScumAmount", 0f);
+            }
+            else if (map == MapId.Coast)
+            {
+                // Clear green-blue sea over sand, a little weed drift near the shore.
+                WaterMat.SetColor("_Color", new Color(0.02f, 0.11f, 0.13f, 1f));
+                WaterMat.SetFloat("_ScumAmount", 0.15f);
             }
         }
 
@@ -327,13 +342,20 @@ namespace RobotArena
 
         static void BuildWater(MapId map, WaterJ[] water, Transform root)
         {
+            Wading.Clear();
             if (water == null) return;
             foreach (var w in water)
             {
                 if (w.outline == null || w.outline.Length < 6) continue;
                 int k = w.outline.Length / 2;
                 var verts = new Vector3[k];
-                for (int i = 0; i < k; i++) verts[i] = new Vector3(w.outline[i * 2], w.level, w.outline[i * 2 + 1]);
+                var flat = new Vector2[k];
+                for (int i = 0; i < k; i++)
+                {
+                    verts[i] = new Vector3(w.outline[i * 2], w.level, w.outline[i * 2 + 1]);
+                    flat[i] = new Vector2(verts[i].x, verts[i].z);
+                }
+                if (w.kind == "water") Wading.Add(w.level, flat);
                 // Convex outline: a fan. The exporter's hull runs anticlockwise seen from above
                 // in Blender, which is clockwise from above in Unity: the fan faces up.
                 var tris = new List<int>();

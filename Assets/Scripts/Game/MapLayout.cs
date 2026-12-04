@@ -22,6 +22,8 @@ namespace RobotArena
         public Vector3[] hills;
         /// <summary>Optional Siege power core spots for team 0 (team 1 gets them mirrored through the centre).</summary>
         public Vector3[] cores;
+        /// <summary>The map is mirrored north-south (x kept) rather than through its centre.</summary>
+        public bool mirrorNorthSouth;
         public Vector3 reactor;
     
         public static MapLayout For(MapId map)
@@ -105,6 +107,18 @@ namespace RobotArena
                     l.cores = new[] { new Vector3(-90f, 0f, -446f), new Vector3(90f, 0f, -446f) };
                     rx = 430f; rz = 500f;
                     break;
+                case MapId.Coast:
+                    // A: the farm on the plateau, B: the church square on the cliff top, C: the harbour quay
+                    // (Tools/mapdesign/coast.py ZONES). Mirrored north-south, the sea to the east.
+                    l.zones = new[] { new Vector3(-390f, 0f, 0f), new Vector3(-56f, 0f, 0f), new Vector3(112f, 0f, 0f) };
+                    l.depots = new[] { new Vector3(-318f, 0f, 300f), new Vector3(-80f, 0f, 380f), new Vector3(126f, 0f, 324f) };
+                    l.reactor = new Vector3(-92f, 0f, -380f);
+                    l.hills = new[] { new Vector3(-62f, 0f, 150f), new Vector3(-104f, 0f, -114f) };
+                    l.cores = new[] { new Vector3(-90f, 0f, -409f), new Vector3(90f, 0f, -415f) };
+                    l.mirrorNorthSouth = true;
+                    l.allyReserve = new[] { new Vector3(-200f, 0f, -505f), new Vector3(200f, 0f, -505f) };
+                    l.enemyReserve = new[] { new Vector3(200f, 0f, 505f), new Vector3(-200f, 0f, 505f) };
+                    return l;
                 default:
                     // A: the log landing on the west ridge, B: the sawmill, C: the dam.
                     l.zones = new[] { new Vector3(-330f, 0f, 0f), new Vector3(0f, 0f, 0f), new Vector3(270f, 0f, 0f) };

@@ -458,6 +458,8 @@ namespace RobotArena
                 // down a steep face carefully. Its legs also can't stride faster than they can step.
                 float g = GradeAlong(wanted);
                 wanted *= g > 0f ? Mathf.Lerp(1f, 0.42f, g / 0.9f) : Mathf.Lerp(1f, 0.62f, -g / 0.9f);
+                // Wading: the water drags at the legs (never deep enough to stop a machine).
+                wanted *= Wading.SpeedFactor(transform.position);
                 wanted = Vector3.ClampMagnitude(wanted, strideSpeedCap);
             }
             wanted *= moveScale;

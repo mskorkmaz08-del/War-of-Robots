@@ -242,6 +242,9 @@ def _weather(N, L, c, tc, sp, streak=True, lichen=0.0, damp=True, salt=0.0):
 def wmat(name, col, rough=0.75, metal=0.0, streak=True, lichen=0.0, salt=0.0, var=0.5, bumpst=0.25):
     """Painted / weathered surface: paint colour varied by noise, grime streaks, lichen, salt."""
     m, N, L, b = node_mat(name)
+    # what the game's map exporter (export_map.py) turns this material into; mirror-like
+    # glass is roughened there (a mirror of the game's sky photo reads as see-through)
+    m['game'] = dict(kind='plain', col=list(col), rough=max(rough, 0.4), metal=metal, moss=lichen)
     tc, sp, _uv = _uv_wall(N, L)
     wn = N.new('ShaderNodeTexNoise')
     wn.inputs['Scale'].default_value = 1.1
@@ -275,6 +278,7 @@ def tex_box(N, L, tc, name, scale):
 def render_mat(name, col, lichen=0.15):
     """Lime-rendered wall (painted): the plaster texture tinted, grime streaks, damp foot."""
     m, N, L, b = node_mat(name)
+    m['game'] = dict(kind='plain', col=[v * 0.78 for v in col], rough=0.88, metal=0.0, moss=lichen)
     tc, sp, uv = _uv_wall(N, L)
     t = tex_box(N, L, tc, 'wall_albedo.jpg', 3.0)
     c = mixc(N, L, t, col, 1.0, 'MULTIPLY')
@@ -292,6 +296,7 @@ def render_mat(name, col, lichen=0.15):
 def stone_mat(name, c1, c2, bw=0.7, bh=0.32, mortar=(0.32, 0.31, 0.28), msize=0.025, lichen=0.35, rough=0.85, salt=0.0, wet=False, sq=0.0, irregular=0.0):
     """Coursed granite / slate masonry: brick pattern with per-stone colour, rough faces, mortar joints."""
     m, N, L, b = node_mat(name)
+    m['game'] = dict(kind='plain', col=[(a * 0.6 + b * 0.4) for a, b in zip(c1, c2)], rough=rough, metal=0.0, moss=lichen)
     tc, sp, uv = _uv_wall(N, L)
     br = N.new('ShaderNodeTexBrick')
     br.offset = 0.5
@@ -341,6 +346,7 @@ def stone_mat(name, c1, c2, bw=0.7, bh=0.32, mortar=(0.32, 0.31, 0.28), msize=0.
 def slate_mat(name, col=(0.11, 0.12, 0.135), terracotta=False):
     """Roof: overlapping courses (rows stay level along the ridge), per-slate tone, moss and lichen."""
     m, N, L, b = node_mat(name)
+    m['game'] = dict(kind='plain', col=list(col), rough=0.7, metal=0.0, moss=0.3)
     tc, sp, uv = _uv_wall(N, L)
     br = N.new('ShaderNodeTexBrick')
     br.offset = 0.5
@@ -2805,5 +2811,7 @@ if os.environ.get('CAM'):
     v_ = [float(t) for t in os.environ['CAM'].split(',')]
     CAMS['dbg'] = ((v_[0], v_[1], v_[2]), (v_[3], v_[4], v_[5]), v_[6], [])
 for k in SHOTS:
+    if k not in CAMS:          # 'none': build the scene only (export_map.py)
+        continue
     loc, tgt, lens, rb = CAMS[k]
     shoot(k, loc, tgt, lens, [r for r in rb if r[0]])

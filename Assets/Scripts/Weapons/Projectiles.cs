@@ -31,26 +31,55 @@ namespace RobotArena
         /// <summary>Layer of shells and missiles (TransparentFX): set not to collide with Ignore Raycast walls.</summary>
         public const int ShotLayer = 1;
 
+        // Shells are reused: making and destroying a sphere with a trail for every round
+        // fired cost phones a hitch in long fights.
+        static readonly System.Collections.Generic.Stack<Shell> pool = new System.Collections.Generic.Stack<Shell>();
+        TrailRenderer trail;
+        Renderer body;
+
         public static Shell Spawn(Vector3 pos, Vector3 velocity, Damageable owner, Color glow, float size = 0.7f)
         {
             var assets = GameAssets.Get();
-            var go = GameObject.CreatePrimitive(PrimitiveType.Sphere);
-            go.name = "Shell";
-            go.layer = ShotLayer;
-            Destroy(go.GetComponent<Collider>());
-            go.transform.position = pos;
-            go.transform.localScale = Vector3.one * size;
-            var r = go.GetComponent<Renderer>();
-            if (assets != null) r.sharedMaterial = assets.Glow(glow, 3f);
-            r.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
-
-            AddTrail(go, glow, size * 1.2f, 0.25f);
-
-            var shell = go.AddComponent<Shell>();
+            Shell shell = null;
+            while (pool.Count > 0 && shell == null) shell = pool.Pop();
+            if (shell == null)
+            {
+                var go = GameObject.CreatePrimitive(PrimitiveType.Sphere);
+                go.name = "Shell";
+                go.layer = ShotLayer;
+                Destroy(go.GetComponent<Collider>());
+                shell = go.AddComponent<Shell>();
+                shell.body = go.GetComponent<Renderer>();
+                shell.body.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+            }
+            else
+            {
+                // Back to a fresh shell's settings (callers set what they need after Spawn).
+                shell.damage = 120f; shell.radius = 7f; shell.force = 9f; shell.fxSize = 1.2f;
+                shell.direct = false; shell.splash = 1f; shell.life = 6f;
+                shell.exploded = false; shell.bounced = false; shell.age = 0f;
+            }
+            var t = shell.transform;
+            t.position = pos;
+            t.localScale = Vector3.one * size;
+            if (assets != null) shell.body.sharedMaterial = assets.Glow(glow, 3f);
+            shell.trail = AddTrail(shell.gameObject, glow, size * 1.2f, 0.25f);
             shell.owner = owner;
             shell.ownerBody = owner != null ? owner.Body : null;
             shell.velocity = velocity;
+            if (!shell.gameObject.activeSelf) shell.gameObject.SetActive(true);
+            shell.trail.Clear();
             return shell;
+        }
+
+        /// <summary>Done with this shell: back to the pool (unless something else rides on it, like a cluster canister).</summary>
+        void Release()
+        {
+            if (TryGetComponent<ClusterCanister>(out _) || pool.Count >= 64) { Destroy(gameObject); return; }
+            owner = null;
+            ownerBody = null;
+            gameObject.SetActive(false);
+            pool.Push(this);
         }
 
         void Update()
@@ -112,7 +141,7 @@ namespace RobotArena
             // After a direct hit or a bounce only the blast's share goes round.
             float blast = direct ? damage * splash : damage;
             Explosions.Detonate(p, radius, blast, force, owner, fxSize, directlyHit);
-            Destroy(gameObject);
+            Release();
         }
 
         public static void IgnoreOwner(Collider c, Damageable owner)
@@ -125,7 +154,8 @@ namespace RobotArena
         public static TrailRenderer AddTrail(GameObject go, Color color, float width, float time)
         {
             var assets = GameAssets.Get();
-            var trail = go.AddComponent<TrailRenderer>();
+            // A reused shell already has its trail: set it up again.
+            if (!go.TryGetComponent<TrailRenderer>(out var trail)) trail = go.AddComponent<TrailRenderer>();
             trail.time = time;
             trail.startWidth = width;
             trail.endWidth = 0f;

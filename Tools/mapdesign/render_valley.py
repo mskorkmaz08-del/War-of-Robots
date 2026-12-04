@@ -243,6 +243,11 @@ SNOWM = snowy_mat('snowpile', (0.8, 0.83, 0.88), 0.6, snow=1.0, streak=False)
 TYRE = snowy_mat('tyre', (0.03, 0.03, 0.03), 0.9, snow=0.4, streak=False)
 RED = snowy_mat('red', (0.45, 0.06, 0.04), 0.5, metal=0.2)
 GREENP = snowy_mat('greenp', (0.12, 0.22, 0.14), 0.5, metal=0.2)
+BLUEP = snowy_mat('bluep', (0.04, 0.09, 0.22), 0.5, metal=0.2)
+STRAW = snowy_mat('straw', (0.34, 0.25, 0.12), 0.9, snow=0.15, streak=False)
+RUTM = snowy_mat('rut', (0.36, 0.37, 0.39), 0.75, snow=0.0, streak=False)        # packed, dirty snow in wheel ruts
+ORANGE = snowy_mat('orange', (0.75, 0.2, 0.02), 0.5, snow=0.0, streak=False)
+GRAVEL = snowy_mat('gravel', (0.2, 0.19, 0.17), 0.95, snow=0.9, streak=False)
 
 # =========================================================== terrain
 t0 = time.time()
@@ -678,6 +683,39 @@ def gable_building(x, z, w, d, h, rise, rot, wall, roof, seed, doors=1, windows=
                 broken = rr.random() < 0.5
                 bput(DARK if broken else GLASS, T(_xf((sx * (w / 2 + 0.05), t, h * 0.62), (0, 0, 0), (0.1, 1.6, 1.2))(_CUBE_V)), _CUBE_F)
                 bput(WOODG, T(_xf((sx * (w / 2 + 0.1), t, h * 0.62 - 0.65), (0, 0, 0), (0.18, 1.8, 0.1))(_CUBE_V)), _CUBE_F)
+                bput(WOODG, T(_xf((sx * (w / 2 + 0.09), t, h * 0.62 + 0.66), (0, 0, 0), (0.14, 1.9, 0.12))(_CUBE_V)), _CUBE_F)      # header
+                for e_ in (-0.86, 0.86):                                                                                         # jambs
+                    bput(WOODG, T(_xf((sx * (w / 2 + 0.09), t + e_, h * 0.62), (0, 0, 0), (0.12, 0.1, 1.3))(_CUBE_V)), _CUBE_F)
+                bput(WOODG, T(_xf((sx * (w / 2 + 0.08), t, h * 0.62), (0, 0, 0), (0.08, 0.06, 1.2))(_CUBE_V)), _CUBE_F)         # mullion
+                bput(SNOWM, T(_xf((sx * (w / 2 + 0.16), t, h * 0.62 - 0.57), (0, 0, 0), (0.2, 1.7, 0.08))(_CUBE_V)), _CUBE_F)  # snow on the sill
+    # stovepipes and roof vents along the ridge
+    for k in range(rr.randint(1, 3)):
+        t = rr.uniform(-d / 2 + 2, d / 2 - 2)
+        sx = rr.choice((-1, 1))
+        px = sx * rr.uniform(0.8, w / 4)
+        pz = h + rise * (1 - abs(px) / (w / 2))
+        a_, b_ = T(np.array([[px, t, pz - 0.3], [px, t, pz + 2.6]], np.float32))
+        cyl(STEEL, a_, b_, 0.22, 8)
+        cyl(STEEL, b_ + np.array([0, 0, 0.25], np.float32), b_ + np.array([0, 0, 0.35], np.float32), 0.42, 8)
+        blob(SNOWM, b_ + np.array([0, 0, 0.42], np.float32), (0.42, 0.42, 0.12), seed * 7 + k, sub=1, amp=0.2)
+    for t in np.arange(-d / 2 + d / 6, d / 2, d / 3):
+        bput(TIN, T(_xf((0, t, h + rise + 0.45), (0, 0, 0), (1.2, 1.6, 0.9))(_CUBE_V)), _CUBE_F)
+        bput(SNOWM, T(_xf((0, t, h + rise + 0.95), (0, 0, 0), (1.3, 1.7, 0.15))(_CUBE_V)), _CUBE_F)
+    # loading dock with steps on one long side, lamp over the big door, meter box
+    if d > 16:
+        sx = 1 if seed % 2 else -1
+        bput(CONC, T(_xf((sx * (w / 2 + 2.0), 0, 0.55), (0, 0, 0), (4.0, d * 0.45, 1.4))(_CUBE_V)), _CUBE_F)
+        bput(SNOWM, T(_xf((sx * (w / 2 + 2.0), 0, 1.3), (0, 0, 0), (3.9, d * 0.44, 0.12))(_CUBE_V)), _CUBE_F)
+        for k in range(4):
+            top_ = 1.25 - (k + 1) * 0.3
+            bput(CONC, T(_xf((sx * (w / 2 + 2.0), d * 0.225 + 0.2 + k * 0.35, (top_ - 0.2) / 2), (0, 0, 0), (1.6, 0.35, top_ + 0.2))(_CUBE_V)), _CUBE_F)
+        for t in np.arange(-d * 0.22, d * 0.23, 2.5):
+            bput(RUSTM, T(_xf((sx * (w / 2 + 3.95), t, 1.55), (0, 0, 0), (0.06, 0.06, 1.0))(_CUBE_V)), _CUBE_F)
+        bput(RUSTM, T(_xf((sx * (w / 2 + 3.95), 0, 2.05), (0, 0, 0), (0.06, d * 0.45, 0.06))(_CUBE_V)), _CUBE_F)
+    dh = min(h * 0.75, 5.0)
+    bput(STEEL, T(_xf((0, -d / 2 - 0.5, dh + 0.7), (0.3, 0, 0), (0.5, 0.9, 0.2))(_CUBE_V)), _CUBE_F)
+    bput(STEEL, T(_xf((w / 2 - 1.2, -d / 2 - 0.12, 1.7), (0, 0, 0), (0.6, 0.25, 0.9))(_CUBE_V)), _CUBE_F)
+    cyl(DARK, T(np.array([[w / 2 - 1.2, -d / 2 - 0.15, 2.15]], np.float32))[0], T(np.array([[w / 2 - 1.2, -d / 2 - 0.15, h - 0.3]], np.float32))[0], 0.04, 4)
     # snow drifted against the walls
     for sx in (-1, 1):
         c_ = T(np.array([[sx * (w / 2 + 0.8), 0, 0.0]], np.float32))[0]
@@ -992,6 +1030,317 @@ for k in range(24):
             for p, q in zip(pts, pts[1:]):
                 cyl(DARK, p, q, 0.025, 3)
     prev = top
+
+
+# =========================================================== round-2 detail: machines, yard clutter, ruts, banks, poles, grass
+def tyre(T, p, r, w):
+    a_, b_ = T(np.array([[p[0], p[1] - w / 2, p[2]], [p[0], p[1] + w / 2, p[2]]], np.float32))
+    cyl(TYRE, a_, b_, r, 14)
+    a_, b_ = T(np.array([[p[0], p[1] - w / 2 - 0.02, p[2]], [p[0], p[1] + w / 2 + 0.02, p[2]]], np.float32))
+    cyl(YELLOW, a_, b_, r * 0.5, 10)
+
+
+def wheel_loader(x, z, rot, seed):
+    """Log loader: articulated wheel loader with a log grapple, snow on the roof and hood."""
+    g0 = gh(x, z)
+    T = _xf((x, z, g0), (0, 0, rot), (1, 1, 1))
+    prof_solid(YELLOW, [(-4.2, 1.0), (-1.0, 1.0), (-1.0, 2.9), (-3.6, 2.9), (-4.4, 2.4)], 2.6, T)          # engine hood
+    prof_solid(YELLOW, [(-1.0, 1.0), (1.6, 1.0), (1.6, 2.0), (-1.0, 2.0)], 2.3, T)                         # front frame
+    prof_solid(DARK, [(-1.3, 2.9), (0.4, 2.9), (0.5, 4.8), (-1.4, 4.8)], 1.9, T)                           # cab frame
+    prof_solid(GLASS, [(-1.2, 3.0), (0.35, 3.0), (0.45, 4.6), (-1.3, 4.6)], 1.95, T)
+    bput(YELLOW, T(_xf((-0.45, 0, 4.9), (0, 0, 0), (2.3, 2.2, 0.2))(_CUBE_V)), _CUBE_F)
+    bput(SNOWM, T(_xf((-0.45, 0, 5.08), (0, 0, 0), (2.2, 2.1, 0.18))(_CUBE_V)), _CUBE_F)
+    bput(SNOWM, T(_xf((-2.7, 0, 3.0), (0, 0, 0), (2.8, 2.3, 0.16))(_CUBE_V)), _CUBE_F)
+    cyl(STEEL, T(np.array([[-3.4, 0.7, 2.9]], np.float32))[0], T(np.array([[-3.4, 0.7, 4.3]], np.float32))[0], 0.12, 8)   # exhaust
+    for t in (-2.9, 0.9):
+        for sd in (-1, 1):
+            tyre(T, (t, sd * 1.25, 0.95), 0.95, 0.75)
+    for sd in (-1, 1):                                                                                     # lift arms
+        cyl(YELLOW, T(np.array([[0.8, sd * 0.8, 2.0]], np.float32))[0], T(np.array([[3.4, sd * 0.8, 2.6]], np.float32))[0], 0.16, 6)
+    bput(STEEL, T(_xf((3.6, 0, 2.6), (0, 0, 0), (0.5, 2.0, 0.5))(_CUBE_V)), _CUBE_F)
+    for sd in (-0.7, 0.0, 0.7):                                                                            # grapple tines
+        for up_ in (-1, 1):
+            p_ = [Vector(v) for v in T(np.array([[3.8, sd, 2.6], [4.9, sd, 2.4 + 0.5 * up_], [5.4, sd, 2.0 + 0.9 * up_]], np.float32))]
+            cyl(STEEL, p_[0], p_[1], 0.1, 5)
+            cyl(STEEL, p_[1], p_[2], 0.08, 5)
+
+
+def skidder(x, z, rot, seed):
+    """Grapple skidder: articulated frame, big chained tyres, dozer blade, grapple arch at the back."""
+    g0 = gh(x, z)
+    T = _xf((x, z, g0), (0, 0, rot), (1, 1, 1))
+    prof_solid(YELLOW, [(0.0, 1.2), (3.2, 1.2), (3.4, 2.3), (0.0, 2.6)], 2.2, T)
+    prof_solid(YELLOW, [(-3.5, 1.2), (0.0, 1.2), (0.0, 2.2), (-3.2, 2.2)], 2.0, T)
+    prof_solid(DARK, [(-0.6, 2.2), (0.9, 2.2), (0.9, 4.1), (-0.6, 4.1)], 1.8, T)
+    prof_solid(GLASS, [(-0.5, 2.3), (0.85, 2.3), (0.85, 3.95), (-0.5, 3.95)], 1.85, T)
+    bput(SNOWM, T(_xf((0.15, 0, 4.2), (0, 0, 0), (1.7, 1.9, 0.16))(_CUBE_V)), _CUBE_F)
+    bput(STEEL, T(_xf((4.0, 0, 0.9), (0, -0.15, 0), (0.25, 3.2, 1.2))(_CUBE_V)), _CUBE_F)                    # blade
+    for t in (2.0, -2.0):
+        for sd in (-1, 1):
+            tyre(T, (t, sd * 1.35, 1.05), 1.05, 0.8)
+    for sd in (-1, 1):                                                                                     # grapple arch
+        cyl(YELLOW, T(np.array([[-2.6, sd * 0.8, 2.2]], np.float32))[0], T(np.array([[-3.6, sd * 0.5, 4.6]], np.float32))[0], 0.14, 6)
+    bput(STEEL, T(_xf((-3.9, 0, 4.4), (0, 0, 0), (0.5, 1.4, 0.4))(_CUBE_V)), _CUBE_F)
+    for sd in (-1, 1):
+        p_ = [Vector(v) for v in T(np.array([[-4.0, sd * 0.4, 4.2], [-4.4, sd * 0.9, 2.8], [-4.1, sd * 0.3, 1.9]], np.float32))]
+        cyl(STEEL, p_[0], p_[1], 0.09, 5)
+        cyl(STEEL, p_[1], p_[2], 0.08, 5)
+
+
+def processor(x, z, rot, seed, arm_rot=0.6):
+    """Tracked log processor (excavator with a harvester head) working a deck."""
+    g0 = gh(x, z)
+    T = _xf((x, z, g0), (0, 0, rot), (1, 1, 1))
+    for sd in (-1, 1):
+        prof_solid(DARK, [(-2.6, 0.0), (2.6, 0.0), (3.0, 0.5), (2.6, 1.0), (-2.6, 1.0), (-3.0, 0.5)], 0.8, lambda v, sd=sd: T(v + np.array([0, sd * 1.4, 0], np.float32)))
+    T2 = _xf((x, z, g0 + 1.2), (0, 0, rot + arm_rot), (1, 1, 1))
+    bput(GREENP, T2(_CUBE_V * np.array([4.2, 2.8, 1.3], np.float32) + np.array([-0.6, 0, 0.6], np.float32)), _CUBE_F)
+    prof_solid(DARK, [(0.3, 1.25), (1.9, 1.25), (1.9, 3.3), (0.3, 3.3)], 1.1, lambda v: T2(v + np.array([0, -0.75, 0], np.float32)))
+    bput(SNOWM, T2(_CUBE_V * np.array([4.0, 2.6, 0.16], np.float32) + np.array([-0.8, 0, 1.33], np.float32)), _CUBE_F)
+    b0 = Vector(T2(np.array([[1.2, 0.4, 1.4]], np.float32))[0])
+    b1 = Vector(T2(np.array([[4.8, 0.4, 5.6]], np.float32))[0])
+    b2 = Vector(T2(np.array([[8.0, 0.4, 2.6]], np.float32))[0])
+    cyl(GREENP, b0, b1, 0.35, 6)
+    cyl(GREENP, b1, b2, 0.28, 6)
+    cyl(STEEL, b0 + Vector((0, 0, 0.5)), b1.lerp(b0, 0.4), 0.1, 6)
+    cube(tuple(b2 - Vector((0, 0, 0.9))), (1.4, 1.0, 1.4), YELLOW, rot=(0, 0, rot + arm_rot))
+    blob(SNOWM, b1 + Vector((0, 0, 0.35)), (0.9, 0.35, 0.12), seed, sub=1, amp=0.2)
+
+
+def fuel_tank(x, z, rot, seed):
+    g0 = gh(x, z)
+    T = _xf((x, z, g0), (0, 0, rot), (1, 1, 1))
+    for t in (-2.2, 2.2):
+        bput(CONC, T(_xf((t, 0, 0.5), (0, 0, 0), (0.6, 2.4, 1.0))(_CUBE_V)), _CUBE_F)
+    a_, b_ = T(np.array([[-3.6, 0, 2.1], [3.6, 0, 2.1]], np.float32))
+    cyl(RED, a_, b_, 1.2, 16)
+    blob(SNOWM, T(np.array([[0, 0, 3.25]], np.float32))[0], (3.5, 0.75, 0.16), seed, sub=2, amp=0.2)
+    a_, b_ = T(np.array([[0.6, 0, 3.3], [0.6, 0, 3.7]], np.float32))
+    cyl(STEEL, a_, b_, 0.25, 8)
+    a_, b_ = T(np.array([[3.6, 0.8, 1.6], [4.6, 0.8, 1.6]], np.float32))
+    cyl(DARK, a_, b_, 0.06, 5)
+    rr_ = random.Random(seed)
+    for k in range(9):                                     # drums, some knocked over
+        px, py = rr_.uniform(-4, 5), rr_.uniform(2.2, 4.5)
+        c_ = T(np.array([[px, py, 0]], np.float32))[0]
+        m_ = rr_.choice((BLUEP, RED, GREENP, RUSTM))
+        if rr_.random() < 0.8:
+            cyl(m_, c_ - np.array([0, 0, 0.1], np.float32), c_ + np.array([0, 0, 0.88], np.float32), 0.29, 10)
+            blob(SNOWM, c_ + np.array([0, 0, 0.92], np.float32), (0.3, 0.3, 0.07), k, sub=1, amp=0.2)
+        else:
+            a_ = rr_.uniform(0, 6.28)
+            cyl(m_, c_ + np.array([0, 0, 0.29], np.float32), c_ + np.array([math.cos(a_) * 0.88, math.sin(a_) * 0.88, 0.29], np.float32), 0.29, 10)
+
+
+def pallets(x, z, rot, seed):
+    rr_ = random.Random(seed)
+    g0 = gh(x, z)
+    T = _xf((x, z, g0), (0, 0, rot), (1, 1, 1))
+    n = rr_.randint(4, 11)
+    for k in range(n):
+        zz = 0.07 + k * 0.15
+        for t in (-0.5, 0, 0.5):
+            bput(LUMBER, T(_xf((0, t, zz), (0, 0, rr_.uniform(-0.04, 0.04)), (1.2, 0.12, 0.1))(_CUBE_V)), _CUBE_F)
+        for t in (-0.45, 0.0, 0.45):
+            bput(WOODG, T(_xf((t, 0, zz + 0.06), (0, 0, 0), (0.1, 1.05, 0.03))(_CUBE_V)), _CUBE_F)
+    bput(SNOWM, T(_xf((0, 0, 0.07 + n * 0.15 + 0.06), (0, 0, 0), (1.15, 1.0, 0.12))(_CUBE_V)), _CUBE_F)
+
+
+def lamp_post(x, z, seed):
+    g0 = gh(x, z)
+    cyl(WOODG, (x, z, g0 - 0.4), (x, z, g0 + 9.0), 0.17, 7)
+    cyl(STEEL, (x, z, g0 + 8.6), (x + 1.4, z, g0 + 8.9), 0.05, 4)
+    cyl(STEEL, (x + 1.4, z, g0 + 8.9), (x + 1.4, z, g0 + 8.6), 0.3, 8, r2=0.12)
+    blob(SNOWM, (x, z, g0 + 9.05), (0.2, 0.2, 0.1), seed, sub=1, amp=0.2)
+
+
+def office_trailer(x, z, rot, seed):
+    g0 = gh(x, z)
+    T = _xf((x, z, g0), (0, 0, rot), (1, 1, 1))
+    bput(TIN, T(_xf((0, 0, 1.9), (0, 0, 0), (12, 3.2, 2.8))(_CUBE_V)), _CUBE_F)
+    bput(SNOWM, T(_xf((0, 0, 3.4), (0, 0, 0), (11.9, 3.1, 0.25))(_CUBE_V)), _CUBE_F)
+    for t in (-4.5, -1.5, 3.5):
+        bput(GLASS, T(_xf((t, -1.62, 2.2), (0, 0, 0), (1.3, 0.05, 0.9))(_CUBE_V)), _CUBE_F)
+    bput(DARK, T(_xf((1.0, -1.62, 1.7), (0, 0, 0), (0.95, 0.05, 2.0))(_CUBE_V)), _CUBE_F)
+    for k in range(3):
+        bput(WOODG, T(_xf((1.0, -2.0 - k * 0.3, 0.45 - k * 0.15), (0, 0, 0), (1.4, 0.3, 0.1))(_CUBE_V)), _CUBE_F)
+    for t in (-5.5, -2, 2, 5.5):
+        for sd in (-1.3, 1.3):
+            bput(CONC, T(_xf((t, sd, 0.3), (0, 0, 0), (0.5, 0.5, 0.8))(_CUBE_V)), _CUBE_F)
+    blob(SNOWM, T(np.array([[0, -2.0, 0]], np.float32))[0], (5.5 if abs(rot) < 0.8 else 1.4, 1.4 if abs(rot) < 0.8 else 5.5, 0.7), seed, sub=2, amp=0.3)
+
+
+def plough_truck(x, z, rot, seed):
+    g0 = gh(x, z)
+    T = _xf((x, z, g0), (0, 0, rot), (1, 1, 1))
+    prof_solid(ORANGE, [(1.5, 1.0), (4.4, 1.0), (4.5, 1.5), (4.4, 2.2), (3.7, 2.3), (3.4, 3.4), (1.5, 3.5)], 2.5, T)
+    prof_solid(GLASS, [(3.72, 2.28), (3.42, 3.3), (2.7, 3.35), (2.7, 2.28)], 2.52, T)
+    prof_solid(DARK, [(-4.5, 1.1), (1.4, 1.1), (1.4, 3.0), (-4.5, 3.0)], 2.4, T)                    # sander body
+    bput(GRAVEL, T(_xf((-1.5, 0, 3.05), (0, 0, 0), (5.6, 2.2, 0.3))(_CUBE_V)), _CUBE_F)
+    bput(SNOWM, T(_xf((2.5, 0, 3.55), (0, 0, 0), (1.9, 2.4, 0.14))(_CUBE_V)), _CUBE_F)
+    bput(ORANGE, T(_xf((5.6, 0, 0.8), (0, 0, 0.45), (0.3, 3.6, 1.2))(_CUBE_V)), _CUBE_F)            # angled plough blade
+    for t in (3.4, -1.0, -3.0):
+        for sd in (-1, 1):
+            p_ = T(np.array([[t, sd * 1.05, 0.55], [t, sd * 1.4, 0.55]], np.float32))
+            cyl(TYRE, p_[0], p_[1], 0.55, 12)
+    cube(tuple(T(np.array([[2.4, 0, 3.6]], np.float32))[0]), (0.3, 1.2, 0.15), ORANGE, rot=(0, 0, rot))
+
+
+def tuft(x, z, seed, h=0.6):
+    rr_ = random.Random(seed)
+    g0 = gh(x, z) + 0.05
+    for k in range(rr_.randint(5, 11)):
+        a_ = rr_.uniform(0, 6.28)
+        r0 = rr_.uniform(0, 0.12)
+        bx, bz = x + math.cos(a_) * r0, z + math.sin(a_) * r0
+        hh = h * rr_.uniform(0.5, 1.2)
+        lean = rr_.uniform(0.05, 0.4)
+        tx, tz = bx + math.cos(a_) * hh * lean, bz + math.sin(a_) * hh * lean
+        w_ = 0.025
+        bput(STRAW, np.array([(bx - w_ * math.sin(a_), bz + w_ * math.cos(a_), g0 - 0.1), (bx + w_ * math.sin(a_), bz - w_ * math.cos(a_), g0 - 0.1), (tx, tz, g0 + hh)], np.float32), [(0, 1, 2)])
+
+
+def ruts(P_, seed, gauge=2.1, w=0.55):
+    """Packed, dirty tyre ruts and a lightly packed lane between them, hugging the ground."""
+    P_ = np.asarray(P_, float)
+    for a_, b_ in zip(P_[:-1], P_[1:]):
+        ab = b_ - a_
+        Ln = float(np.hypot(*ab))
+        u = ab / Ln
+        nv = np.array([-u[1], u[0]])
+        hd = math.atan2(u[1], u[0])
+        for t in np.arange(0, Ln, 2.5):
+            c0 = a_ + u * (t + 1.25)
+            for sd in (-1, 1):
+                c_ = c0 + nv * sd * gauge / 2
+                cube((c_[0], c_[1], gh(*c_) + 0.02), (2.6, w, 0.06), RUTM, rot=(0, 0, hd))
+
+
+def mirror_place(fn, x, z, rot, seed, *a):
+    fn(x, z, rot, seed, *a)
+    fn(-x, -z, rot + math.pi, seed + 1, *a)
+
+
+t1_ = time.time()
+dr = random.Random(2024)
+# sawmill yard: loaders at the decks, fuel stand with drums, pallets, office trailer, yard lamps, rut lanes
+mirror_place(wheel_loader, 36, -102, 2.6, 1)
+mirror_place(wheel_loader, -82, -128, 0.4, 3)
+mirror_place(fuel_tank, 92, -60, 0.2, 5)
+mirror_place(office_trailer, 96, -112, 1.4, 7)
+for k, (px, pz, pr) in enumerate(((14, -62, 0.1), (17, -64, 0.3), (68, -56, 1.2), (-4, -118, 0.5), (110, -20, 0.0))):
+    mirror_place(pallets, px, pz, pr, 20 + k * 2)
+for k, (px, pz) in enumerate(((0, -128), (92, -152), (-60, -150), (112, -78), (-112, -6), (40, -20))):
+    lamp_post(px, pz, k)
+    lamp_post(-px, -pz, k + 50)
+RUTS = [[(-62, -165), (-40, -130), (-5, -112), (35, -118), (75, -140), (110, -150)],
+        [(-55, -60), (-20, -95), (20, -95), (55, -88), (92, -70)],
+        [(75, -140), (50, -112), (30, -92), (10, -70), (0, -14)],
+        [(-55, -30), (-45, -100), (-60, -140)]]
+for k, P_ in enumerate(RUTS):
+    ruts(P_, k)
+    ruts([(-x, -z) for x, z in P_], k + 10)
+# landing machines
+skidder(S.CAMP[0] + 42, S.CAMP[1] - 58, 0.9, 1)
+skidder(S.CAMP[0] - 52, S.CAMP[1] + 95, 2.6, 2)
+processor(S.CAMP[0] - 22, S.CAMP[1] - 46, -0.4, 3)
+ruts([(S.CAMP[0] + 80, S.CAMP[1] - 120), (S.CAMP[0] + 42, S.CAMP[1] - 58), (S.CAMP[0], S.CAMP[1] - 30), (S.CAMP[0] - 40, S.CAMP[1] + 20), (S.CAMP[0] - 52, S.CAMP[1] + 95)], 40, gauge=2.7, w=0.8)
+# road maintenance near each base: plough truck and a sand pile
+mirror_place(plough_truck, -118, -470, 1.2, 9)
+for sg in (1, -1):
+    gx_, gz_ = -150 * sg, -488 * sg
+    blob(GRAVEL, (gx_, gz_, gh(gx_, gz_) - 1.0), (8, 6, 3.6), 61 + sg, sub=3, amp=0.18)
+    blob(SNOWM, (gx_, gz_, gh(gx_, gz_) - 0.7), (7.6, 5.6, 3.5), 63 + sg, sub=3, amp=0.18, flat=0.0)
+# snow poles (orange stakes with black tips) along every road edge
+for name, P_ in S.roads():
+    P_ = np.asarray(P_, float)
+    acc = 0.0
+    for a_, b_ in zip(P_[:-1], P_[1:]):
+        ab = b_ - a_
+        Ln = float(np.hypot(*ab))
+        u = ab / Ln
+        nv = np.array([-u[1], u[0]])
+        t = (30.0 - acc) % 30.0
+        while t < Ln:
+            for sd in (-1, 1):
+                c_ = a_ + u * t + nv * sd * (S.ROAD_W * 0.5 + 1.2)
+                g0 = gh(*c_)
+                cyl(ORANGE, (c_[0], c_[1], g0 - 0.3), (c_[0], c_[1], g0 + 1.9), 0.035, 5)
+                cyl(DARK, (c_[0], c_[1], g0 + 1.9), (c_[0], c_[1], g0 + 2.3), 0.035, 5)
+            t += 30.0
+        acc = (acc + Ln) % 30.0
+# river: bank boulders, dry grass and willow scrub along the banks, drifts and pressure ridges on the ice
+zz_ = np.arange(-560, 561, 4.0)
+for k, z_ in enumerate(zz_):
+    xr = float(S.river_x(z_))
+    for sd in (-1, 1):
+        if abs(z_ - 430) < 15 or abs(z_ + 430) < 15:
+            continue
+        xb = xr + sd * (S.RIVER_W + dr.uniform(-1, 3))
+        if dr.random() < 0.22:
+            place_tree(ROCKV[dr.randrange(5)], xb, z_ + dr.uniform(-2, 2), dr.uniform(0.12, 0.3), dr.uniform(0, 6.28), (dr.uniform(-0.3, 0.3), dr.uniform(-0.3, 0.3)))
+        if dr.random() < 0.6:
+            tuft(xb + sd * dr.uniform(0.5, 5), z_ + dr.uniform(-2, 2), k * 3 + sd, h=dr.uniform(0.5, 0.9))
+        if dr.random() < 0.07:
+            place_tree(DEAD[dr.randrange(2)], xb + sd * dr.uniform(2, 6), z_, dr.uniform(0.18, 0.32), dr.uniform(0, 6.28))
+    if k % 4 == 0:
+        blob(SNOWM, (xr + dr.uniform(-8, 8), z_, S.ice_level() - 0.05), (dr.uniform(3, 7), dr.uniform(1.5, 3), 0.18), k + 700, sub=2, amp=0.35)
+    if k % 11 == 5:                                 # pressure ridge: broken plates pushed up across the channel
+        skew = dr.uniform(-0.5, 0.5)
+        for j in range(34):
+            tj = dr.uniform(-1, 1)
+            px = xr + tj * (S.RIVER_W - 2)
+            pz = z_ + tj * skew * S.RIVER_W + 1.2 * math.sin(tj * 5 + k) + dr.uniform(-1.2, 1.2)
+            cube((px, pz, S.ice_level() + dr.uniform(0.0, 0.35)), (dr.uniform(0.6, 2.8), dr.uniform(0.5, 1.8), dr.uniform(0.12, 0.35)), ICE,
+                 rot=(dr.uniform(-0.9, 0.9), dr.uniform(-0.9, 0.9), dr.uniform(0, 3.14)))
+        blob(SNOWM, (xr, z_ + 1.8, S.ice_level() + 0.05), (S.RIVER_W * 0.8, 1.6, 0.35), k + 750, sub=2, amp=0.4)
+# lake ice: drifts and a pressure ridge
+for k in range(30):
+    a_ = dr.uniform(0, 6.28)
+    rr2 = dr.uniform(0, 0.85)
+    blob(SNOWM, (cx + math.cos(a_) * rx * rr2, cz + math.sin(a_) * rz * rr2, S.LAKE_Y - 0.1), (dr.uniform(3, 8), dr.uniform(2, 4), 0.2), 800 + k, sub=2, amp=0.35)
+# dam: frozen outlet pipe at the foot, snow cornice on the crest, warning signs
+xd_ = cx - rx - 4
+cyl(STEEL, (xd_ - 12, cz + 13, 3.2 + gh(xd_ - 16, cz + 13)), (xd_ - 17, cz + 13, 3.0 + gh(xd_ - 16, cz + 13)), 0.7, 14)
+blob(ICE, (xd_ - 17.6, cz + 13, gh(xd_ - 17, cz + 13) + 1.0), (0.9, 1.0, 2.2), 901, sub=2, amp=0.35)
+blob(ICE, (xd_ - 18.5, cz + 13, gh(xd_ - 18, cz + 13) + 0.2), (2.4, 2.0, 0.6), 902, sub=2, amp=0.35)
+blob(SNOWM, (xd_ + 2.0, cz, S.LAKE_Y + 2.7), (2.0, 46, 0.35), 903, sub=3, amp=0.12)
+for k, zz2 in enumerate((cz - 30, cz + 28)):
+    sx_, sz_ = xd_ - 24, zz2
+    g0 = gh(sx_, sz_)
+    cyl(STEEL, (sx_, sz_, g0 - 0.3), (sx_, sz_, g0 + 2.6), 0.05, 5)
+    cube((sx_, sz_, g0 + 2.4), (0.06, 1.2, 0.8), YELLOW)
+# dry grass poking through the snow on the valley floor and in the clear-cut
+for k in range(3200):
+    x_, z_ = dr.uniform(-S.FLOOR_W - 60, S.FLOOR_W + 60), dr.uniform(-560, 560)
+    if dr.random() < 0.5:
+        x_ = S.CAMP[0] + dr.uniform(-150, 150)
+        z_ = S.CAMP[1] + dr.uniform(-220, 220)
+    if abs(x_ - float(S.river_x(z_))) < S.RIVER_W + 1 or (abs(x_) < 120 and abs(z_) < 120):
+        continue
+    if min(np.min(np.hypot(p[:, 0] - x_, p[:, 1] - z_)) for p in roads_all) < 8:
+        continue
+    if float(S.noise(np.array(x_), np.array(z_), 0.02, 7.7)) < 0.0:
+        continue
+    for j in range(dr.randint(1, 4)):
+        tuft(x_ + dr.uniform(-2, 2), z_ + dr.uniform(-2, 2), k * 5 + j, h=dr.uniform(0.35, 0.75))
+# young spruce along forest edges and in the clear-cut regrowth
+ny = 0
+for k in range(9000):
+    x_, z_ = dr.uniform(-560, 560), dr.uniform(-560, 560)
+    d_ = float(S.forest_density(np.array(x_), np.array(z_)))
+    regrow = ((x_ - S.CAMP[0]) / 160.0) ** 2 + ((z_ - S.CAMP[1]) / 230.0) ** 2 < 0.8 and dr.random() < 0.15
+    if not (0.12 < d_ < 0.55 or regrow):
+        continue
+    if abs(x_ - float(S.river_x(z_))) < S.RIVER_W + 3 or (abs(x_) < 125 and abs(z_) < 135) or math.hypot(x_ - 40, z_ + 185) < 50:
+        continue
+    if min(np.min(np.hypot(p[:, 0] - x_, p[:, 1] - z_)) for p in roads_all) < 10 or min(_seg_d(x_, z_, SKID), _seg_d(x_, z_, -SKID)) < 6:
+        continue
+    place_tree(VARIANTS[dr.randrange(len(VARIANTS))], x_, z_, dr.uniform(0.12, 0.4), dr.uniform(0, 6.28))
+    ny += 1
+    if ny > 1400:
+        break
+print('detail', ny, round(time.time() - t1_, 1), flush=True)
 print('props', round(time.time() - t0, 1), flush=True)
 flush_batches()
 
@@ -1014,6 +1363,123 @@ def add_robot(path, x, z, yaw, base=None, scale=1.4):
     root.rotation_euler = (0, 0, math.radians(yaw))
     root.scale = (scale,) * 3
     robot_roots.append(root)
+    if FROST > 0:
+        mats = {s_.material for o in root.children_recursive if o.type == 'MESH' for s_ in o.material_slots if s_.material}
+        for m in mats:
+            frost_material(m)
+        icicles_on(root)
+
+
+FROST = float(os.environ.get('FROST', '1.0'))
+
+
+def frost_material(m):
+    """Hoarfrost over the robot's paint: thin frost film everywhere, heavier rime on sharp edges,
+    a dusting of snow on top faces, and a clear ice glaze (coat) - cold, but the machine still reads as working."""
+    if m.get('frosted') or m.node_tree is None:
+        return
+    m['frosted'] = 1
+    N, L = m.node_tree.nodes, m.node_tree.links
+    b = next((n for n in N if n.bl_idname == 'ShaderNodeBsdfPrincipled'), None)
+    if b is None or b.inputs['Emission Strength'].default_value > 0:
+        return                                    # lights and hot parts stay clean
+    base = tuple(b.inputs['Base Color'].default_value)[:3]
+    r0, m0 = b.inputs['Roughness'].default_value, b.inputs['Metallic'].default_value
+    tc = N.new('ShaderNodeTexCoord')
+    geo = N.new('ShaderNodeNewGeometry')
+    sep = N.new('ShaderNodeSeparateXYZ')
+    L.new(geo.outputs['Normal'], sep.inputs[0])
+    fine = N.new('ShaderNodeTexNoise')
+    fine.inputs['Scale'].default_value = 7.0
+    fine.inputs['Detail'].default_value = 10
+    fine.inputs['Roughness'].default_value = 0.7
+    L.new(tc.outputs['Object'], fine.inputs['Vector'])
+    big = N.new('ShaderNodeTexNoise')
+    big.inputs['Scale'].default_value = 0.9
+    big.inputs['Detail'].default_value = 3
+    L.new(tc.outputs['Object'], big.inputs['Vector'])
+    crys = N.new('ShaderNodeTexVoronoi')
+    crys.inputs['Scale'].default_value = 60.0
+    L.new(tc.outputs['Object'], crys.inputs['Vector'])
+    up = rng_map(N, L, sep.outputs['Z'], 0.45, 0.9)
+    patch = rng_map(N, L, big.outputs['Fac'], 0.35, 0.65, 0.35, 1.0)
+    top = math_op(N, L, 'MULTIPLY', math_op(N, L, 'MULTIPLY', up, rng_map(N, L, fine.outputs['Fac'], 0.3, 0.55, 0.2, 1.0)), 0.75 * FROST)
+    bev = N.new('ShaderNodeBevel')                 # true edge detector: rounded normal vs face normal
+    bev.inputs['Radius'].default_value = 0.035
+    bev.samples = 6
+    dp = N.new('ShaderNodeVectorMath')
+    dp.operation = 'DOT_PRODUCT'
+    L.new(bev.outputs['Normal'], dp.inputs[0])
+    L.new(geo.outputs['Normal'], dp.inputs[1])
+    edge_raw = rng_map(N, L, dp.outputs['Value'], 0.985, 0.9)
+    edge = math_op(N, L, 'MULTIPLY', math_op(N, L, 'MULTIPLY', edge_raw, rng_map(N, L, fine.outputs['Fac'], 0.35, 0.6, 0.3, 1.0)), 0.8 * FROST)
+    mid = N.new('ShaderNodeTexNoise')
+    mid.inputs['Scale'].default_value = 2.5
+    mid.inputs['Detail'].default_value = 4
+    L.new(tc.outputs['Object'], mid.inputs['Vector'])
+    film = math_op(N, L, 'MULTIPLY', rng_map(N, L, mid.outputs['Fac'], 0.45, 0.7, 0.04, 0.22), math_op(N, L, 'MULTIPLY', patch, FROST))
+    fac = math_op(N, L, 'MAXIMUM', math_op(N, L, 'MAXIMUM', top, edge), film)
+    fcol = mixc(N, L, (0.74, 0.82, 0.9), (0.95, 0.97, 1.0), rng_map(N, L, crys.outputs['Distance'], 0.0, 0.5))
+    L.new(mixc(N, L, base, fcol, fac), b.inputs['Base Color'])
+    L.new(rng_map(N, L, fac, 0.0, 1.0, r0, 0.7), b.inputs['Roughness'])
+    L.new(rng_map(N, L, fac, 0.0, 1.0, m0, 0.0), b.inputs['Metallic'])
+    bump = N.new('ShaderNodeBump')
+    bump.inputs['Strength'].default_value = 0.35
+    bump.inputs['Distance'].default_value = 0.02
+    L.new(math_op(N, L, 'MULTIPLY', fine.outputs['Fac'], fac), bump.inputs['Height'])
+    L.new(bump.outputs['Normal'], b.inputs['Normal'])
+    b.inputs['Coat Weight'].default_value = 0.15 * FROST
+    b.inputs['Coat Roughness'].default_value = 0.06
+    b.inputs['Coat IOR'].default_value = 1.31
+
+
+def icicles_on(root, n_max=240):
+    """Short icicles hanging from the lower edges of downward-facing plates (not from the feet)."""
+    bpy.context.view_layer.update()
+    rr_ = random.Random(len(robot_roots) * 13)
+    z_floor = root.matrix_world.translation.z + 2.2
+    cand = []
+    for o in root.children_recursive:
+        if o.type != 'MESH':
+            continue
+        mw = o.matrix_world
+        m3 = mw.to_3x3()
+        me = o.data
+        for poly in me.polygons:
+            nw = (m3 @ poly.normal)
+            if nw.length == 0 or nw.normalized().z > -0.8:
+                continue
+            for vi in poly.vertices:
+                p = mw @ me.vertices[vi].co
+                if p.z > z_floor:
+                    cand.append(p)
+    if not cand:
+        return
+    rr_.shuffle(cand)
+    V, F = [], []
+    used = []
+    for p in cand:
+        if len(used) >= n_max:
+            break
+        if any((p - q).length < 0.35 for q in used[-40:]):
+            continue
+        used.append(p)
+        ll = rr_.uniform(0.2, 0.9)
+        r = rr_.uniform(0.025, 0.07)
+        b0 = len(V)
+        for k in range(5):
+            a_ = k / 5 * 2 * math.pi
+            V.append((p.x + math.cos(a_) * r, p.y + math.sin(a_) * r, p.z + 0.01))
+        V.append((p.x + rr_.uniform(-0.02, 0.02), p.y + rr_.uniform(-0.02, 0.02), p.z - ll))
+        for k in range(5):
+            F.append((b0 + k, b0 + (k + 1) % 5, b0 + 5))
+        F.append(tuple(b0 + k for k in range(5)))
+    me = bpy.data.meshes.new('icicles')
+    me.from_pydata(V, [], F)
+    me.materials.append(ICE)
+    o = link(bpy.data.objects.new('icicles', me))
+    o.parent = root
+    o.matrix_parent_inverse = root.matrix_world.inverted()
 
 
 # =========================================================== sky, sun, mist
@@ -1136,5 +1602,7 @@ if 'landing' in SHOTS:
     shoot('landing', (S.CAMP[0] - 60, S.CAMP[1] - 150, '12'), (S.CAMP[0] + 60, S.CAMP[1] + 40, '6'), 22, [(R0, S.CAMP[0] + 10, S.CAMP[1] - 90, 160)] if R0 else [])
 if 'dam' in SHOTS:
     shoot('dam', (cx - rx - 110, cz - 22, '8'), (cx - rx - 2, cz + 2, '9'), 30, [(R1, cx - rx - 42, cz - 30, 250)] if R1 else [])
+if 'closeup' in SHOTS:
+    shoot('closeup', (-14, -206, '5'), (16, -146, '11'), 34, [(R0, 16, -146, 240)] if R0 else [])
 if 'forest' in SHOTS:
     shoot('forest', (148, -258, '3.2'), (245, -221, '9'), 24, [(R0, 200, -235, 245)] if R0 else [])

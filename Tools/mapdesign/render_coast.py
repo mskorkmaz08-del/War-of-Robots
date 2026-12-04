@@ -447,7 +447,13 @@ for name, p in C.roads():
         paved = np.maximum(paved, 1 - C.smooth(w * 0.45, w * 0.6, d))
 cobble = TW * (D > 0) * (H > 1.5) * (X < 135)
 cobble = np.maximum(cobble, ((np.abs(X - C.CHURCH[0] - 15) < 10) & (A < 23)).astype(float))
-cobble = np.maximum(cobble, VZ * C.smooth(C.SEAWALL - 0.5, C.SEAWALL + 1.0, D) * (1 - C.smooth(C.shelf_w(Z) - 4, C.shelf_w(Z), D)))
+# hillside village: promenade, a lane along each terrace in front of the houses, the public stair
+band = lambda d0, d1: C.smooth(d0 - 0.5, d0 + 0.5, D) * (1 - C.smooth(d1 - 0.5, d1 + 0.5, D))
+lanes = band(C.SEAWALL - 0.2, 23.0) + band(37.5, 42.0)
+for dw_ in C.hill_levels():
+    lanes = lanes + band(dw_ + 1.0, dw_ + 4.0)
+lanes = np.maximum(np.clip(lanes, 0, 1), (1 - C.smooth(2.5, 3.5, np.abs(A - C.STAIRS_Z))) * band(C.SEAWALL, C.HILL_D0 + C.HILL_RUN - 4))
+cobble = np.maximum(cobble, VZ * lanes)
 # worn tracks: field gateways and the routes across the plateau
 for P_ in ([(-70, -480), (-260, -430), (-400, -340), (-460, -220), (-440, -80), (-390, 0)], [(-15, -470), (-70, -380), (-90, -250), (-60, -150)]):
     PP = np.array(P_ + [(x, -z) for x, z in P_[::-1]][1:], float)
@@ -1533,6 +1539,159 @@ for k, (x, z, w, d, h, kind, r) in enumerate(C.shore_buildings()):
         cube((fx, fz, g1 + 0.55), (0.6, 0.7, 1.1), vr.choice((GREENP, DARK, BLUEP)), rot=(0, 0, r))
 print('village', round(time.time() - t0, 1), flush=True)
 
+# =========================================================== the hillside: retaining walls, stairs, lanes, gardens
+t0 = time.time()
+TRACK = [np.array([(p_[0], p_[1]) for p_ in rp]) for rp in C.ramps()[2:4]]
+WALLS_D = C.hill_levels()
+WALLS_AB = []
+_dd = np.linspace(C.HILL_D0, C.HILL_D0 + C.HILL_RUN, 40000)
+_uu = C.hill_u(_dd)
+for k_ in range(len(WALLS_D)):
+    WALLS_AB.append((float(_dd[np.searchsorted(_uu, k_ + 0.86)]), float(_dd[min(np.searchsorted(_uu, k_ + 1.0), len(_dd) - 1)])))
+HOUSES = C.shore_buildings()
+
+
+def frame(z_):
+    """Tangent slope, seaward normal angle and stretch of the x-offset contours at z."""
+    tx = (float(C.coast_x(z_ + 0.5)) - float(C.coast_x(z_ - 0.5)))
+    return tx, math.atan2(-tx, 1.0), math.hypot(1.0, tx)
+
+
+def cpt(z_, D_):
+    return float(C.coast_x(z_)) - D_, z_
+
+
+def in_house(x_, z_, m=1.5):
+    for (hx, hz, w, d, h, kind, r) in HOUSES:
+        if abs(hx - x_) > 14 or abs(hz - z_) > 14:
+            continue
+        dx, dz = x_ - hx, z_ - hz
+        u = dx * math.cos(r) + dz * math.sin(r)
+        v = -dx * math.sin(r) + dz * math.cos(r)
+        if abs(u) < w / 2 + m and abs(v) < d / 2 + m:
+            return True
+    return False
+
+
+def near_track(x_, z_):
+    return min(seg_d(x_, z_, P_) for P_ in TRACK)
+
+
+def flight(x0, z0, ang, n_, lo, hi, width=2.2):
+    """A straight flight of granite steps climbing along direction ang from (x0, z0) at height lo to hi, with side walls."""
+    nst = max(3, int((hi - lo) / 0.18))
+    ca, sa = math.cos(ang), math.sin(ang)
+    for j in range(nst):
+        top = lo + (j + 1) * (hi - lo) / nst
+        px, pz = x0 + ca * (j + 0.5) * 0.3, z0 + sa * (j + 0.5) * 0.3
+        cube((px, pz, (lo - 0.4 + top) / 2), (0.31, width, top - lo + 0.4), GRANITE, rot=(0, 0, ang))
+        for e in (-1, 1):
+            cube((px - sa * e * (width / 2 + 0.18), pz + ca * e * (width / 2 + 0.18), (lo - 0.4 + top + 0.85) / 2), (0.31, 0.36, top + 0.85 - lo + 0.4), GRANITE, rot=(0, 0, ang))
+    return nst * 0.3
+
+
+nw = 0
+for sg in (1, -1):
+    for k_, (da, db) in enumerate(WALLS_AB):
+        dmid = (da + db) / 2
+        zs = np.arange(C.VILLAGE_Z[0] - 10.0, C.VILLAGE_Z[1] - 4.0, 2.0)
+        for a in zs:
+            z0, z1 = a * sg, (a + 2.0) * sg
+            zm = (z0 + z1) / 2
+            if float(C.village_t(zm)) < 0.55:
+                continue
+            tx, r, kk = frame(zm)
+            xm, _ = cpt(zm, dmid)
+            if near_track(xm, zm) < 8.0:
+                continue
+            lo = gh(*cpt(zm, da - 2.0))
+            hi = gh(*cpt(zm, db + 2.0))
+            if hi - lo < 1.5:
+                continue
+            T = (db - da + 2.4) / kk
+            x0, _ = cpt(z0, dmid)
+            x1, _ = cpt(z1, dmid)
+            wall_run(GRANITE, x0, z0, x1, z1, lo - 0.6, hi + 0.04, T)
+            # parapet on the seaward edge of the wall top, broken where the public stair arrives
+            if abs(a + 1.0 - C.STAIRS_Z) > 1.8:
+                dp = da - 1.2 + 0.3 * kk
+                xp0, _ = cpt(z0, dp)
+                xp1, _ = cpt(z1, dp)
+                wall_run(GRANITE, xp0, z0, xp1, z1, hi - 0.1, hi + 0.95, 0.5)
+            nw += 1
+            # lamps along the terrace lane
+            if int(a) % 26 == (k_ * 7) % 26:
+                lx, lz = cpt(zm, db + 1.6)
+                lamp(lx, lz, h=3.6, base=hi)
+        # the public stair: a flight straight up the face of every wall at STAIRS_Z
+        zst = C.STAIRS_Z * sg
+        tx, r, kk = frame(zst)
+        lo = gh(*cpt(zst, da - 2.0))
+        hi = gh(*cpt(zst, db + 2.0))
+        run = (hi - lo) / 0.18 * 0.3
+        fx, fz = cpt(zst, da - 1.2)
+        fx, fz = fx + math.cos(r) * run, fz + math.sin(r) * run          # foot of the flight, out on the terrace below
+        flight(fx, fz, r + math.pi, None, lo, hi, width=2.6)
+        # side flights along the wall face, Naples-style scalette, two per wall per side
+        for m_ in range(2):
+            zf = (C.VILLAGE_Z[0] + 22 + ((k_ * 41 + m_ * 83) % 150)) * sg
+            if abs(abs(zf) - C.STAIRS_Z) < 14 or float(C.village_t(zf)) < 0.8:
+                continue
+            tx, r, kk = frame(zf)
+            px, pz = cpt(zf, da - 1.2)
+            if near_track(px, pz) < 14:
+                continue
+            px, pz = px + math.cos(r) * 1.3, pz + math.sin(r) * 1.3
+            lo = gh(*cpt(zf, da - 2.0))
+            hi = gh(*cpt(zf, db + 2.0))
+            ang = r + math.pi / 2 * (1 if (k_ + m_) % 2 else -1)
+            flight(px, pz, ang, None, lo, hi, width=1.6)
+print('hill walls', nw, round(time.time() - t0, 1), flush=True)
+
+# gardens: lemon and olive trees, stone pines, bougainvillea and hedges on every terrace; palms along the promenade
+CITRUS = [tree_objects('citrus%d' % k, lambda k=k: TR.broadleaf(620 + k, h=4.2 + k * 0.6, leaf=(0.16, 0.3, 0.1), density=1.5)) for k in range(3)]
+OLIVE = [tree_objects('olive%d' % k, lambda k=k: TR.broadleaf(640 + k, h=5.5 + k * 0.7, leaf=(0.36, 0.42, 0.3), density=0.9)) for k in range(3)]
+BOUG = [tree_objects('boug%d' % k, lambda k=k: TR.bush(660 + k, s=1.3 + 0.2 * k, tint=(0.62, 0.14, 0.38))) for k in range(2)]
+PALMS = [tree_objects('palm%d' % k, lambda k=k: TR.palm(680 + k, h=9.0 + k * 1.5)) for k in range(2)]
+gr = random.Random(505)
+ntree = 0
+lanes_ab = [(C.SEAWALL - 1, 23.5), (37.0, 42.5)] + [(db_ - 1.0, dw_ + 4.5) for (da_, db_), dw_ in zip(WALLS_AB, WALLS_D)]
+for sg in (1, -1):
+    for k in range(int((C.VILLAGE_Z[1] - C.VILLAGE_Z[0]) * C.HILL_RUN / 28)):
+        a = gr.uniform(C.VILLAGE_Z[0] - 4, C.VILLAGE_Z[1] - 8)
+        z_ = a * sg
+        D_ = gr.uniform(C.HILL_D0 + 1, C.HILL_D0 + C.HILL_RUN - 2)
+        if float(C.village_t(z_)) < 0.6 or abs(a - C.STAIRS_Z) < 4.5:
+            continue
+        if any(lo_ - 0.5 < D_ < hi_ + 0.5 for lo_, hi_ in lanes_ab) or any(da_ - 3.0 < D_ < db + 1.0 for da_, db in WALLS_AB):
+            continue
+        x_, _ = cpt(z_, D_)
+        if near_track(x_, z_) < 10 or in_house(x_, z_, 1.8):
+            continue
+        q = gr.random()
+        if q < 0.32:
+            place_tree(gr.choice(CITRUS), x_, z_, gr.uniform(0.8, 1.1), gr.uniform(0, 6.28), sink=0.3)
+        elif q < 0.5:
+            place_tree(gr.choice(OLIVE), x_, z_, gr.uniform(0.7, 1.0), gr.uniform(0, 6.28), (gr.uniform(-0.12, 0.12), gr.uniform(-0.15, 0.0)), sink=0.3)
+        elif q < 0.58:
+            place_tree(gr.choice(PINES), x_, z_, gr.uniform(0.75, 1.0), gr.uniform(0, 6.28), (0, gr.uniform(-0.18, -0.05)), sink=0.4)
+        elif q < 0.78:
+            place_tree(gr.choice(HEDGE), x_, z_, gr.uniform(0.6, 1.0), gr.uniform(0, 6.28), sink=0.4)
+        else:
+            place_tree(gr.choice(BOUG), x_, z_, gr.uniform(0.7, 1.1), gr.uniform(0, 6.28), sink=0.3)
+        ntree += 1
+    # palms on the promenade behind the sea wall
+    for a in np.arange(C.VILLAGE_Z[0] + 6, C.VILLAGE_Z[1] - 14, 17.0):
+        z_ = (a + gr.uniform(-2, 2)) * sg
+        if any(abs(a - sl) < 6 for sl in C.SLIPS) or float(C.village_t(z_)) < 0.7:
+            continue
+        x_, _ = cpt(z_, C.SEAWALL + 3.5)
+        place_tree(gr.choice(PALMS), x_, z_, gr.uniform(0.85, 1.1), gr.uniform(0, 6.28), (gr.uniform(-0.06, 0.06), gr.uniform(-0.1, 0.0)), sink=0.3)
+        cyl(GRANITE, (x_, z_, C.VILLAGE_H - 0.2), (x_, z_, C.VILLAGE_H + 0.45), 0.9, 10)
+        ntree += 1
+print('hill gardens', ntree, round(time.time() - t0, 1), flush=True)
+
+
 
 # =========================================================== coast: cliff rock, boulders, sea stacks, beach detail
 t0 = time.time()
@@ -1552,7 +1711,7 @@ nrk = 0
 for (x_, z_, d_) in CLIFFPTS:
     g1 = gh(x_, z_)
     bw = float(C.shelf_w(z_))
-    if float(C.village_t(z_)) > 0.2 and C.SEAWALL - 2 < d_ < bw + 2:
+    if float(C.village_t(z_)) > 0.2 and C.SEAWALL - 2 < d_ < bw + C.CLIFF + 4:
         continue
     if bw - 2 < d_ < bw + C.CLIFF + 2:
         # on the cliff face: big slabs bedded into the slope, following the strata
@@ -2033,6 +2192,9 @@ CAMS = {
     'battery': ((336, -414, '2.8'), (392, -356, 44), 22, [(R0, 318, -352, 150)]),
     'village': ((float(C.coast_x(-312)) - 17, -312, '1.9'), (float(C.coast_x(-190)) - 22, -190, '5'), 24, [(R1, float(C.coast_x(-245)) + 16, -245, 160)]),
     'shallows2': ((float(C.coast_x(-286)) - 5, -286, '2.4'), (350, -150, '7'), 26, [(R1, 350, -190, 200)]),
+    'naples': ((405, -150, '4.5'), (262, -272, '20'), 24, [(R1, 366, -212, 215)]),
+    'lane': ((184.2, -200, 24.6), (215, -270, 16), 22, []),
+    'hillair': ((480, -150, 85), (250, -245, 18), 26, []),
     'farm': ((-440, -110, '5'), (-396, 30, '11'), 26, [(R1, -380, -40, 235)]),
     'base': ((-40, -568, 64), (210, -420, 28), 26, [(R0, 40, -492, 280), (R1, 95, -486, 285)]),
 }

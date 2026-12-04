@@ -124,6 +124,12 @@ for sg in (1, -1):
         zs_ = sl * sg
         xs_ = float(C.coast_x(zs_))
         ax.plot([xs_ - C.SEAWALL - 2, xs_ + 1], [zs_, zs_], color="#bdb6a6", lw=4, zorder=7)
+    # terrace retaining walls following the contours, and the public stair straight up the hill
+    zz2 = np.linspace(C.VILLAGE_Z[0] - 4, C.VILLAGE_Z[1] - 8, 80) * sg
+    for dw in C.hill_levels():
+        ax.plot(C.coast_x(zz2) - dw, zz2, color="#e8e2d2", lw=1.3, zorder=7, alpha=0.85)
+    zst = C.STAIRS_Z * sg
+    ax.plot([float(C.coast_x(zst)) - C.HILL_D0 - C.HILL_RUN, float(C.coast_x(zst)) - C.SEAWALL], [zst, zst], color="#f2ecdc", lw=2.4, ls=(0, (1, 1)), zorder=10)
 # church square paving
 ax.add_patch(Rectangle((C.CHURCH[0] + 8, -22), 22, 44, fc="#bdb6a6", ec="#6a6458", lw=1, zorder=7, alpha=0.9))
 # coastal batteries on the headlands
@@ -152,7 +158,7 @@ route(mid, TEAL)
 route(shore, PURP)
 label(-520, 300, "PLATEAU\nopen fields,\nstone walls for\nhull-down cover", c=GOLD, size=11)
 label(-30, 330, "TOWN\nterraced streets,\nramps and alleys,\nclose fighting", c=TEAL, size=11)
-label(470, -230, "SHORE VILLAGE\ncottages on the sea wall,\nslipways to the beach,\ncliff roads down", c=PURP, size=11)
+label(470, -230, "HILLSIDE VILLAGE\nno cliff here: terraces climb\nsmoothly to the plateau,\nhouses on every terrace,\nlanes, a public stair", c=PURP, size=11)
 
 for x, z, name in C.ZONES:
     ax.add_patch(Circle((x, z), 30, fc="#ffffff22", ec=INK, lw=2.5, zorder=14))
@@ -183,13 +189,13 @@ label(-600, 535, "N", size=12)
 ax.plot([400, 600], [-620, -620], color=INK, lw=4, zorder=20)
 label(500, -600, "200 m", size=11)
 
-fig.text(0.04, 0.975, "MAP 4  ·  CLIFF HARBOUR  ·  layout design v4", color=INK, fontsize=26, weight="bold")
-fig.text(0.04, 0.962, "Late afternoon, sea wind. A fishing town climbing from its harbour to a church on the cliff top, fields above, beaches below.",
+fig.text(0.04, 0.975, "MAP 4  ·  CLIFF HARBOUR  ·  layout design v5", color=INK, fontsize=26, weight="bold")
+fig.text(0.04, 0.962, "Morning, sea wind. A fishing town climbing from its harbour to a church on the cliff top, fields above, beaches below.",
          color="#aab2b8", fontsize=14)
 
 # west-east cross-section through the ramp street (z = -78)
 ax2 = fig.add_axes([0.07, 0.05, 0.86, 0.17], facecolor=BG)
-for zc, col, lab in ((-78.0, "#c9c0ad", "ramp street (z = -78)"), (-40.0, "#8e8778", "through the terraces (z = -40)")):
+for zc, col, lab in ((-78.0, "#c9c0ad", "ramp street (z = -78)"), (-40.0, "#8e8778", "through the terraces (z = -40)"), (-232.0, "#d9a066", "hillside village (z = -232)")):
     j = np.argmin(np.abs(xs - zc))
     prof = H[j, :]
     ax2.plot(xs, prof, color=col, lw=2, label=lab)

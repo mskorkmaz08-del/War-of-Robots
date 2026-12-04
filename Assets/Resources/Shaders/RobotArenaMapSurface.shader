@@ -23,7 +23,7 @@ Shader "RobotArena/MapSurface"
         LOD 200
 
         CGPROGRAM
-        #pragma surface surf Standard fullforwardshadows vertex:vert addshadow
+        #pragma surface surf Standard fullforwardshadows vertex:vert addshadow nolightmap nodynlightmap nodirlightmap
         #pragma multi_compile_instancing
         #pragma target 3.0
         #include "MapCommon.cginc"
@@ -31,27 +31,27 @@ Shader "RobotArena/MapSurface"
         sampler2D _MainTex, _MaskTex;
         half _Tiling, _Detail, _Weather, _WaterLevel;
 
+        // World position and normal come from Unity's own interpolators (worldPos,
+        // worldNormal): extra ones of our own overflow WebGL's limit of 10.
         struct Input
         {
-            float3 wPos;
-            float3 wNrm;
+            float3 worldPos;
+            float3 worldNormal;
             float4 color : COLOR;
-            float4 extra;
+            float2 extra;
         };
 
         void vert(inout appdata_full v, out Input o)
         {
             UNITY_INITIALIZE_OUTPUT(Input, o);
-            o.wPos = mul(unity_ObjectToWorld, v.vertex).xyz;
-            o.wNrm = UnityObjectToWorldNormal(v.normal);
             o.color = v.color;
-            o.extra = v.texcoord1;
+            o.extra = v.texcoord1.xy;
         }
 
         void surf(Input IN, inout SurfaceOutputStandard o)
         {
-            float3 p = IN.wPos;
-            half3 n = normalize(IN.wNrm);
+            float3 p = IN.worldPos;
+            half3 n = normalize(IN.worldNormal);
             half3 w = pow(abs(n), 4);
             w /= (w.x + w.y + w.z);
             float3 q = p / max(_Tiling, 0.01);

@@ -425,12 +425,14 @@ elif MAP == 'flood':
     fcol[..., :3] = 0.5
     fmask = np.zeros(FH.shape + (4,))
 else:
-    fo = far_obs[0] if far_obs else None
+    # The distant range, from the same formula as render_valley's 'far' mesh (that mesh's
+    # vertex spacing is uneven, so it is not resampled here).
+    S = MOD
     FH = MOD.ground(AX, AZ)
-    if fo is not None:
-        fxs, FHH, FA = grid_of(fo)
-        big = sample_grid(fxs, FHH, ax)
-        FH = np.where(np.hypot(AX, AZ) < 820, FH, np.maximum(FH, big))
+    rr_ = np.hypot(AX, AZ)
+    ridged = 1 - np.abs(S.noise(AX, AZ, 0.00045, 12.7, 5))
+    big = S.OUTER_H + S.smooth(900, 2600, rr_) * (120 + 900 * ridged ** 2.2) * (0.6 + 0.4 * S.noise(AX, AZ, 0.0002, 4.4, 2))
+    FH = np.where(rr_ < 820, FH, np.maximum(FH, big))
     fcol = np.zeros(FH.shape + (4,))
     fcol[..., :3] = 0.5
     fmask = np.zeros(FH.shape + (4,))

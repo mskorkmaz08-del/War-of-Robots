@@ -20,7 +20,7 @@ Shader "RobotArena/MapFacade"
         LOD 200
 
         CGPROGRAM
-        #pragma surface surf Standard fullforwardshadows vertex:vert addshadow
+        #pragma surface surf Standard fullforwardshadows vertex:vert addshadow nolightmap nodynlightmap nodirlightmap
         #pragma target 3.0
         #include "MapCommon.cginc"
 
@@ -28,43 +28,43 @@ Shader "RobotArena/MapFacade"
         half _Tiling, _Detail, _FloorH, _WaterLevel;
         half4 _Glass;
 
+        // World position and normal come from Unity's own interpolators, and the wall
+        // UV shares one with the first two extras: WebGL allows only 10 interpolators.
         struct Input
         {
-            float3 wPos;
-            float3 wNrm;
+            float3 worldPos;
+            float3 worldNormal;
             float4 color : COLOR;
-            float2 wallUV;
-            float4 extra;
+            float4 uvA;      // wall u, wall v, mortar / 2, moss
+            float2 uvB;      // window width / 64, broken share
         };
 
         void vert(inout appdata_full v, out Input o)
         {
             UNITY_INITIALIZE_OUTPUT(Input, o);
-            o.wPos = mul(unity_ObjectToWorld, v.vertex).xyz;
-            o.wNrm = UnityObjectToWorldNormal(v.normal);
             o.color = v.color;
-            o.wallUV = v.texcoord.xy;
-            o.extra = v.texcoord1;
+            o.uvA = float4(v.texcoord.xy, v.texcoord1.xy);
+            o.uvB = v.texcoord1.zw;
         }
 
         float Hash(float2 c) { return frac(sin(dot(c, float2(12.9898, 78.233))) * 43758.5453); }
 
         void surf(Input IN, inout SurfaceOutputStandard o)
         {
-            float3 p = IN.wPos;
-            half3 n = normalize(IN.wNrm);
+            float3 p = IN.worldPos;
+            half3 n = normalize(IN.worldNormal);
             half3 w = pow(abs(n), 4);
             w /= (w.x + w.y + w.z);
             float3 q = p / max(_Tiling, 0.01);
             half4 albedo = tex2D(_MainTex, q.zy) * w.x + tex2D(_MainTex, q.xz) * w.y + tex2D(_MainTex, q.xy) * w.z;
             half detail = lerp(1, dot(albedo.rgb, half3(0.3, 0.59, 0.11)) * 1.6, _Detail);
 
-            half mortar = IN.extra.x * 2;
-            half winW = max(IN.extra.z * 64, 0.5);
-            half broken = IN.extra.w;
+            half mortar = IN.uvA.z * 2;
+            half winW = max(IN.uvB.x * 64, 0.5);
+            half broken = IN.uvB.y;
             float2 size = float2(winW, _FloorH);
-            float2 cell = floor(IN.wallUV / size);
-            float2 f = IN.wallUV - cell * size;
+            float2 cell = floor(IN.uvA.xy / size);
+            float2 f = IN.uvA.xy - cell * size;
             // The brick texture's mortar is the wall between windows (half on each side).
             float2 m = float2(mortar, mortar) * 0.5;
             float2 inside = step(m, f) * step(f, size - m);
@@ -85,7 +85,7 @@ Shader "RobotArena/MapFacade"
             half3 c = lerp(glass, wall, isWall);
 
             // The flooded city's weathering (same as MapSurface recipe 2).
-            half amount = IN.extra.y;
+            half amount = IN.uvA.w;
             half st = Range(Noise3(float3(p.x * 0.9, p.y * 0.06, p.z * 0.9) / 8, w), 0.45, 0.75) * 0.55;
             c = lerp(c, c * half3(0.10, 0.10, 0.085), st);
             half patch = Range(Noise3D(p * 0.18 / 8, w), 0.42, 0.56);

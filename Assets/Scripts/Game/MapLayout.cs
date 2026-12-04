@@ -20,6 +20,8 @@ namespace RobotArena
         public Vector3[] depots;
         /// <summary>Optional extra King of the Hill sites (otherwise 90 m either side of the middle zone).</summary>
         public Vector3[] hills;
+        /// <summary>Optional Siege power core spots for team 0 (team 1 gets them mirrored through the centre).</summary>
+        public Vector3[] cores;
         public Vector3 reactor;
     
         public static MapLayout For(MapId map)
@@ -89,6 +91,7 @@ namespace RobotArena
                     l.reactor = new Vector3(0f, 0f, -336f);
                     // King of the Hill: two more spots on the flat pit floor.
                     l.hills = new[] { new Vector3(-22f, 0f, 54f), new Vector3(-16f, 0f, -66f) };
+                    l.cores = new[] { new Vector3(-90f, 0f, -427f), new Vector3(90f, 0f, -431f) };
                     rx = 420f; rz = 470f;
                     break;
                 case MapId.Flood:
@@ -98,6 +101,8 @@ namespace RobotArena
                     l.depots = new[] { new Vector3(-276f, 0f, 300f), new Vector3(0f, 0f, 360f), new Vector3(216f, 0f, 312f) };
                     l.reactor = new Vector3(0f, 0f, -372f);
                     l.hills = new[] { new Vector3(6f, 0f, 78f), new Vector3(-30f, 0f, -84f) };
+                    // Power cores on the dry base terrace, above the ramp down to the streets.
+                    l.cores = new[] { new Vector3(-90f, 0f, -446f), new Vector3(90f, 0f, -446f) };
                     rx = 430f; rz = 500f;
                     break;
                 default:

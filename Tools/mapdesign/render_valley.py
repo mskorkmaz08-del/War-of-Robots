@@ -115,8 +115,9 @@ def snowy_mat(name, col, rough=0.8, metal=0.0, snow=0.85, streak=True):
     up = rng_map(N, L, sepn.outputs['Z'], 0.35, 0.75)
     cover = math_op(N, L, 'MULTIPLY', up, rng_map(N, L, dn.outputs['Fac'], 0.3, 0.5, 0.35, 1.0))
     cover = math_op(N, L, 'MULTIPLY', cover, snow)
-    frost = math_op(N, L, 'MULTIPLY', rng_map(N, L, dn.outputs['Fac'], 0.55, 0.75, 0.0, 0.25), snow)
-    c = mixc(N, L, c, SNOWC, math_op(N, L, 'MAXIMUM', cover, frost))
+    frost = math_op(N, L, 'MULTIPLY', rng_map(N, L, dn.outputs['Fac'], 0.6, 0.75, 0.0, 0.07), snow)
+    if not os.environ.get('DBG_NOSNOW'):
+        c = mixc(N, L, c, SNOWC, math_op(N, L, 'MAXIMUM', cover, frost))
     L.new(c, b.inputs['Base Color'])
     L.new(rng_map(N, L, cover, 0.0, 1.0, rough, 0.55), b.inputs['Roughness'])
     b.inputs['Metallic'].default_value = metal
@@ -215,6 +216,7 @@ def flush_batches():
         me.polygons.foreach_set('loop_start', np.concatenate([[0], np.cumsum(lens)[:-1]]).astype(np.int32))
         me.polygons.foreach_set('loop_total', lens)
         me.update(calc_edges=True)
+        me.set_sharp_from_angle(angle=math.radians(40))     # boxes keep crisp edges (and no snow creeping down walls), cylinders stay smooth
         me.materials.append(b['mat'])
         link(bpy.data.objects.new('batch_' + name, me))
     BATCH.clear()
@@ -277,8 +279,8 @@ RIDGE_BAND = S.smooth(250, 320, np.abs(X)) * (1 - S.smooth(480, 540, np.abs(X)))
 scour = np.clip((S.noise(X, Z, 0.011, 3.3) - 0.3) / 0.3, 0, 1) * RIDGE_BAND
 rock = np.maximum(rock, scour * 0.9)
 # plough banks: snow thrown up either side of the roads
-bank = S.smooth(S.ROAD_W * 0.42, S.ROAD_W * 0.62, rdist) * (1 - S.smooth(S.ROAD_W * 0.7, S.ROAD_W * 1.05, rdist))
-bank = bank * (1.1 + 0.35 * S.noise(X, Z, 0.08, 6.1, 2))
+bank = S.smooth(S.ROAD_W * 0.42, S.ROAD_W * 0.75, rdist) * (1 - S.smooth(S.ROAD_W * 0.8, S.ROAD_W * 1.6, rdist))
+bank = bank * (0.8 + 0.25 * S.noise(X, Z, 0.05, 6.1, 2))
 q = ((X - S.CAMP[0]) / 160.0) ** 2 + ((Z - S.CAMP[1]) / 230.0) ** 2
 cut = (1 - S.smooth(0.6, 1.0, q)) * S.smooth(S.FLOOR_W + 10, S.FLOOR_W + 60, np.abs(X))
 # flatten roads a touch into the slope (cut-and-fill)
@@ -363,14 +365,14 @@ def terrain_mat():
 g.data.materials.append(terrain_mat())
 
 # distant mountains: the valley sits in a range; peaks rise beyond the outer land (scenery only, out of bounds)
-fx = np.linspace(-6000, 6000, 241)
+fx = np.concatenate([np.linspace(-12000, -6100, 30), np.linspace(-6000, 6000, 241), np.linspace(6100, 12000, 30)])
 FX, FZ = np.meshgrid(fx, fx)
 rr_ = np.hypot(FX, FZ)
 ridged = 1 - np.abs(S.noise(FX, FZ, 0.00045, 12.7, 5))
 FH = S.OUTER_H + S.smooth(900, 2600, rr_) * (120 + 900 * ridged ** 2.2) * (0.6 + 0.4 * S.noise(FX, FZ, 0.0002, 4.4, 2))
 FH = np.where(rr_ < 820, -60.0, FH)          # hole under the play area (the detailed ground covers it)
 fn_ = len(fx)
-fgz, fgx = np.gradient(FH, fx[1] - fx[0])
+fgz, fgx = np.gradient(FH, fx, fx)
 frock = np.clip((np.hypot(fgx, fgz) - 0.3) / 0.25, 0, 1)
 frock = np.maximum(frock, np.clip((S.noise(FX, FZ, 0.003, 9.1, 3) - 0.1) / 0.3, 0, 1) * S.smooth(250, 700, FH))
 fco = np.stack([FX.ravel(), FZ.ravel(), FH.ravel()], 1).astype(np.float32)
@@ -391,6 +393,7 @@ fat = fme.color_attributes.new('Mask', 'FLOAT_COLOR', 'POINT')
 fat.data.foreach_set('color', np.stack([np.zeros(fn_ * fn_), frock.ravel(), np.zeros(fn_ * fn_), np.ones(fn_ * fn_)], 1).astype(np.float32).ravel())
 fo = link(bpy.data.objects.new('far', fme))
 fo.data.materials.append(g.data.materials[0])
+fo.visible_shadow = False      # the far range must not throw the whole valley into shadow at low sun
 
 
 def ice_mat(name, tint=(0.55, 0.68, 0.76)):
@@ -492,6 +495,18 @@ def place_tree(data, x, z, s, rotz, lean=(0, 0)):
         link(o)
 
 
+SKID = np.array([(140, -262), (190, -238), (245, -220), (300, -188), (340, -140)], float)
+
+
+def _seg_d(x, z, P_):
+    best = 1e9
+    for a_, b_ in zip(P_[:-1], P_[1:]):
+        ab = b_ - a_
+        t = np.clip(((x - a_[0]) * ab[0] + (z - a_[1]) * ab[1]) / (ab @ ab), 0, 1)
+        best = min(best, math.hypot(x - a_[0] - t * ab[0], z - a_[1] - t * ab[1]))
+    return best
+
+
 rnd = np.random.default_rng(11)
 pts = rnd.uniform(-S.HALF - 150, S.HALF + 150, (60000, 2))
 dens = S.forest_density(pts[:, 0], pts[:, 1])
@@ -507,7 +522,9 @@ for (x, z) in tp:
         continue
     if abs(x) < 120 and abs(z) < 130:
         continue
-    if 140 < x < cx - rx + 4 and abs(z - cz) < 26 + (cx - rx - x) * 0.15:     # cleared spillway channel below the dam
+    if 140 < x < cx - rx + 4 and abs(z - cz) < 40 + (cx - rx - x) * 0.25:     # cleared spillway channel and work area below the dam
+        continue
+    if min(_seg_d(x, z, SKID), _seg_d(x, z, -SKID)) < 7.5:                      # skid trails cut through the east/west slope forest
         continue
     near = False
     for p in roads_all:
@@ -540,6 +557,27 @@ for k in range(5000):
     if nrock > 220:
         break
 print('rocks', nrock, flush=True)
+# stumps and bucked logs along the skid trails
+sk = random.Random(91)
+for P_ in (SKID, -SKID):
+    for a_, b_ in zip(P_[:-1], P_[1:]):
+        ab = b_ - a_
+        Ln = float(np.hypot(*ab))
+        u = ab / Ln
+        nv = np.array([-u[1], u[0]])
+        for t in np.arange(2, Ln, 3.5):
+            if sk.random() < 0.6:
+                c_ = a_ + u * t + nv * sk.choice((-1, 1)) * sk.uniform(5.5, 8.5)
+                g0 = gh(*c_)
+                r = sk.uniform(0.25, 0.45)
+                hh = sk.uniform(0.3, 0.8)
+                cyl(BARKM, (c_[0], c_[1], g0 - 0.3), (c_[0], c_[1], g0 + hh), r, 8, caps=False)
+                cyl(LOGEND, (c_[0], c_[1], g0 + hh), (c_[0], c_[1], g0 + hh + 0.02), r, 8)
+                blob(SNOWM, (c_[0], c_[1], g0 + hh + 0.05), (r * 1.15, r * 1.15, 0.14), int(t * 7) % 991, sub=1, amp=0.3)
+            if sk.random() < 0.12:
+                c_ = a_ + u * t + nv * sk.choice((-1, 1)) * 6.5
+                e_ = c_ + u * sk.uniform(6, 11) + nv * sk.uniform(-1.5, 1.5)
+                cyl(LOGM, (c_[0], c_[1], gh(*c_) + 0.25), (e_[0], e_[1], gh(*e_) + 0.25), 0.3, 8)
 
 # clear-cut: stumps, slash piles, a few snags and wind-thrown trunks
 cr = random.Random(31)
@@ -620,8 +658,8 @@ def gable_building(x, z, w, d, h, rise, rot, wall, roof, seed, doors=1, windows=
     ang = math.atan2(rise, w / 2)
     for sx in (-1, 1):
         cxr = sx * (w / 4 - ov / 2 * 0.0)
-        bput(roof, T(_xf((sx * (w / 4), 0, h + rise / 2 + 0.1), (0, -sx * ang, 0), (sl, d + 2 * ov, 0.12))(_CUBE_V)), _CUBE_F)
-        bput(SNOWM, T(_xf((sx * (w / 4), 0, h + rise / 2 + 0.35), (0, -sx * ang, 0), (sl * 0.98, d + 2 * ov - 0.2, 0.35))(_CUBE_V)), _CUBE_F)
+        bput(roof, T(_xf((sx * (w / 4), 0, h + rise / 2 + 0.1), (0, sx * ang, 0), (sl, d + 2 * ov, 0.12))(_CUBE_V)), _CUBE_F)
+        bput(SNOWM, T(_xf((sx * (w / 4), 0, h + rise / 2 + 0.35), (0, sx * ang, 0), (sl * 0.98, d + 2 * ov - 0.2, 0.35))(_CUBE_V)), _CUBE_F)
         # gutter and icicles along the eave
         bput(RUSTM, T(_xf((sx * (w / 2 + ov * 0.9), 0, h - ov * rise / (w / 2) + 0.05), (0, 0, 0), (0.18, d + 2 * ov, 0.15))(_CUBE_V)), _CUBE_F)
         for t in np.arange(-d / 2 - ov + 0.3, d / 2 + ov, 0.35):
@@ -876,8 +914,10 @@ for (x, z, w, d, h, kind) in S.sawmill_buildings():
         g0 = gh(x, z)
         cyl(BRICK, (x, z, g0 - 0.5), (x, z, g0 + h), 2.4, 16, r2=1.6)
         for k in range(4):
-            cyl(STEEL, (x, z, g0 + 6 + k * 6), (x, z, g0 + 6.3 + k * 6), 2.4 - 0.25 * (k + 1), 16, caps=False)
-        cyl(SNOWM, (x, z, g0 + h), (x, z, g0 + h + 0.15), 1.65, 16)
+            rk_ = 2.4 - 0.8 * (6 + k * 6) / h + 0.07
+            cyl(STEEL, (x, z, g0 + 6 + k * 6), (x, z, g0 + 6.4 + k * 6), rk_, 16, caps=False)
+        cyl(DARK, (x, z, g0 + h - 2.5), (x, z, g0 + h + 0.05), 1.7, 16)     # soot-blackened top
+        cyl(STEEL, (x, z, g0 + h - 0.3), (x, z, g0 + h + 0.2), 1.75, 16, caps=False)
     elif kind == 'shed':
         gable_building(x, z, w, d, h, 3.5, math.pi / 2, WOODG, TIN, 13, doors=1)
     elif kind == 'kiln':
@@ -908,11 +948,11 @@ def bridge(c, ang):
     g0 = min(gh(*(c + u * 24).xy), gh(*(c - u * 24).xy))
     for t in np.arange(-26, 27, 1.0):
         p = c + u * t
-        cube((p.x, p.y, g0 + 0.6), (0.9, 9.0, 0.18), WOODG, rot=(0, 0, ang + random.Random(int(t * 10)).uniform(-0.03, 0.03)))
+        cube((p.x, p.y, g0 + 0.6), (0.9, 14.0, 0.18), WOODG, rot=(0, 0, ang + random.Random(int(t * 10)).uniform(-0.03, 0.03)))
     for s_ in (-1, 1):
-        p = c + nv * s_ * 4.4
+        p = c + nv * s_ * 6.9
         cube((p.x, p.y, g0 + 0.3), (54, 0.5, 0.6), WOODG, rot=(0, 0, ang))
-        p = c + nv * s_ * 4.6
+        p = c + nv * s_ * 7.1
         cube((p.x, p.y, g0 + 1.6), (54, 0.2, 0.2), WOODG, rot=(0, 0, ang))
         blob(SNOWM, (p.x, p.y, g0 + 1.72), (26, 0.16, 0.08), 41 + s_, sub=2, amp=0.1)
         for t in np.arange(-26, 27, 3.0):
@@ -920,7 +960,7 @@ def bridge(c, ang):
             cube((q.x, q.y, g0 + 1.0), (0.2, 0.2, 1.4), WOODG, rot=(0, 0, ang))
     for t in (-18, -6, 6, 18):
         for s_ in (-1, 1):
-            q = c + u * t + nv * s_ * 3
+            q = c + u * t + nv * s_ * 5
             cyl(WOODG, (q.x, q.y, g0 - 4), (q.x, q.y, g0 + 0.3), 0.35, 8)
             blob(ICE, (q.x, q.y, S.ice_level() + 0.1), (0.9, 0.9, 0.35), int(t) + s_ * 50, sub=1, amp=0.3)
 
@@ -986,7 +1026,7 @@ try:
     sky.sky_type = 'MULTIPLE_SCATTERING'
 except Exception:
     sky.sky_type = 'NISHITA'
-SUN_EL, SUN_AZ = float(os.environ.get('SUN_EL', '14')), float(os.environ.get('SUN_AZ', '150'))   # low winter sun from the south-south-east
+SUN_EL, SUN_AZ = float(os.environ.get('SUN_EL', '18')), float(os.environ.get('SUN_AZ', '150'))   # low winter sun from the south-south-east
 sky.sun_elevation = math.radians(SUN_EL)
 sky.sun_rotation = math.radians(SUN_AZ)
 sky.altitude = 800
@@ -996,7 +1036,7 @@ bg = wn.nodes['Background']
 wn.links.new(sky.outputs['Color'], bg.inputs['Color'])
 bg.inputs['Strength'].default_value = 0.3
 sun = bpy.data.lights.new('sun', 'SUN')
-sun.energy = 3.6
+sun.energy = float(os.environ.get('SUN_E', '2.7'))
 sun.color = (1.0, 0.9, 0.78)
 sun.angle = math.radians(0.8)
 so = link(bpy.data.objects.new('sun', sun))
@@ -1024,7 +1064,7 @@ hz.data.materials.append(m)
 # far haze: aerial perspective on the distant range
 bpy.ops.mesh.primitive_cube_add(size=1, location=(0, 0, 600))
 hz2 = bpy.context.object
-hz2.scale = (13000, 13000, 1400)
+hz2.scale = (26000, 26000, 1400)
 m2, N2, L2, b2 = node_mat('haze')
 N2.remove(b2)
 vs2 = N2.new('ShaderNodeVolumePrincipled')
@@ -1045,11 +1085,11 @@ sc.render.resolution_x, sc.render.resolution_y = 1920, 1080
 sc.render.resolution_percentage = int(os.environ.get('PCT', '100'))
 sc.view_settings.view_transform = 'AgX'
 sc.view_settings.look = 'AgX - Medium High Contrast'
-sc.view_settings.exposure = float(os.environ.get('EXPOSURE', '-0.5'))
+sc.view_settings.exposure = float(os.environ.get('EXPOSURE', '-0.3'))
 cd = bpy.data.cameras.new('c')
 cam = link(bpy.data.objects.new('c', cd))
 sc.camera = cam
-cd.clip_end = 6000
+cd.clip_end = 20000
 
 
 def shoot(name, loc, tgt, lens, robots=()):
@@ -1095,6 +1135,6 @@ if 'river' in SHOTS:
 if 'landing' in SHOTS:
     shoot('landing', (S.CAMP[0] - 60, S.CAMP[1] - 150, '12'), (S.CAMP[0] + 60, S.CAMP[1] + 40, '6'), 22, [(R0, S.CAMP[0] + 10, S.CAMP[1] - 90, 160)] if R0 else [])
 if 'dam' in SHOTS:
-    shoot('dam', (cx - rx - 105, cz - 48, '12'), (cx - rx - 2, cz + 4, '12'), 30, [(R1, cx - rx - 48, cz + 10, 250)] if R1 else [])
+    shoot('dam', (cx - rx - 100, cz - 26, '10'), (cx - rx - 2, cz + 4, '12'), 30, [(R1, cx - rx - 52, cz - 4, 250)] if R1 else [])
 if 'forest' in SHOTS:
-    shoot('forest', (128, -268, '3.5'), (200, -215, '9'), 26, [(R0, 170, -240, 235)] if R0 else [])
+    shoot('forest', (148, -258, '3.2'), (245, -221, '7'), 28, [(R0, 186, -239, 245)] if R0 else [])

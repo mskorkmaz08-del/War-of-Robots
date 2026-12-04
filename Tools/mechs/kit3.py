@@ -290,7 +290,7 @@ def bolt_ring(part, c, axis, rad, n, r=0.05, mat='Metal', phase=0.0):
         bolt(part, c + (a * math.cos(t) + b * math.sin(t)) * rad, ax, r, mat)
 
 
-def rung(part, p, along, out, w=0.42, d=0.14, r=0.022, mat='Metal'):
+def rung(part, p, along, out, w=0.3, d=0.1, r=0.016, mat='Metal'):
     """A grab rung / ladder step: a U of bar standing `d` off the surface at p."""
     p = V(p); a = V(along).normalized(); o = V(out).normalized()
     pts = [p - a * w / 2, p - a * w / 2 + o * d, p + a * w / 2 + o * d, p + a * w / 2]
@@ -314,7 +314,7 @@ def ladder(part, a, b, n, along, out, **kw):
         rung(part, A.lerp(B, k / max(1, n - 1)), along, out, **kw)
 
 
-def rail(part, pts, out, d=0.16, r=0.025, mat='Metal', posts=True):
+def rail(part, pts, out, d=0.12, r=0.018, mat='Metal', posts=True):
     """A hand rail standing off a surface along pts."""
     o = V(out).normalized() * d
     P = [V(p) + o for p in pts]

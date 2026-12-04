@@ -121,12 +121,14 @@ gn.links.new(br.outputs['Color'], mx.inputs['A']); gn.links.new(no.outputs['Fac'
 gn.links.new(mx.outputs['Result'], gb.inputs['Base Color'])
 g.data.materials.append(gm)
 
-# A person, 1.8 m, in hi-vis, for scale
+# A person, 1.8 m at battle scale, in hi-vis, for scale
 if os.environ.get('FIG', '1') == '1':
     fm = bpy.data.materials.new('Fig'); fm.use_nodes = True
     fm.node_tree.nodes.get('Principled BSDF').inputs['Base Color'].default_value = (0.9, 0.35, 0.02, 1)
     fx, fy = (float(v) for v in os.environ.get('FIGPOS', '4.6,2.2').split(','))
+    FK = 1.0 / float(os.environ.get('BATTLE', '1.4'))   # robots are 1.4x this size in battle: shrink the person instead
     def cap(p0, p1, r):
+        p0 = (fx + (p0[0] - fx) * FK, p0[1], p0[2] * FK); p1 = (fx + (p1[0] - fx) * FK, p1[1], p1[2] * FK); r = r * FK
         d = Vector(p1) - Vector(p0)
         bpy.ops.mesh.primitive_cylinder_add(radius=r, depth=d.length, location=(Vector(p0) + Vector(p1)) / 2, vertices=10)
         o = bpy.context.object
@@ -135,7 +137,7 @@ if os.environ.get('FIG', '1') == '1':
     cap((fx - 0.1, fy, 0), (fx - 0.1, fy, 0.88), 0.075); cap((fx + 0.1, fy, 0), (fx + 0.1, fy, 0.88), 0.075)
     cap((fx, fy, 0.85), (fx, fy, 1.5), 0.17)
     cap((fx - 0.24, fy, 0.85), (fx - 0.22, fy, 1.45), 0.05); cap((fx + 0.24, fy, 0.85), (fx + 0.22, fy, 1.45), 0.05)
-    bpy.ops.mesh.primitive_uv_sphere_add(radius=0.12, location=(fx, fy, 1.68), segments=12, ring_count=8)
+    bpy.ops.mesh.primitive_uv_sphere_add(radius=0.12 * FK, location=(fx, fy, 1.68 * FK), segments=12, ring_count=8)
     bpy.context.object.data.materials.append(fm)
 
 cam = bpy.data.cameras.new('Cam'); cam.lens = float(os.environ.get('LENS', '55'))

@@ -28,8 +28,10 @@ img[sand] = np.array([0.80, 0.74, 0.58])
 rock = np.clip((slope - 0.6) / 0.6, 0, 1)[..., None]
 img = img * (1 - rock) + np.array([0.48, 0.46, 0.43]) * rock
 sea = H < 0.0
-depth = np.clip(-H / 14.0, 0, 1)
-seac = np.array([0.36, 0.62, 0.66])[None, None, :] * (1 - depth[..., None]) + np.array([0.10, 0.25, 0.38])[None, None, :] * depth[..., None]
+depth = np.clip(-H / C.WADE, 0, 1)
+seac = np.array([0.50, 0.74, 0.72])[None, None, :] * (1 - depth[..., None]) + np.array([0.24, 0.52, 0.60])[None, None, :] * depth[..., None]
+deep = np.clip((-H - C.WADE - 1.0) / 10.0, 0, 1)[..., None]
+seac = seac * (1 - deep) + np.array([0.08, 0.20, 0.33]) * deep
 img[sea] = seac[sea]
 surf = (H > -1.2) & (H < 0.0)
 img[surf] = np.array([0.82, 0.88, 0.88])
@@ -157,7 +159,9 @@ label(470, -380, "HEADLAND\nold gun battery", c="#d8d4c8", size=10)
 label(225, 0, "HARBOUR\nbreakwaters,\nmoored boats", c="#cfe8ee", size=10)
 label(C.CHURCH[0] - 30, 62, "church + bell tower", c="#ffd27a", size=10)
 label(C.FARM[0] + 10, C.FARM[1] - 62, "farm + windmill", c=GOLD, size=10)
-label(560, 0, "SEA", c="#cfe8ee", size=16)
+label(430, 120, "SHALLOWS\nrobots wade in\nleg-deep (max 4.5 m)", c="#e8fbff", size=11)
+ax.plot([C.DROP_X, C.DROP_X], [-C.HALF, C.HALF], color="#e8fbff", lw=1.5, ls=(0, (2, 3)), alpha=0.8, zorder=11)
+label(560, 0, "DROP-OFF\ndeep sea\nbeyond", c="#cfe8ee", size=10)
 
 ax.add_patch(Rectangle((-C.HALF, -C.HALF), 2 * C.HALF, 2 * C.HALF, fill=False, ec=INK, lw=1.2, ls=(0, (6, 4)), alpha=0.7, zorder=16))
 label(0, -C.HALF - 22, "BATTLEFIELD EDGE  1.2 km x 1.2 km", size=11)
@@ -166,7 +170,7 @@ label(-600, 535, "N", size=12)
 ax.plot([400, 600], [-620, -620], color=INK, lw=4, zorder=20)
 label(500, -600, "200 m", size=11)
 
-fig.text(0.04, 0.975, "MAP 4  ·  CLIFF HARBOUR  ·  layout design v1", color=INK, fontsize=26, weight="bold")
+fig.text(0.04, 0.975, "MAP 4  ·  CLIFF HARBOUR  ·  layout design v2", color=INK, fontsize=26, weight="bold")
 fig.text(0.04, 0.962, "Late afternoon, sea wind. A fishing town climbing from its harbour to a church on the cliff top, fields above, beaches below.",
          color="#aab2b8", fontsize=14)
 
@@ -178,22 +182,24 @@ for zc, col, lab in ((-78.0, "#c9c0ad", "ramp street (z = -78)"), (-40.0, "#8e87
     ax2.plot(xs, prof, color=col, lw=2, label=lab)
 j = np.argmin(np.abs(xs + 40.0))
 prof = H[j, :]
-ax2.fill_between(xs, -16, np.minimum(prof, 0), color="#2f5f75")
-ax2.fill_between(xs, np.minimum(prof, 0), prof, color="#6e6a60", alpha=0.6)
+ax2.fill_between(xs, -24, prof, color="#4a4740")
+ax2.fill_between(xs, prof, 0, where=prof < 0, color="#3f8fa8", alpha=0.75, zorder=6)
 for x, z, w, d, h, k in C.town_buildings():
     if abs(z + 40.0) < d / 2:
         y0 = float(np.interp(x, xs, prof))
         ax2.add_patch(Rectangle((x - w / 2, y0), w, h, fc="#b0553a", ec="#20252a", lw=0.6, zorder=4))
-for x in (-300, 30, 200):
+ax2.axhline(0, color="#9fd0dc", lw=1, alpha=0.8)
+for x in (-300, 30, 420):
     y0 = float(np.interp(x, xs, prof))
-    ax2.add_patch(Rectangle((x - 5, max(y0, 0)), 10, 13, fc=TEAL, zorder=5))
+    ax2.add_patch(Rectangle((x - 5, y0), 10, 13, fc=TEAL, zorder=3))
+ax2.text(420, 17, "robot wading", color=TEAL, ha="center", fontsize=10)
 ax2.text(-300, 64, "robot (13 m)", color=TEAL, ha="center", fontsize=10)
-ax2.text(240, -10, "harbour basin", color="#cfe8ee", ha="center", fontsize=10)
+ax2.text(240, 5, "harbour basin, 1-5 m deep", color="#cfe8ee", ha="center", fontsize=10)
 ax2.text(-40, 58, "terraces with retaining walls", color=INK, ha="center", fontsize=10)
 ax2.set_xlim(-640, 640)
-ax2.set_ylim(-16, 75)
+ax2.set_ylim(-24, 75)
 ax2.legend(loc="upper right", facecolor=BG, labelcolor=INK, fontsize=10)
-ax2.set_title("West-east cross-section through the town (sea on the right). Terraces step 8-9 m; the ramp streets climb steadily.", color=INK, fontsize=13, loc="left")
+ax2.set_title("West-east cross-section through the town (sea on the right). Terraces step 8-9 m; the ramp streets climb steadily. The sea stays leg-deep (max 4.5 m) out to the drop-off.", color=INK, fontsize=13, loc="left")
 ax2.tick_params(colors="#aab2b8")
 ax2.set_xlabel("metres (west -> east)", color="#aab2b8")
 ax2.set_ylabel("height (m)", color="#aab2b8")

@@ -19,6 +19,8 @@ HALF = 600.0
 BASE_Z = 520.0
 PL = 45.0               # plateau (cliff top) height above the sea
 SEA = 0.0
+WADE = 4.5              # deepest water inside the battlefield: robots wade it leg-deep (knee to thigh)
+DROP_X = 575.0          # beyond this the shelf drops away to deep water (outside the battlefield)
 BEACH = 34.0            # beach / rock shelf width under the cliffs
 CLIFF = 13.0            # horizontal run of the cliff face
 TOWN_Z = 160.0          # half length of the town along the coast
@@ -73,7 +75,7 @@ def ground(X, Z):
     cliff_t = smooth(bw, bw + CLIFF, d + 2.5 * noise(X, Z, 0.03, 3.1))
     H = beach * (1 - cliff_t) + plat * cliff_t
     # sea bed
-    H = np.where(d < 0, np.maximum(-14.0, -1.5 + d * 0.12), H)
+    H = np.where(d < 0, seabed(X, Z, d), H)
     # the town: terraces replace the cliff inside the bay
     zt = town_half(X)
     tw = 1 - smooth(zt - 18, zt + 22 + 4.0 * noise(X, Z, 0.02, 8.1), a)
@@ -86,7 +88,7 @@ def ground(X, Z):
     town = town * (1 - tb) + plat * tb
     bay_beach = np.where(X > 131.0, 0.6 + d * 0.07, town)                 # round the sides of the bay the quay gives way to shingle
     town = np.where((X > 131.0) & (a > 115.0), np.minimum(bay_beach, town), town)
-    H = np.where(land, H * (1 - tw) + town * tw, H * (1 - tw) + np.minimum(H, -1.5 + d * 0.12) * tw)
+    H = np.where(land, H * (1 - tw) + town * tw, H * (1 - tw) + np.minimum(H, seabed(X, Z, d)) * tw)
     # breakwaters: rubble mounds closing the bay, harbour mouth in the middle
     for p in breakwaters():
         dd = _poly_dist(X, Z, p)
@@ -100,6 +102,15 @@ def ground(X, Z):
     # small roughness
     H = H + 0.5 * noise(X, Z, 0.06, 5.5, 3) * smooth(-0.5, 2.0, H)
     return H
+
+
+def seabed(X, Z, d):
+    """Shallow, wadeable shelf: sand bars and rock flats shelving gently to WADE metres, then a drop-off
+    to deep water just outside the battlefield edge."""
+    shelf = np.maximum(-WADE, -0.4 + d * 0.05) + 0.6 * noise(X, Z, 0.015, 9.9) * smooth(0.0, -40.0, d)
+    shelf = np.minimum(shelf, -0.2)
+    deep = smooth(DROP_X, DROP_X + 60.0, X)
+    return shelf * (1 - deep) + (-22.0) * deep
 
 
 def _poly_dist(X, Z, P):

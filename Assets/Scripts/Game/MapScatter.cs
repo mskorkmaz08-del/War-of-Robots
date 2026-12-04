@@ -35,6 +35,7 @@ namespace RobotArena
         readonly List<Kind> kinds = new List<Kind>();
         readonly Matrix4x4[] batch = new Matrix4x4[1023];
         readonly Matrix4x4[] farBatch = new Matrix4x4[1023];
+        readonly Matrix4x4[] shadowBatch = new Matrix4x4[1023];
         readonly Plane[] planes = new Plane[6];
         bool instancing;
 
@@ -88,6 +89,8 @@ namespace RobotArena
             // Phones draw the small things and 3D trees a little less far.
             float q = Performance.IsPhone ? 0.8f : 1f;
             // Pixels per metre at 1 m: the lighter copy is used where it is off by under MapLod.PixelTolerance.
+            bool shadowsOn = QualitySettings.shadows != ShadowQuality.Disable;
+            float shadowRange = QualitySettings.shadowDistance + 30f;
             float focal = cam.pixelHeight * 0.5f / Mathf.Tan(Mathf.Max(cam.fieldOfView, 1f) * 0.5f * Mathf.Deg2Rad);
             foreach (var k in kinds)
             {
@@ -100,7 +103,13 @@ namespace RobotArena
                 int ci1 = Mathf.Clamp(Mathf.FloorToInt((cp.x + far - Origin) / Cell), 0, Grid - 1);
                 int cj0 = Mathf.Clamp(Mathf.FloorToInt((cp.z - far - Origin) / Cell), 0, Grid - 1);
                 int cj1 = Mathf.Clamp(Mathf.FloorToInt((cp.z + far - Origin) / Cell), 0, Grid - 1);
-                int count = 0, farCount = 0;
+                int count = 0, farCount = 0, shadowCount = 0;
+                // Only things inside the shadow range go into the shadow map: an instanced batch
+                // can't be culled thing by thing there, so a batch that casts shadows draws every
+                // rock in it into the shadow map, even ones hundreds of metres away.
+                bool casts = shadowsOn && (!Performance.IsPhone || !k.tree);
+                float sr = shadowRange + Mathf.Max(k.size.x, Mathf.Max(k.size.y, k.size.z)) * 2f;
+                float sr2 = casts ? sr * sr : -1f;
                 float pad = Mathf.Max(k.size.x, k.size.y, k.size.z) * 1.5f + 4f;
                 for (int j = cj0; j <= cj1; j++)
                 for (int i = ci0; i <= ci1; i++)
@@ -115,26 +124,31 @@ namespace RobotArena
                         float dx = list[n].m03 - cp.x, dz = list[n].m23 - cp.z;
                         float d2 = dx * dx + dz * dz;
                         if (d2 > far2) continue;
-                        if (lod && d2 > lod2 * s2[n])
+                        if (d2 <= sr2)
+                        {
+                            shadowBatch[shadowCount++] = list[n];
+                            if (shadowCount == shadowBatch.Length) { Draw(k, k.mesh, shadowBatch, shadowCount, true); shadowCount = 0; }
+                        }
+                        else if (lod && d2 > lod2 * s2[n])
                         {
                             farBatch[farCount++] = list[n];
-                            if (farCount == farBatch.Length) { Draw(k, k.farMesh, farBatch, farCount); farCount = 0; }
+                            if (farCount == farBatch.Length) { Draw(k, k.farMesh, farBatch, farCount, false); farCount = 0; }
                         }
                         else
                         {
                             batch[count++] = list[n];
-                            if (count == batch.Length) { Draw(k, k.mesh, batch, count); count = 0; }
+                            if (count == batch.Length) { Draw(k, k.mesh, batch, count, false); count = 0; }
                         }
                     }
                 }
-                if (count > 0) Draw(k, k.mesh, batch, count);
-                if (farCount > 0) Draw(k, k.farMesh, farBatch, farCount);
+                if (count > 0) Draw(k, k.mesh, batch, count, false);
+                if (farCount > 0) Draw(k, k.farMesh, farBatch, farCount, false);
+                if (shadowCount > 0) Draw(k, k.mesh, shadowBatch, shadowCount, true);
             }
         }
 
-        void Draw(Kind k, Mesh mesh, Matrix4x4[] list, int count)
+        void Draw(Kind k, Mesh mesh, Matrix4x4[] list, int count, bool shadows)
         {
-            bool shadows = !Performance.IsPhone || !k.tree;
             for (int s = 0; s < k.mats.Length && s < mesh.subMeshCount; s++)
             {
                 if (instancing)

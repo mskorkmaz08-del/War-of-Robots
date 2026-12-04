@@ -58,7 +58,7 @@ namespace RobotArena
             if (dist > 200f) return false;
             Vector3 eye = transform.position + Vector3.up * 3f;
             Vector3 to = target.Center - eye;
-            if (!Physics.Raycast(eye, to.normalized, out RaycastHit hit, to.magnitude - 4f, ~0, QueryTriggerInteraction.Ignore)) return false;
+            if (!Physics.Raycast(eye, to.normalized, out RaycastHit hit, to.magnitude - 4f, ~(1 << 2), QueryTriggerInteraction.Ignore)) return false;
             var d = hit.collider.GetComponentInParent<Damageable>();
             return d != self && d != target;
         }

@@ -465,7 +465,7 @@ namespace RobotArena
             float len = dir.magnitude;
             if (len < 1f) return true;
             dir /= len;
-            int n = Physics.RaycastNonAlloc(from, dir, losHits, len, ~0, QueryTriggerInteraction.Ignore);
+            int n = Physics.RaycastNonAlloc(from, dir, losHits, len, ~(1 << 2), QueryTriggerInteraction.Ignore);
             for (int i = 0; i < n; i++)
             {
                 var h = losHits[i];

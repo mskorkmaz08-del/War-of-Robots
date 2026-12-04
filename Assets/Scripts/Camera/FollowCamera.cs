@@ -188,7 +188,7 @@ namespace RobotArena
 
             // Pull in if a wall or building is between the robot and the camera.
             Vector3 toCam = desired - pivot;
-            if (Physics.SphereCast(pivot, 1.5f, toCam.normalized, out RaycastHit hit, toCam.magnitude, ~0, QueryTriggerInteraction.Ignore)
+            if (Physics.SphereCast(pivot, 1.5f, toCam.normalized, out RaycastHit hit, toCam.magnitude, ~(1 << 2), QueryTriggerInteraction.Ignore)
                 && hit.rigidbody == null)
             {
                 desired = pivot + toCam.normalized * Mathf.Max(5f, hit.distance - 1f);

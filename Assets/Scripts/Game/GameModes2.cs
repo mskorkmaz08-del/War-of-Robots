@@ -239,9 +239,9 @@ namespace RobotArena
             // The hill visits the middle, then the flanks, then the middle again.
             sites.Add(L.zones[1]);
             sites.Add(L.zones[0]);
-            sites.Add(L.zones[1] + new Vector3(0f, 0f, 90f));
+            sites.Add(L.hills != null ? L.hills[0] : L.zones[1] + new Vector3(0f, 0f, 90f));
             sites.Add(L.zones[2]);
-            sites.Add(L.zones[1] + new Vector3(0f, 0f, -90f));
+            sites.Add(L.hills != null ? L.hills[1] : L.zones[1] + new Vector3(0f, 0f, -90f));
             yield return SpawnPlayerAndAllies(2, false);
             PlaceHill();
             yield return SpawnEnemyTeam(3);

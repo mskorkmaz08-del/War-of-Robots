@@ -84,6 +84,19 @@ namespace RobotArena.EditorTools
                 TerrainMat("TerrainCity", "asphalt", 5f, "rubble", 5f, "rock", 14f, new Color(0.85f, 0.85f, 0.85f), new Color(0.9f, 0.88f, 0.86f), new Color(0.9f, 0.9f, 0.9f)),
             };
 
+            // ---- New maps (MapData): template materials. Being assets in the scene keeps the
+            // shaders and their GPU-instancing variants in the build.
+            ga.mapSurfaceMat = MapMat("MapSurface", "RobotArena/MapSurface", true);
+            ga.mapFacadeMat = MapMat("MapFacade", "RobotArena/MapFacade", false);
+            ga.mapGroundMat = MapMat("MapGround", "RobotArena/MapGround", false);
+            ga.mapWaterMat = MapMat("MapWater", "RobotArena/MapWater", false);
+            ga.mapFoliageMat = MapMat("MapFoliage", "RobotArena/Foliage", true);
+            ga.mapCardMat = MapMat("MapTreeCards", "RobotArena/TreeCards", false);
+            var leafAtlas = AssetDatabase.LoadAssetAtPath<Texture2D>(TextureDir + "/Maps/FoliageAtlas.png");
+            if (leafAtlas != null && ga.mapFoliageMat != null) { ga.mapFoliageMat.SetTexture("_MainTex", leafAtlas); EditorUtility.SetDirty(ga.mapFoliageMat); }
+            var cards = AssetDatabase.LoadAssetAtPath<Texture2D>(TextureDir + "/Maps/TreeCards.png");
+            if (cards != null && ga.mapCardMat != null) { ga.mapCardMat.SetTexture("_MainTex", cards); EditorUtility.SetDirty(ga.mapCardMat); }
+
             // ---- Arena ----
             var arena = new GameObject("Arena").transform;
             Static(Prim(PrimitiveType.Cube, "Floor", arena, new Vector3(0f, -0.5f, 0f), Vector3.zero, new Vector3(ArenaSize, 1f, ArenaSize), floor));
@@ -298,6 +311,23 @@ namespace RobotArena.EditorTools
         {
             GameObjectUtility.SetStaticEditorFlags(go, StaticEditorFlags.BatchingStatic);
             return go;
+        }
+
+        static Material MapMat(string name, string shaderName, bool instanced)
+        {
+            var shader = Shader.Find(shaderName);
+            if (shader == null) { Debug.LogWarning("[ArenaBuilder] shader missing: " + shaderName); return null; }
+            string path = MaterialDir + "/" + name + ".mat";
+            var mat = AssetDatabase.LoadAssetAtPath<Material>(path);
+            if (mat == null)
+            {
+                mat = new Material(shader);
+                AssetDatabase.CreateAsset(mat, path);
+            }
+            mat.shader = shader;
+            mat.enableInstancing = instanced;
+            EditorUtility.SetDirty(mat);
+            return mat;
         }
 
         static Material Mat(string name, string shaderName, Color color, float metallic, float smoothness)

@@ -92,6 +92,7 @@ def snowy_mat(name, col, rough=0.8, metal=0.0, snow=0.85, streak=True):
     """Weathered surface with snow lying on everything that faces up, drifted by noise,
     a thin frost on the sides, and icicle-dark drip streaks under edges."""
     m, N, L, b = node_mat(name)
+    m['game'] = dict(kind='plain', col=list(col), rough=rough, metal=metal, snow=snow, streak=1.0 if streak else 0.0)
     geo = N.new('ShaderNodeNewGeometry')
     sepn = N.new('ShaderNodeSeparateXYZ')
     L.new(geo.outputs['Normal'], sepn.inputs[0])

@@ -105,7 +105,7 @@ namespace RobotArena
 
             // Beacon post at the centre (on top of whatever is there, e.g. the Foundry tower).
             float baseY = 0f;
-            if (Physics.Raycast(transform.position + Vector3.up * 80f, Vector3.down, out RaycastHit hit, 90f, ~0, QueryTriggerInteraction.Ignore)
+            if (Physics.Raycast(transform.position + Vector3.up * 80f, Vector3.down, out RaycastHit hit, 90f + Mathf.Max(0f, -BattleGround.HeightAt(transform.position.x, transform.position.z)), ~(1 << 2), QueryTriggerInteraction.Ignore)
                 && hit.rigidbody == null)
                 baseY = hit.point.y;
             var post = GameObject.CreatePrimitive(PrimitiveType.Cylinder);

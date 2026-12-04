@@ -102,7 +102,7 @@ namespace RobotArena
         public static bool Cast(Vector3 origin, Vector3 direction, float distance, Rigidbody ignore, out RaycastHit best, bool ignoreDynamic = false)
         {
             best = default;
-            int n = Physics.RaycastNonAlloc(origin, direction, Hits, distance, ~0, QueryTriggerInteraction.Ignore);
+            int n = Physics.RaycastNonAlloc(origin, direction, Hits, distance, ~(1 << 2), QueryTriggerInteraction.Ignore);
             float bestDist = float.MaxValue;
             bool found = false;
             for (int i = 0; i < n; i++)

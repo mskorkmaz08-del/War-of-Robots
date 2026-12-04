@@ -151,18 +151,30 @@ namespace RobotArena
             {
                 var info = maps[i];
                 var tint = MapTints[i % MapTints.Length];
-                // Rows of three cards; four per row once there are more than nine maps.
+                // Three big cards with a picture of the map; rows of three or four smaller
+                // sketch cards if there are ever many maps again.
+                var photo = Resources.Load<Sprite>("UI/Maps/" + MapData.FileFor(info.map));
+                bool big = maps.Count <= 3;
                 int cols = maps.Count > 9 ? 4 : 3;
                 float cw = cols == 4 ? 430f : 560f, gap = cols == 4 ? 446f : 590f;
-                var card = Card(mapPanel.transform, new Vector2((i % cols - (cols - 1) * 0.5f) * gap, 205f - (i / cols) * 262f), new Vector2(cw, 248f), () => PickMap(info.map));
-                var view = UiKit.Rect("View", card, new Vector2(0.5f, 1f), new Vector2(0f, -62f), new Vector2(cw - 60f, 96f));
-                UiKit.Image(view, UiKit.Chamfer, new Color(tint.r * 0.5f, tint.g * 0.5f, tint.b * 0.5f, 1f));
-                var grad = UiKit.Child(view, "Grad", UiKit.VGrad, new Color(0f, 0f, 0f, 0.55f), 2f);
-                grad.rectTransform.anchorMax = new Vector2(1f, 0.7f);
-                UiKit.Child(view, "Edge", UiKit.ChamferOutline, new Color(tint.r, tint.g, tint.b, 0.8f));
-                DrawMapSketch(view, info.map, tint);
-                UiKit.Title(Place(card, 0.5f, 0.36f, cw - 40f, 48f), info.name, 34, UiKit.TextBright);
-                var desc = UiKit.Label(Place(card, 0.5f, 0.13f, cw - 50f, 64f), info.description, 21, UiKit.TextDim);
+                float ch = big ? 560f : 248f, vh = big ? 333f : 96f;
+                var card = Card(mapPanel.transform, new Vector2((i % cols - (cols - 1) * 0.5f) * gap, big ? 20f : 205f - (i / cols) * 262f), new Vector2(cw, ch), () => PickMap(info.map));
+                var view = UiKit.Rect("View", card, new Vector2(0.5f, 1f), new Vector2(0f, big ? -20f - vh * 0.5f : -62f), new Vector2(cw - 60f, vh));
+                if (photo != null)
+                {
+                    UiKit.Image(view, photo, Color.white);
+                    UiKit.Child(view, "Edge", UiKit.ChamferOutline, new Color(tint.r, tint.g, tint.b, 0.8f));
+                }
+                else
+                {
+                    UiKit.Image(view, UiKit.Chamfer, new Color(tint.r * 0.5f, tint.g * 0.5f, tint.b * 0.5f, 1f));
+                    var grad = UiKit.Child(view, "Grad", UiKit.VGrad, new Color(0f, 0f, 0f, 0.55f), 2f);
+                    grad.rectTransform.anchorMax = new Vector2(1f, 0.7f);
+                    UiKit.Child(view, "Edge", UiKit.ChamferOutline, new Color(tint.r, tint.g, tint.b, 0.8f));
+                    DrawMapSketch(view, info.map, tint);
+                }
+                UiKit.Title(Place(card, 0.5f, big ? 0.3f : 0.36f, cw - 40f, 48f), info.name, 34, UiKit.TextBright);
+                var desc = UiKit.Label(Place(card, 0.5f, big ? 0.13f : 0.13f, cw - 50f, big ? 110f : 64f), info.description, 21, UiKit.TextDim);
                 if (cols == 4)
                 {
                     // Narrower cards: let long descriptions shrink to fit.

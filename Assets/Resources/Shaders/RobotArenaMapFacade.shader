@@ -1,0 +1,107 @@
+// Walls of the flooded city's buildings: a grid of windows drawn from the wall's own
+// metre coordinates (texcoord0: along the wall, up the wall), the same as the Blender
+// facade material. texcoord1 = (mortar / 2, moss, window width / 64, broken share).
+// Each window is intact grey glass or a black hole where the glass is gone; soot is
+// already in the vertex colour. Then the flooded city's grime, moss and water line.
+Shader "RobotArena/MapFacade"
+{
+    Properties
+    {
+        _MainTex ("Detail albedo", 2D) = "white" {}
+        _Tiling ("Metres per texture tile", Float) = 3
+        _Detail ("Texture strength", Range(0,1)) = 0.4
+        _FloorH ("Storey height", Float) = 3.6
+        _Glass ("Glass colour (linear)", Color) = (0.05, 0.06, 0.065, 1)
+        _WaterLevel ("Flood water level", Float) = 0
+    }
+    SubShader
+    {
+        Tags { "RenderType"="Opaque" }
+        LOD 200
+
+        CGPROGRAM
+        #pragma surface surf Standard fullforwardshadows vertex:vert addshadow
+        #pragma target 3.0
+        #include "MapCommon.cginc"
+
+        sampler2D _MainTex;
+        half _Tiling, _Detail, _FloorH, _WaterLevel;
+        half4 _Glass;
+
+        struct Input
+        {
+            float3 wPos;
+            float3 wNrm;
+            float4 color : COLOR;
+            float2 wallUV;
+            float4 extra;
+        };
+
+        void vert(inout appdata_full v, out Input o)
+        {
+            UNITY_INITIALIZE_OUTPUT(Input, o);
+            o.wPos = mul(unity_ObjectToWorld, v.vertex).xyz;
+            o.wNrm = UnityObjectToWorldNormal(v.normal);
+            o.color = v.color;
+            o.wallUV = v.texcoord.xy;
+            o.extra = v.texcoord1;
+        }
+
+        float Hash(float2 c) { return frac(sin(dot(c, float2(12.9898, 78.233))) * 43758.5453); }
+
+        void surf(Input IN, inout SurfaceOutputStandard o)
+        {
+            float3 p = IN.wPos;
+            half3 n = normalize(IN.wNrm);
+            half3 w = pow(abs(n), 4);
+            w /= (w.x + w.y + w.z);
+            float3 q = p / max(_Tiling, 0.01);
+            half4 albedo = tex2D(_MainTex, q.zy) * w.x + tex2D(_MainTex, q.xz) * w.y + tex2D(_MainTex, q.xy) * w.z;
+            half detail = lerp(1, dot(albedo.rgb, half3(0.3, 0.59, 0.11)) * 1.6, _Detail);
+
+            half mortar = IN.extra.x * 2;
+            half winW = max(IN.extra.z * 64, 0.5);
+            half broken = IN.extra.w;
+            float2 size = float2(winW, _FloorH);
+            float2 cell = floor(IN.wallUV / size);
+            float2 f = IN.wallUV - cell * size;
+            // The brick texture's mortar is the wall between windows (half on each side).
+            float2 m = float2(mortar, mortar) * 0.5;
+            float2 inside = step(m, f) * step(f, size - m);
+            half isWall = 1 - inside.x * inside.y;
+            // Up-facing and down-facing faces (roofs, slab edges) have no windows.
+            isWall = max(isWall, step(0.5, abs(n.y)));
+            half r = Hash(cell + floor(p.xz * 0.01));
+            half intact = step(broken, r);
+            half3 glass = lerp(half3(0, 0, 0), _Glass.rgb, intact);
+            // Recessed look: the window's edge is darker, the reveal shadowed.
+            float2 e = min(f - m, size - m - f);
+            half edge = saturate(min(e.x, e.y) / 0.25);
+            glass *= lerp(0.35, 1, edge);
+
+            half3 wall = ToLin(IN.color.rgb);
+            half wn = Noise3D(p * 0.6 / 8, w);
+            wall = lerp(wall, wall * half3(0.6, 0.6, 0.58), wn);
+            half3 c = lerp(glass, wall, isWall);
+
+            // The flooded city's weathering (same as MapSurface recipe 2).
+            half amount = IN.extra.y;
+            half st = Range(Noise3(float3(p.x * 0.9, p.y * 0.06, p.z * 0.9) / 8, w), 0.45, 0.75) * 0.55;
+            c = lerp(c, c * half3(0.10, 0.10, 0.085), st);
+            half patch = Range(Noise3D(p * 0.18 / 8, w), 0.42, 0.56);
+            half moss = patch * max(Range(n.y, 0.3, 0.8), Range(p.y, 22, 2) * 0.9) * amount * isWall;
+            c = lerp(c, lerp(half3(0.05, 0.075, 0.02), half3(0.12, 0.14, 0.04), Noise3(p * 3.0 / 8, w)), moss);
+            half h = p.y - _WaterLevel;
+            half band = Range(h, 3.4, 3.0) * Range(h, 2.0, 2.4);
+            half wet = Range(h, 1.6, 0.0) * 0.6;
+            c = lerp(c, half3(0.06, 0.06, 0.05), max(band * 0.55, wet));
+
+            o.Albedo = FromLin(c) * lerp(1, detail, isWall);
+            o.Metallic = 0;
+            o.Smoothness = lerp(lerp(0.2, 0.92, intact), 0.15, isWall);
+            o.Alpha = 1;
+        }
+        ENDCG
+    }
+    FallBack "Diffuse"
+}

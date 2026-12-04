@@ -121,6 +121,8 @@ def weathering(N, L, base_col, pos, normal_z, z_world, wet_line=True):
 
 def facade_mat(name, wall, glass=(0.05, 0.06, 0.065), win_w=3.2, win_h=FLOOR_H, mortar=0.55, broken=0.45):
     m, N, L, b = node_mat(name)
+    # what the game's map exporter (export_map.py) turns this material into
+    m['game'] = dict(kind='facade', col=list(wall), glass=list(glass), win_w=win_w, win_h=win_h, mortar=mortar, broken=broken, moss=1.0)
     uv = N.new('ShaderNodeUVMap')
     uv.uv_map = 'UVm'
     geo = N.new('ShaderNodeNewGeometry')
@@ -183,6 +185,7 @@ def facade_mat(name, wall, glass=(0.05, 0.06, 0.065), win_w=3.2, win_h=FLOOR_H, 
 
 def plain_mat(name, col, rough=0.85, moss=True, metal=0.0):
     m, N, L, b = node_mat(name)
+    m['game'] = dict(kind='plain', col=list(col), rough=rough, metal=metal, moss=1.0 if moss else 0.0)
     geo = N.new('ShaderNodeNewGeometry')
     sep = N.new('ShaderNodeSeparateXYZ')
     L.new(geo.outputs['Position'], sep.inputs[0])

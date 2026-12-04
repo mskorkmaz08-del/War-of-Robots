@@ -337,7 +337,7 @@ namespace RobotArena
 
         public static void Scorch(Vector3 pos, float size)
         {
-            if (!Physics.Raycast(pos + Vector3.up * 2f, Vector3.down, out RaycastHit hit, 6f + size * 2f, ~0, QueryTriggerInteraction.Ignore)) return;
+            if (!Physics.Raycast(pos + Vector3.up * 2f, Vector3.down, out RaycastHit hit, 6f + size * 2f, ~(1 << 2), QueryTriggerInteraction.Ignore)) return;
             if (hit.rigidbody != null) return;
             var assets = GameAssets.Get();
             if (assets == null) return;
@@ -374,7 +374,7 @@ namespace RobotArena
         /// <summary>Cracked, crushed ground under a heavy landing. size is roughly the radius in metres.</summary>
         public static void GroundCrack(Vector3 pos, float size)
         {
-            if (!Physics.Raycast(pos + Vector3.up * 2f, Vector3.down, out RaycastHit hit, 6f, ~0, QueryTriggerInteraction.Ignore)) return;
+            if (!Physics.Raycast(pos + Vector3.up * 2f, Vector3.down, out RaycastHit hit, 6f, ~(1 << 2), QueryTriggerInteraction.Ignore)) return;
             if (hit.rigidbody != null) return;
             var assets = GameAssets.Get();
             if (assets == null) return;

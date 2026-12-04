@@ -37,6 +37,13 @@ namespace RobotArena
             hgrid = null;
         }
 
+        /// <summary>The new maps bring their own ground (MapData): heights on a square grid, row = z.</summary>
+        public static void SetHeightField(float[] xs, float[] grid)
+        {
+            hxs = xs;
+            hgrid = grid;
+        }
+
         /// <summary>Ground height at a point (0 before the ground is built or off the map).</summary>
         public static float HeightAt(float x, float z)
         {

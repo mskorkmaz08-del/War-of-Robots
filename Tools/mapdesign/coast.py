@@ -251,7 +251,7 @@ def breakwaters():
 def ramps():
     """Cliff roads as (x, z, height) polylines; south ones, mirrored north."""
     south = [
-        [(-40.0, -500.0, PL + 1), (120.0, -470.0, PL - 2), (220.0, -425.0, PL - 4), (268.0, -352.0, 30.0), (318.0, -318.0, 17.0), (360.0, -285.0, VILLAGE_H + 0.3)],   # base road down through the hillside village to the promenade
+        [(-40.0, -500.0, PL + 1), (120.0, -470.0, PL - 2), (220.0, -425.0, PL - 4), (268.0, -352.0, 30.0), (305.0, -322.0, 14.0), (330.0, -306.0, VILLAGE_H + 0.3)],   # base road down through the hillside village to the promenade
         [(80.0, -300.0, PL), (180.0, -270.0, 30.0), (232.0, -258.0, 12.0), (262.0, -255.0, VILLAGE_H + 0.3)],                                  # ravine track
     ]
     out = []

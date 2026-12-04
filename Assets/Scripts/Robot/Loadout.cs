@@ -43,7 +43,7 @@ namespace RobotArena
 
         public static readonly List<WeaponInfo> Weapons = new List<WeaponInfo>
         {
-            new WeaponInfo { id = WeaponId.HeavyCannon, name = "HEAVY CANNON", blurb = "Explosive shells. Slow, hits hard, splash damage.", damage = 0.85f, rate = 0.35f, reach = 0.75f },
+            new WeaponInfo { id = WeaponId.HeavyCannon, name = "HEAVY CANNON", blurb = "One heavy shell per long reload. Every shot counts: hit the thin rear armour.", damage = 1f, rate = 0.2f, reach = 0.85f },
             new WeaponInfo { id = WeaponId.PulseLaser, name = "PULSE LASER", blurb = "Instant-hit energy bolts at a very high rate.", damage = 0.35f, rate = 0.95f, reach = 0.85f },
             new WeaponInfo { id = WeaponId.Gatling, name = "GATLING", blurb = "Spins up, then shreds armour with a stream of rounds.", damage = 0.3f, rate = 1f, reach = 0.7f },
             new WeaponInfo { id = WeaponId.RocketPods, name = "ROCKET PODS", blurb = "Fast unguided rockets with small blasts.", damage = 0.6f, rate = 0.7f, reach = 0.6f },
@@ -53,7 +53,7 @@ namespace RobotArena
             new WeaponInfo { id = WeaponId.ScatterCannon, name = "SCATTER CANNON", blurb = "Nine heavy slugs per blast. Devastating up close, weak far off.", damage = 0.95f, rate = 0.45f, reach = 0.3f },
             new WeaponInfo { id = WeaponId.IonBeam, name = "ION BEAM", blurb = "A steady beam that burns hotter the longer it stays on target.", damage = 0.6f, rate = 1f, reach = 0.65f },
             new WeaponInfo { id = WeaponId.GrenadeLauncher, name = "GRENADE LAUNCHER", blurb = "Revolver launcher lobbing heavy grenades over low cover.", damage = 0.75f, rate = 0.55f, reach = 0.6f },
-            new WeaponInfo { id = WeaponId.MissileSwarm, name = "MISSILE SWARM", blurb = "A salvo of homing missiles from shoulder pods.", special = true, damage = 0.9f, rate = 0.4f, reach = 0.8f },
+            new WeaponInfo { id = WeaponId.MissileSwarm, name = "MISSILE SWARM", blurb = "Homing missiles that lock onto the enemy under your crosshair.", special = true, damage = 0.9f, rate = 0.4f, reach = 0.8f },
             new WeaponInfo { id = WeaponId.PlasmaRailgun, name = "PLASMA RAILGUN", blurb = "Charges, then fires a blast that knocks robots back.", special = true, damage = 1f, rate = 0.3f, reach = 1f },
             new WeaponInfo { id = WeaponId.MortarBarrage, name = "MORTAR BARRAGE", blurb = "Lobs a rain of shells over cover onto the target.", special = true, damage = 0.85f, rate = 0.3f, reach = 0.85f },
             new WeaponInfo { id = WeaponId.TeslaStorm, name = "TESLA STORM", blurb = "Lightning that chains between up to 3 enemies.", special = true, damage = 0.75f, rate = 0.35f, reach = 0.6f },

@@ -33,11 +33,12 @@ namespace RobotArena
                 if (!enabled) yield break;
                 var muzzle = NextMuzzle();
                 Vector3 dir = AimDirection(muzzle);
-                dir = Quaternion.AngleAxis(Random.Range(-0.6f, 0.6f), Random.onUnitSphere) * dir;
-                Vector3 inherit = body != null ? Compat.GetVelocity(body) : Vector3.zero;
-                var shell = Shell.Spawn(muzzle.position + dir * 1.2f, dir * shellSpeed + inherit, owner, new Color(1f, 0.75f, 0.35f), 0.45f);
+                Bloom();
+                var shell = Shell.Spawn(muzzle.position + dir * 1.2f, dir * Gun.speed, owner, new Color(1f, 0.75f, 0.35f), 0.45f);
                 shell.damage = damage;
                 shell.radius = blastRadius;
+                shell.direct = true;
+                shell.splash = Gun.splash;
                 shell.force = 4f;
                 shell.fxSize = 0.55f;
                 Fx.MuzzleFlash(muzzle.position, dir, 0.9f);
@@ -90,8 +91,12 @@ namespace RobotArena
         {
             var muzzle = NextMuzzle();
             Vector3 aim = AimDirection(muzzle);
+            Bloom();
             Vector3 from = muzzle.position;
             var hitOnce = new HashSet<Damageable>();
+            float total = 0f;
+            Damageable mainTarget = null;
+            var best = new Gunnery.Result();
             for (int i = 0; i < pellets; i++)
             {
                 Vector2 c = Random.insideUnitCircle * coneDegrees;
@@ -104,7 +109,14 @@ namespace RobotArena
                     var d = hit.collider.GetComponentInParent<Damageable>();
                     if (d != null)
                     {
-                        d.TakeDamage(damage * falloff, hit.point, owner);
+                        var r = Gunnery.Evaluate(d, hit.collider, hit.normal, dir, Gunnery.Kind.Kinetic);
+                        if (!d.IsDead && (owner == null || d.team != owner.team))
+                        {
+                            float dealt = damage * falloff * r.mult;
+                            if (dealt > 0f) d.TakeDamage(dealt, hit.point, owner);
+                            total += dealt;
+                            if (mainTarget == null || r.mult > best.mult) { mainTarget = d; best = r; }
+                        }
                         if (hitOnce.Add(d) && d.Body != null && !d.Body.isKinematic)
                             d.Body.AddForceAtPosition(dir * 0.35f * falloff, hit.point, ForceMode.VelocityChange);
                     }
@@ -115,6 +127,7 @@ namespace RobotArena
                 }
                 Beam.Spawn(from, to, 0.18f, new Color(1f, 0.82f, 0.45f), 0.06f);
             }
+            if (mainTarget != null) Gunnery.Report(owner, mainTarget, total, best, total >= 100f);
             Fx.MuzzleFlash(from, aim, 2.1f);
             Fx.Dust(from + aim * 2f, 0.8f);
             GameAudio.Play(Sfx.Cannon, from, 1f, Random.Range(0.75f, 0.85f));
@@ -153,6 +166,7 @@ namespace RobotArena
             cooldown = tick;
             var muzzle = NextMuzzle();
             Vector3 dir = AimDirection(muzzle);
+            Bloom();
             Vector3 from = muzzle.position;
             Vector3 to = from + dir * range;
             float ramp = 1f;
@@ -164,7 +178,7 @@ namespace RobotArena
                 {
                     if (d == lastHit) onTarget += tick; else { lastHit = d; onTarget = 0f; }
                     ramp = Mathf.Lerp(0.7f, 1.5f, Mathf.Clamp01(onTarget / 2f));
-                    d.TakeDamage(damagePerSecond * tick * ramp, hit.point, owner);
+                    Gunnery.Hit(owner, d, hit, dir, damagePerSecond * tick * ramp, Gunnery.Kind.Energy, false);
                 }
                 else { lastHit = null; onTarget = 0f; }
                 if (Random.value < 0.6f) Fx.Sparks(hit.point, hit.normal, 5, 12f, 90f);
@@ -210,12 +224,14 @@ namespace RobotArena
         {
             var muzzle = NextMuzzle();
             Vector3 from = muzzle.position;
-            Vector3 aimPt = turret != null ? turret.AimPoint : from + muzzle.forward * 80f;
-            Vector3 v = Ballistic(from, aimPt, speed);
-            if (spread > 0f) v = Quaternion.AngleAxis(Random.Range(-spread, spread), Random.onUnitSphere) * v;
+            // Lobbed along the arms as they are raised: the turret elevates them for the range.
+            Vector3 v = AimDirection(muzzle) * Gun.speed;
+            Bloom();
             var g = Shell.Spawn(from + v.normalized * 1.2f, v, owner, new Color(0.95f, 0.85f, 0.4f), 0.75f);
             g.damage = damage;
             g.radius = radius;
+            g.direct = true;
+            g.splash = Gun.splash;
             g.fxSize = 1.1f;
             Fx.MuzzleFlash(from, v.normalized, 1.2f);
             GameAudio.Play(Sfx.Cannon, from, 0.75f, Random.Range(1.15f, 1.25f));
@@ -301,8 +317,8 @@ namespace RobotArena
             if (done || Time.time < burstAt) return;
             done = true;
             Vector3 p = transform.position;
-            var rb = GetComponent<Rigidbody>();
-            Vector3 v = rb != null ? Compat.GetVelocity(rb) : Vector3.zero;
+            var sh = GetComponent<Shell>();
+            Vector3 v = sh != null ? sh.velocity : Vector3.zero;
             for (int i = 0; i < count; i++)
             {
                 Vector2 r = Random.insideUnitCircle * spread;

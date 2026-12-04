@@ -190,14 +190,14 @@ namespace RobotArena
 
         /// <summary>
         /// AI robots have the same armour, damage and reload as a player in the same
-        /// machine. They only aim like a person would: a little scatter, no snap aim.
+        /// machine. They aim like a person would: no snap aim, and the same aiming circle as the player.
         /// </summary>
         static void AimLikeAPerson(GameObject go)
         {
             foreach (var w in go.GetComponents<Weapon>())
             {
-                w.spread = 1.6f;
-                w.aimAssist *= 0.6f;
+                // The aiming circle (Gunnery) makes them miss like anyone else: no extra scatter.
+                w.spread = 0f;
             }
         }
 

@@ -389,18 +389,18 @@ namespace RobotArena
             var pauseBtn = UiKit.IconButton(fightPanel.transform, UiKit.PauseIcon, "II", new Vector2(1f, 1f), new Vector2(-395f, -70f), 100f, () => Pause(true));
             UiKit.Label(UiKit.Rect("Caption", pauseBtn.transform, new Vector2(0.5f, 0f), new Vector2(0f, -22f), new Vector2(140f, 30f)), "PAUSE", 22, UiKit.TextDim);
 
-            // Crosshair
+            // Crosshair: a small cross where you look. The gun's own circle (HudAim) shows
+            // where the shots will really go.
             var cross = UiKit.Rect("Crosshair", fightPanel.transform, new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(80f, 80f));
-            UiKit.Image(cross, UiKit.Ring, new Color(1f, 1f, 1f, 0.35f));
-            foreach (var p in new[] { new Vector2(0f, 26f), new Vector2(0f, -26f), new Vector2(26f, 0f), new Vector2(-26f, 0f) })
+            foreach (var p in new[] { new Vector2(0f, 13f), new Vector2(0f, -13f), new Vector2(13f, 0f), new Vector2(-13f, 0f) })
             {
-                var tick = UiKit.Rect("Tick", cross, new Vector2(0.5f, 0.5f), p, p.x == 0f ? new Vector2(3f, 16f) : new Vector2(16f, 3f));
-                UiKit.Image(tick, null, new Color(1f, 1f, 1f, 0.85f));
+                var tick = UiKit.Rect("Tick", cross, new Vector2(0.5f, 0.5f), p, p.x == 0f ? new Vector2(2f, 10f) : new Vector2(10f, 2f));
+                UiKit.Image(tick, null, new Color(1f, 1f, 1f, 0.6f));
             }
-            var dot = UiKit.Rect("Dot", cross, new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(5f, 5f));
-            UiKit.Image(dot, null, UiKit.Orange);
+            var dot = UiKit.Rect("Dot", cross, new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(3f, 3f));
+            UiKit.Image(dot, null, new Color(1f, 1f, 1f, 0.8f));
             // Rounds left in the main gun's magazine, under the crosshair.
-            ammoText = UiKit.Label(UiKit.Rect("Ammo", cross, new Vector2(0.5f, 0.5f), new Vector2(0f, -64f), new Vector2(260f, 32f)), "", 24, new Color(1f, 1f, 1f, 0.7f), TextAnchor.MiddleCenter, true);
+            ammoText = UiKit.Label(UiKit.Rect("Ammo", cross, new Vector2(0.5f, 0.5f), new Vector2(0f, -100f), new Vector2(260f, 32f)), "", 24, new Color(1f, 1f, 1f, 0.7f), TextAnchor.MiddleCenter, true);
             ammoText.horizontalOverflow = HorizontalWrapMode.Overflow;
 
             // Lock-on marker
@@ -424,13 +424,15 @@ namespace RobotArena
             lockRange = UiKit.Label(UiKit.Rect("Range", info, new Vector2(0f, 1f), new Vector2(120f, -70f), new Vector2(240f, 30f)), "", 22, new Color(1f, 1f, 1f, 0.75f), TextAnchor.MiddleLeft, true);
             lockRange.horizontalOverflow = HorizontalWrapMode.Overflow;
 
+            BuildAim();
+
             // FPS counter (optional)
             fpsText = UiKit.Label(Place(fightPanel.transform, 0.5f, 0.02f, 300f, 40f), "", 24, UiKit.TextDim);
 
             if (!ShowTouch)
             {
                 var hint = UiKit.Rect("Hint", fightPanel.transform, new Vector2(0.5f, 0f), new Vector2(0f, 40f), new Vector2(1800f, 40f));
-                UiKit.Label(hint, "CLICK to aim with mouse   WASD move   LEFT CLICK fire   RIGHT CLICK special   SHIFT power   ESC pause", 26, UiKit.TextDim);
+                UiKit.Label(hint, "CLICK to aim with mouse   WASD move   LEFT CLICK fire   RIGHT CLICK special   SHIFT power   Z / WHEEL zoom   ESC pause", 26, UiKit.TextDim);
             }
 
             BuildTouchControls();
@@ -466,6 +468,7 @@ namespace RobotArena
             fireButton = ActionButton("FIRE", new Vector2(-220f, 230f), 250f, UiKit.Red, out fireCharge);
             specialButton = ActionButton("SPECIAL", new Vector2(-460f, 150f), 170f, UiKit.Orange, out specialCharge);
             boostButton = ActionButton("BOOST", new Vector2(-190f, 470f), 170f, UiKit.Cyan, out boostCharge);
+            BuildZoomButton();
 
             var hint = UiKit.Rect("LookHint", touchControls.transform, new Vector2(0.55f, 0f), new Vector2(0f, 60f), new Vector2(400f, 40f));
             UiKit.Label(hint, UiKit.Spaced("DRAG TO LOOK"), 22, new Color(1f, 1f, 1f, 0.3f), TextAnchor.MiddleCenter, true);
@@ -496,6 +499,7 @@ namespace RobotArena
             input.fireButton = fireButton;
             input.specialButton = specialButton;
             input.boostButton = boostButton;
+            input.zoomButton = zoomButton;
             input.lookPad = lookPad;
         }
 
@@ -650,6 +654,7 @@ namespace RobotArena
 
             // Lock first: the name tags read which robot it is showing so they never draw a second bar for it.
             UpdateTargetMarker(p);
+            UpdateAim(p);
             UpdateTeamHud();
             UpdateFps();
         }
@@ -715,8 +720,7 @@ namespace RobotArena
             var parentRt = (RectTransform)targetMarker.parent;
             if (RectTransformUtility.ScreenPointToLocalPointInRectangle(parentRt, sp, null, out Vector2 local))
                 targetMarker.anchoredPosition = local;
-            float pulse = 1f + Mathf.Sin(Time.unscaledTime * 8f) * 0.04f;
-            targetMarker.localScale = new Vector3(pulse, pulse, 1f);
+            targetMarker.localScale = Vector3.one;
         }
 
         static readonly System.Collections.Generic.Dictionary<int, string> rangeStrings = new System.Collections.Generic.Dictionary<int, string>();

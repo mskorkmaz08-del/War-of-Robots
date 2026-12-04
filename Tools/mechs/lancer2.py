@@ -81,9 +81,15 @@ def leg(s):
         chevrons(T, face_matrix((s * 0.875, 0.18, -0.6), (s, 0, 0)), 0.85, 0.18, n=5)
         # inner side: maintenance rungs up the frame (a person climbs these)
         ladder(T, (-s * 0.5, 0.1, -1.4), (-s * 0.5, 0.1, 1.1), 11, (0, 1, 0), (-s, 0, 0))
+        # rear bracket: twin horn plates carry the hip ram pin (top) and the knee rams' pin (bottom)
+        for xs in (-1, 1):
+            plate(T, 'Dark', [(-0.45, 1.45), (-1.02, 1.22), (-1.34, 0.98), (-1.32, 0.8), (-0.9, 0.36), (-0.45, 0.3)], 0.07, Mx((xs * 0.17, 0, 0), (0, 0, 90)), bevel=0.02, name='Horn')
+        cyl(T, 'Metal', (0, -1.2, 0.9), (1, 0, 0), 0.075, 0.5, ch=0.015, segs=10, name='HipRamPin')
+        cyl(T, 'Metal', (0, -0.76, 0.55), (1, 0, 0), 0.085, 1.02, ch=0.015, segs=10, name='KneeRamPin')
+        for xs in (-1, 1):
+            blockc(T, 'Dark', (0.12, 0.34, 0.4), Mx((xs * 0.52, -0.66, 0.55)), ch=0.03, bevel=0.015, name='KneeRamCheek')
         # lines down the back
-        cable(T, [(-s * 0.25, -0.66, ht - 0.5), (-s * 0.3, -0.7, 0.3), (-s * 0.28, -0.62, -ht + 0.5)], 0.06)
-        cable(T, [(s * 0.1, -0.66, ht - 0.6), (s * 0.12, -0.7, 0.1), (s * 0.1, -0.6, -ht + 0.45)], 0.045)
+        cable(T, [(-s * 0.06, -0.6, 0.2), (-s * 0.08, -0.62, -0.6), (-s * 0.06, -0.56, -ht + 0.5)], 0.05)
     in_space(T, Mt, thigh)
     R.frames[T] = frame_look(U((hip + knee) / 2), U(knee - hip), (0, 0, 1)); R.parents[T] = T
 
@@ -126,7 +132,12 @@ def leg(s):
         for xs in (-1, 1):
             outline = [(-0.98, hs - 1.0), (-0.3, hs - 0.8), (-0.12, -0.3), (-0.3, -1.0), (-0.7, -0.9), (-1.0, 0.2)]
             plate(S_, 'Secondary', outline, 0.09, Mx((xs * 0.56, 0, 0), (0, 0, 90)), bevel=0.02, name='CalfRail')
-        cable(S_, [(s * 0.2, -0.56, hs - 0.5), (s * 0.24, -0.62, 0.2), (s * 0.2, -0.5, -hs + 0.6)], 0.05)
+        cable(S_, [(0, -0.5, 0.0), (s * 0.04, -0.5, -0.8), (0, -0.42, -hs + 0.6)], 0.045)
+        # knee-ram anchor at the top of the calf, ankle-ram anchor below it
+        blockc(S_, 'Dark', (0.4, 0.5, 0.46), Mx((0, -0.66, hs - 0.9)), ch=0.08, bevel=0.02, name='KneeRamAnchor')
+        cyl(S_, 'Metal', (0, -0.8, hs - 0.9), (1, 0, 0), 0.085, 1.02, ch=0.015, segs=10, name='KneeRamPin')
+        blockc(S_, 'Dark', (0.26, 0.36, 0.4), Mx((0, -0.52, 0.3)), ch=0.06, bevel=0.02, name='AnkleRamAnchor')
+        cyl(S_, 'Metal', (0, -0.62, 0.3), (1, 0, 0), 0.06, 0.74, ch=0.01, segs=10, name='AnkleRamPin')
         # ankle fork
         for xs in (-1, 1):
             plate(S_, 'Dark', [(-0.4, -hs + 0.75), (0.4, -hs + 0.75), (0.52, -hs + 0.1), (0.3, -hs - 0.42), (-0.3, -hs - 0.42), (-0.52, -hs + 0.1)], 0.16,
@@ -163,7 +174,9 @@ def leg(s):
             shell(F, 'Primary', [ts(0.72, 0.3, 0.5), ts(1.15, 0.26, 0.37), ts(1.36, 0.19, 0.26)], Mtoe, bevel=0.03, name='ToeCap')
             shell(F, 'Rubber', [ts(-0.05, 0.38, 0.11), ts(1.4, 0.26, 0.11)], Mtoe @ Mx((0, 0, -0.1)), bevel=0.02, segs=1, name='ToePad')
             cyl(F, 'Metal', Mtoe @ Vector((0, 0.0, 0.3)), Mtoe.to_3x3() @ Vector((1, 0, 0)), 0.13, 0.86, segs=12, name='ToePin')
-            piston(F, Vector((i * 0.4, 0.45, g + 0.78)), Mtoe @ Vector((0, 0.5, 0.5)), 0.07)
+            blockc(F, 'Dark', (0.2, 0.22, 0.16), Mx((i * 0.42, 0.5, g + 0.8)), ch=0.04, bevel=0.015, name='ToeRamBase')
+            blockc(F, 'Dark', (0.2, 0.2, 0.12), Mtoe @ Mx((0, 0.5, 0.47)), ch=0.04, bevel=0.015, name='ToeRamLug')
+            piston(F, Vector((i * 0.42, 0.52, g + 0.86)), Mtoe @ Vector((0, 0.5, 0.56)), 0.085)
         # heel spur
         def hsr(y, w, top):
             pts = sym([(0, top), (w * 0.6, top), (w, top - 0.14), (w, g + 0.1), (0, g + 0.1)])
@@ -172,19 +185,21 @@ def leg(s):
         shell(F, 'Rubber', [hsr(-1.02, 0.44, g + 0.11), hsr(-1.68, 0.3, g + 0.11)], Mx((0, 0, -0.1)), bevel=0.02, segs=1, name='HeelPad')
         shell(F, 'Rubber', [fs(-0.98, 0.5, g + 0.26), fs(-0.6, 0.76, g + 0.26), fs(1.03, 0.8, g + 0.26)], Mx((0, 0, -0.12)), bevel=0.02, segs=1, name='Sole')
         # bracket for the ankle ram
-        for xs in (-1, 1):
-            plate(F, 'Dark', [(-0.2, -0.05), (0.2, -0.05), (0.26, -0.5), (-0.26, -0.5)], 0.07, Mx((xs * 0.17, -0.85, -0.02), (0, 0, 90)), bevel=0.015, name='RamLug')
+        blockc(F, 'Dark', (0.22, 0.46, 0.5), Mx((0, -0.8, -0.3)), ch=0.05, bevel=0.02, taper=(1.0, 0.6), name='RamLug')
+        cyl(F, 'Metal', (0, -0.8, -0.15), (1, 0, 0), 0.06, 0.74, ch=0.01, segs=10, name='AnkleRamPin')
     foot()
     transform_new(F, 0, Matrix.Translation(ank))
     R.frames[F] = frame_identity(U(ank)); R.parents[F] = F
 
     # ---------------- working hydraulics ----------------
-    for i, xo in enumerate((-0.3, 0.3)):
-        live_ram(R, 'RamKnee%s%d' % (L, i), Mt, (xo, -0.78, ht - 0.75), T, Ms, (xo, -0.78, hs - 0.95), S_, 0.15)
-    live_ram(R, 'RamAnkle%s0' % L, Ms, (0, -0.8, 0.3), S_, Matrix.Translation(ank), (0, -0.85, -0.22), F, 0.13)
+    for i, xo in enumerate((-0.36, 0.36)):
+        live_ram(R, 'RamKnee%s%d' % (L, i), Mt, (xo, -0.76, 0.55), T, Ms, (xo, -0.8, hs - 0.9), S_, 0.14)
+    for i, xo in enumerate((-0.25, 0.25)):
+        live_ram(R, 'RamAnkle%s%d' % (L, i), Ms, (xo, -0.62, 0.3), S_, Matrix.Translation(ank), (xo, -0.8, -0.15), F, 0.1)
+    # hip ram: hangs from the pelvis torque tube, pushes the thigh's rear bracket
+    live_ram(R, 'RamHip' + L, Matrix.Identity(4), hip + Vector((0, -1.55, 0.4)), 'Hull', Mt, (0, -1.2, 0.9), T, 0.13)
     R.anchor('Hip' + L, hip, 'Root')
     R.leg(L, hip, ank, (0, 1, 0))
-    hip_ram(R, s, hip, Mt, THIGH, k=0.78)
 
 
 # =====================================================================================
@@ -221,6 +236,14 @@ louvres(P, Mx((0, -1.4, hz + 0.2), (0, 0, 180)), 0.96, 0.56, n=6, depth=0.06)
 chevrons(P, Mx((0, -1.425, hz - 0.3), (0, 0, 180)), 1.3, 0.16, n=7)
 for s in (-1, 1):
     cable(P, [(s * 0.5, -1.2, hz + 0.9), (s * 0.95, -1.3, hz + 0.3), (s * 1.05, -0.9, hz - 0.5)], 0.06)
+# rear subframe: a torque tube across the back on four gusset arms; the hip rams hang from its ends
+lathe(P, 'Dark', (-2.42, -1.55, hz + 0.52), (1, 0, 0), [(0, 0), (0.15, 0), (0.19, 0.04), (0.19, 4.8), (0.15, 4.84), (0, 4.84)], segs=14, name='TorqueTube')
+for xg in (-1.22, -0.62, 0.62, 1.22):
+    plate(P, 'Dark', [(-0.85, hz + 0.9), (-1.5, hz + 0.78), (-1.8, hz + 0.56), (-1.72, hz + 0.3), (-0.85, hz - 0.15)], 0.09, Mx((xg, 0, 0), (0, 0, 90)), bevel=0.02, name='Gusset')
+for s in (-1, 1):
+    for xs in (-1, 1):
+        plate(P, 'Dark', [(-1.36, hz + 0.72), (-1.74, hz + 0.72), (-1.74, hz + 0.3), (-1.55, hz + 0.2), (-1.36, hz + 0.3)], 0.07, Mx((s * HIP_X + xs * 0.17, 0, 0), (0, 0, 90)), bevel=0.02, name='HipRamLug')
+    cyl(P, 'Metal', (s * HIP_X, -1.55, hz + 0.4), (1, 0, 0), 0.075, 0.5, ch=0.015, segs=10, name='HipRamPin')
 # slewing ring: fixed race, exposed gear teeth, bolt circle
 rr = 1.42
 rz = hz + 1.0
@@ -272,7 +295,10 @@ shell(T, 'Secondary', [bl(-0.2, 1.1, 9.98, 9.42), bl(0.75, 0.95, 10.08, 9.55), b
 for s in (-1, 1):
     shell(T, 'Dark', [xring(s * 1.6, oct(0.75, 0.8, 0.25), 0.1, 11.6), xring(s * 2.02, oct(0.62, 0.66, 0.22), 0.1, 11.6)], bevel=0.04, segs=1, name='Yoke')
     gear(T, (s * 2.1, 0.1, 11.6), (1, 0, 0), 0.5, 0.1)
-    armour(T, 'Dark', boxpts((0.4, 0.55, 0.55), ch=0.1), Mx((s * 1.75, -1.15, 9.95)), bevel=0.04, seams=False, groove=None, name='ShLug')
+    shell(T, 'Dark', [xring(s * 1.0, oct(0.3, 0.36, 0.08), -0.5, 10.32), xring(s * 2.02, oct(0.2, 0.22, 0.06), -0.56, 10.18)], bevel=0.025, name='ShBracket')
+    for xs in (-1, 1):
+        plate(T, 'Dark', [(-0.4, 10.34), (-0.72, 10.34), (-0.8, 10.12), (-0.6, 9.98), (-0.4, 10.06)], 0.06, Mx((s * 2.2 + xs * 0.14, 0, 0), (0, 0, 90)), bevel=0.015, name='ShClevis')
+    cyl(T, 'Metal', (s * 2.2, -0.6, 10.15), (1, 0, 0), 0.06, 0.42, ch=0.01, segs=10, name='ShPin')
 
 # collar guards: armour rising either side of the head
 for s in (-1, 1):
@@ -393,10 +419,12 @@ for s in (-1, 1):
     bolt_ring(A, m + Vector((0, 0.05, 0)), (0, 1, 0), 0.68, 8, 0.035)
     band(A, Mx((el.x + s * 0.725, y1 - 0.4, m.z + 0.02), (0, 0, -s * 90)), 0.1, 0.5)
     cable(A, [sh + Vector((-s * 0.3, -0.5, -0.3)), el + Vector((-s * 0.42, -0.55, 0.25)), el + Vector((-s * 0.4, -0.2, -0.5))], 0.06)
-    armour(A, 'Dark', boxpts((0.4, 0.55, 0.55), ch=0.1), Mx((s * 2.2, -1.25, 11.05)), bevel=0.04, seams=False, groove=None, name='ArmLug')
+    for xs in (-1, 1):
+        plate(A, 'Dark', [(-0.35, 11.95), (-0.86, 11.6), (-1.02, 11.36), (-0.92, 11.18), (-0.3, 11.05)], 0.06, Mx((s * 2.2 + xs * 0.14, 0, 0), (0, 0, 90)), bevel=0.015, name='ShHorn')
+    cyl(A, 'Metal', (s * 2.2, -0.85, 11.35), (1, 0, 0), 0.06, 0.42, ch=0.01, segs=10, name='ShHornPin')
     R.anchor('Mount' + ('L' if s < 0 else 'R'), m, 'Arms')
 R.rigid('Arms', ARMS, 'Arms')
-shoulder_rams(R, [((s * 1.75, -1.15, 9.95), (s * 2.2, -1.25, 11.05)) for s in (-1, 1)], k=0.7)
+shoulder_rams(R, [((s * 2.2, -0.6, 10.15), (s * 2.2, -0.85, 11.35)) for s in (-1, 1)], k=0.7)
 
 # =====================================================================================
 # PAULDRONS: swept shoulder fins (detachable)

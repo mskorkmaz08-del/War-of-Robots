@@ -134,7 +134,7 @@ for sg in (1, -1):
 COV = {'tor': ('o', "#8b8a84", 15), 'ruin': ('s', "#a49a86", 11), 'chapel': ('s', "#c2b8a2", 15), 'pillbox': ('h', "#bdb8ac", 11),
        'containers': ('s', "#b5532f", 11), 'tanks': ('o', "#c8ccce", 9), 'sandbags': ('o', "#8a7a5a", 10), 'mast': ('^', "#d8dde0", 10),
        'watertower': ('^', "#bdb8ac", 10), 'haystack': ('s', "#d9b862", 8), 'truck': ('s', "#7a5a3c", 7), 'teeth': ('|', "#e2ded4", 9),
-       'wreck': ('D', "#8e4a2c", 14), 'wreck2': ('D', "#8e4a2c", 11), 'lcraft': ('D', "#6c4a32", 10), 'hedgehogs': ('x', "#e0d6c8", 8)}
+       'wreck': ('D', "#8e4a2c", 14), 'dutchbarn': ('s', "#8f9aa0", 13), 'shed': ('s', "#6d747a", 12), 'slurry': ('o', "#a9a49a", 12), 'balewall': ('s', "#d9b862", 9), 'wreck2': ('D', "#8e4a2c", 11), 'lcraft': ('D', "#6c4a32", 10), 'hedgehogs': ('x', "#e0d6c8", 8)}
 for kind, x, z, r, s_ in C.covers():
     m_, c_, ms = COV[kind]
     if kind == 'teeth':
@@ -146,7 +146,7 @@ for kind, x, z, r, s_ in C.covers():
 from matplotlib.lines import Line2D
 leg = [Line2D([], [], marker=m_, ms=9, mfc=c_, mec="#1d2125", ls='none', label=lab) for lab, (m_, c_, _) in
        (("granite tor", COV['tor']), ("ruined cottage / chapel", COV['ruin']), ("pillbox", COV['pillbox']), ("container stack", COV['containers']),
-        ("hay stack / abandoned lorry", COV['haystack']), ("wrecked trawler / landing craft", COV['wreck']), ("anti-landing hedgehogs", COV['hedgehogs']))]
+        ("hay stack / bale wall / lorry", COV['haystack']), ("hay barn / byre / slurry tank", COV['dutchbarn']), ("wrecked trawler / landing craft", COV['wreck']), ("anti-landing hedgehogs", COV['hedgehogs']))]
 leg.append(Line2D([], [], color="#e2ded4", lw=3, ls=(0, (1, 0.6)), label="dragon's teeth"))
 lg_ = ax.legend(handles=leg, loc='lower left', bbox_to_anchor=(0.005, 0.035), fontsize=10, facecolor="#1d2125", edgecolor="#3a4046", labelcolor="#dde3e8", title="COVER", title_fontsize=11)
 lg_.get_title().set_color("#dde3e8")
@@ -210,7 +210,7 @@ label(-600, 535, "N", size=12)
 ax.plot([400, 600], [-620, -620], color=INK, lw=4, zorder=20)
 label(500, -600, "200 m", size=11)
 
-fig.text(0.04, 0.975, "MAP 4  ·  CLIFF HARBOUR  ·  layout design v6", color=INK, fontsize=26, weight="bold")
+fig.text(0.04, 0.975, "MAP 4  ·  CLIFF HARBOUR  ·  layout design v7", color=INK, fontsize=26, weight="bold")
 fig.text(0.04, 0.962, "Morning, sea wind. A fishing town climbing from its harbour to a church on the cliff top, fields above, beaches below.",
          color="#aab2b8", fontsize=14)
 

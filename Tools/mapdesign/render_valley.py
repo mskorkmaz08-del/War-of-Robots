@@ -278,6 +278,25 @@ for name, p in S.roads():
         seg_d[sel] = np.minimum(seg_d[sel], d)
     road = np.maximum(road, 1 - S.smooth(S.ROAD_W * 0.35, S.ROAD_W * 0.6, seg_d))
     rdist = np.minimum(rdist, seg_d)
+# packed haul lanes through the sawmill yard and across the log landing (no plough banks)
+RUTS = [[(-62, -165), (-40, -130), (-5, -112), (35, -118), (75, -140), (110, -150)],
+        [(-55, -60), (-20, -95), (20, -95), (55, -88), (92, -70)],
+        [(75, -140), (50, -112), (30, -92), (10, -70), (0, -14)],
+        [(-55, -30), (-45, -100), (-60, -140)]]
+LANES = RUTS + [[(-x, -z) for x, z in P_] for P_ in RUTS] + [[(S.CAMP[0] + 80, S.CAMP[1] - 120), (S.CAMP[0] + 42, S.CAMP[1] - 58), (S.CAMP[0], S.CAMP[1] - 30), (S.CAMP[0] - 40, S.CAMP[1] + 20), (S.CAMP[0] - 52, S.CAMP[1] + 95)]]
+for p in LANES:
+    p = np.asarray(p, float)
+    seg_d = np.full(H.shape, 1e9)
+    for i in range(len(p) - 1):
+        a, b_ = p[i], p[i + 1]
+        ab = b_ - a
+        L2 = max(ab @ ab, 1e-6)
+        lo, hi = np.minimum(a, b_) - 10, np.maximum(a, b_) + 10
+        sel = (X > lo[0]) & (X < hi[0]) & (Z > lo[1]) & (Z < hi[1])
+        px, pz = X[sel] - a[0], Z[sel] - a[1]
+        t = np.clip((px * ab[0] + pz * ab[1]) / L2, 0, 1)
+        seg_d[sel] = np.minimum(seg_d[sel], np.hypot(px - t * ab[0], pz - t * ab[1]))
+    road = np.maximum(road, 0.8 * (1 - S.smooth(1.6, 3.2, seg_d)))
 rock = np.clip((slope - 0.55) / 0.35, 0, 1)
 # wind-scoured crests: rock shows through in patches along the upper slopes and ridge tops
 RIDGE_BAND = S.smooth(250, 320, np.abs(X)) * (1 - S.smooth(480, 540, np.abs(X)))
@@ -1224,7 +1243,7 @@ def mirror_place(fn, x, z, rot, seed, *a):
 t1_ = time.time()
 dr = random.Random(2024)
 # sawmill yard: loaders at the decks, fuel stand with drums, pallets, office trailer, yard lamps, rut lanes
-mirror_place(wheel_loader, 36, -102, 2.6, 1)
+mirror_place(wheel_loader, 14, -84, 0.15, 1)
 mirror_place(wheel_loader, -82, -128, 0.4, 3)
 mirror_place(fuel_tank, 92, -60, 0.2, 5)
 mirror_place(office_trailer, 96, -112, 1.4, 7)
@@ -1233,18 +1252,10 @@ for k, (px, pz, pr) in enumerate(((14, -62, 0.1), (17, -64, 0.3), (68, -56, 1.2)
 for k, (px, pz) in enumerate(((0, -128), (92, -152), (-60, -150), (112, -78), (-112, -6), (40, -20))):
     lamp_post(px, pz, k)
     lamp_post(-px, -pz, k + 50)
-RUTS = [[(-62, -165), (-40, -130), (-5, -112), (35, -118), (75, -140), (110, -150)],
-        [(-55, -60), (-20, -95), (20, -95), (55, -88), (92, -70)],
-        [(75, -140), (50, -112), (30, -92), (10, -70), (0, -14)],
-        [(-55, -30), (-45, -100), (-60, -140)]]
-for k, P_ in enumerate(RUTS):
-    ruts(P_, k)
-    ruts([(-x, -z) for x, z in P_], k + 10)
 # landing machines
 skidder(S.CAMP[0] + 42, S.CAMP[1] - 58, 0.9, 1)
 skidder(S.CAMP[0] - 52, S.CAMP[1] + 95, 2.6, 2)
 processor(S.CAMP[0] - 22, S.CAMP[1] - 46, -0.4, 3)
-ruts([(S.CAMP[0] + 80, S.CAMP[1] - 120), (S.CAMP[0] + 42, S.CAMP[1] - 58), (S.CAMP[0], S.CAMP[1] - 30), (S.CAMP[0] - 40, S.CAMP[1] + 20), (S.CAMP[0] - 52, S.CAMP[1] + 95)], 40, gauge=2.7, w=0.8)
 # road maintenance near each base: plough truck and a sand pile
 mirror_place(plough_truck, -118, -470, 1.2, 9)
 for sg in (1, -1):

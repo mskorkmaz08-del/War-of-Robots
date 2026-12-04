@@ -171,9 +171,10 @@ def roads():
 
 
 def bases():
-    ally = [(-250, -BASE_Z), (-284, -BASE_Z - 6), (-216, -BASE_Z - 6), (-318, -BASE_Z - 16), (-182, -BASE_Z - 16)]
+    BX = 0.0                # spawn centred on the map's north-south centre line (he asked for it more in the middle)
+    ally = [(BX, -BASE_Z), (BX - 34, -BASE_Z - 6), (BX + 34, -BASE_Z - 6), (BX - 68, -BASE_Z - 16), (BX + 68, -BASE_Z - 16)]
     enemy = [(x, -z) for x, z in ally]
-    ra = [(-470, -500), (-40, -520)]
+    ra = [(-200, -505), (200, -505)]
     re = [(x, -z) for x, z in ra]
     return ally, enemy, ra, re
 

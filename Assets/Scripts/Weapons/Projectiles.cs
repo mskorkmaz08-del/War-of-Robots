@@ -13,11 +13,16 @@ namespace RobotArena
         public float fxSize = 1.2f;
         bool exploded;
 
+        /// <summary>Layer of shells and missiles (TransparentFX): set not to collide with Ignore Raycast walls.</summary>
+        public const int ShotLayer = 1;
+
         public static Shell Spawn(Vector3 pos, Vector3 velocity, Damageable owner, Color glow, float size = 0.7f)
         {
             var assets = GameAssets.Get();
             var go = GameObject.CreatePrimitive(PrimitiveType.Sphere);
             go.name = "Shell";
+            // Shots fly through the invisible cliff guards and map-edge walls (layer 2).
+            go.layer = ShotLayer;
             go.transform.position = pos;
             go.transform.localScale = Vector3.one * size;
             if (assets != null) go.GetComponent<Renderer>().sharedMaterial = assets.Glow(glow, 3f);
@@ -114,6 +119,7 @@ namespace RobotArena
 
             var col = go.AddComponent<SphereCollider>();
             col.radius = 0.5f;
+            go.layer = Shell.ShotLayer;
 
             var m = go.AddComponent<Missile>();
             m.owner = owner;

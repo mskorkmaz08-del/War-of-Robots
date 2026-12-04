@@ -33,6 +33,8 @@ Shader "RobotArena/Triplanar"
         sampler2D _MainTex, _MaskTex, _BumpMap;
         fixed4 _Color, _BareColor, _EmissionColor;
         half _BumpScale, _Tiling, _Metallic, _Glossiness, _AOStrength, _Grime;
+        // Global, set by Frost.Apply: 1 on the snow maps, where every machine wears hoarfrost.
+        half _RobotFrost;
 
         struct Input
         {
@@ -105,6 +107,28 @@ Shader "RobotArena/Triplanar"
             o.Albedo = albedo.rgb * lerp(_BareColor.rgb, _Color.rgb, paint) * grime;
             o.Metallic = lerp(0.85, _Metallic, paint);
             o.Smoothness = saturate((1 - mask.r) * _Glossiness) * lerp(1, 0.75, _Grime * (1 - streak));
+
+            // Hoarfrost (snow valley, same recipe as the approved renders): a thin patchy frost
+            // film everywhere, snow dusted on the top faces, a clear ice glaze over the paint.
+            // Cold but working: lamps and hot parts (emissive) stay clean.
+            half frost = _RobotFrost * (1 - saturate(dot(_EmissionColor.rgb, half3(4, 4, 4))));
+            if (frost > 0.01)
+            {
+                half fine = tex2D(_MaskTex, p.xz * 2.3 + p.y * 0.7).g;
+                half mid = tex2D(_MaskTex, float2(p.x + p.y, p.z - p.y) * 0.45).g;
+                half big = tex2D(_MaskTex, float2(p.x - p.z, p.y) * 0.09).g;
+                half up = saturate((worldN.y - 0.45) / 0.45);
+                half top = up * lerp(0.2, 1, saturate((fine - 0.3) / 0.25)) * 0.75;
+                half patch = lerp(0.35, 1, saturate((big - 0.35) / 0.3));
+                half film = lerp(0.04, 0.22, saturate((mid - 0.45) / 0.25)) * patch;
+                // Rime collects on the sharp rims of plates (the normal turns fast there).
+                half rim = saturate(length(fwidth(worldN)) * 1.5) * 0.8 * lerp(0.3, 1, saturate((fine - 0.35) / 0.25));
+                half fac = max(max(top, film), rim) * frost;
+                half3 crystal = lerp(half3(0.88, 0.92, 0.95), half3(0.98, 0.99, 1.0), fine);
+                o.Albedo = lerp(o.Albedo, crystal, fac);
+                o.Metallic = lerp(o.Metallic, 0, fac);
+                o.Smoothness = lerp(max(o.Smoothness, 0.45 * frost), 0.3, fac);
+            }
             o.Occlusion = lerp(1, mask.g, _AOStrength);
             o.Normal = WorldToTangentNormal(IN, worldN);
             o.Emission = _EmissionColor.rgb;

@@ -13,8 +13,8 @@ namespace RobotArena
     /// </summary>
     public static class Frontier
     {
-        /// <summary>Half the size of the playable area, in metres.</summary>
-        public const float Half = 520f;
+        /// <summary>Half the size of the playable area, in metres (the new maps are 1.2 km across).</summary>
+        public const float Half = 600f;
 
         static GameAssets A => GameAssets.Get();
 
@@ -76,6 +76,93 @@ namespace RobotArena
             RenderSettings.fogEndDistance = 1700f;
             var cam = Camera.main;
             if (cam != null) cam.farClipPlane = Mathf.Max(cam.farClipPlane, 2400f);
+        }
+
+        /// <summary>
+        /// The new maps (open-pit mine, flooded city, snow valley): the whole world comes
+        /// from the approved Blender scene (MapData); here only the invisible edge, the
+        /// light, the haze and the sky are set to match the renders.
+        /// </summary>
+        public static void BuildNew(MapId map, MapLayout layout)
+        {
+            if (A == null) return;
+            RemoveOldEdge();
+            BattleGround.Reset();
+            var root = new GameObject("Arena").transform;
+            if (!MapData.Build(map, root))
+                Prim(PrimitiveType.Cube, root, new Vector3(0f, -0.5f, 0f), 0f, new Vector3(2000f, 1f, 2000f), A.floorMat);
+            Blockers(root);
+            var cam = Camera.main;
+            if (cam != null) cam.farClipPlane = Mathf.Max(cam.farClipPlane, 3000f);
+            var sky = RenderSettings.skybox;
+            switch (map)
+            {
+                case MapId.Mine:
+                    // Late afternoon, low warm sun from the west-north-west through dusty air.
+                    Light(new Color(1f, 0.82f, 0.62f), 1.35f, 22f, 290f);
+                    Ambient(new Color(0.55f, 0.56f, 0.6f), new Color(0.52f, 0.45f, 0.38f), new Color(0.3f, 0.25f, 0.2f));
+                    Haze(new Color(0.74f, 0.64f, 0.52f), 160f, 1500f);
+                    Sky(sky, new Color(0.62f, 0.55f, 0.48f), 1.05f);
+                    Fx.DustTint = new Color(0.62f, 0.52f, 0.41f);
+                    break;
+                case MapId.Flood:
+                    // Overcast, wet and grey: soft light from everywhere, thick haze down the streets.
+                    Light(new Color(0.86f, 0.9f, 1f), 0.55f, 48f, 220f);
+                    Ambient(new Color(0.62f, 0.66f, 0.7f), new Color(0.48f, 0.5f, 0.52f), new Color(0.22f, 0.23f, 0.22f));
+                    Haze(new Color(0.5f, 0.54f, 0.57f), 60f, 900f);
+                    Sky(sky, new Color(0.38f, 0.42f, 0.45f), 0.9f);
+                    Fx.DustTint = new Color(0.42f, 0.42f, 0.4f);
+                    break;
+                default:
+                    // Cold, clear winter day: a low sun from the south-south-east, blue shadows, valley mist.
+                    Light(new Color(1f, 0.92f, 0.8f), 1.25f, 20f, 150f);
+                    Ambient(new Color(0.6f, 0.68f, 0.8f), new Color(0.6f, 0.64f, 0.7f), new Color(0.5f, 0.52f, 0.56f));
+                    Haze(new Color(0.76f, 0.8f, 0.86f), 140f, 1600f);
+                    Sky(sky, new Color(0.55f, 0.6f, 0.7f), 1.1f);
+                    Fx.DustTint = new Color(0.86f, 0.88f, 0.92f);
+                    break;
+            }
+            Frost.Apply(map == MapId.Valley);
+        }
+
+        /// <summary>Sun colour, strength, elevation and compass bearing it shines from.</summary>
+        static void Light(Color c, float intensity, float elevation, float bearing)
+        {
+            var sun = RenderSettings.sun;
+            if (sun == null)
+                foreach (var l in Object.FindObjectsByType<Light>(FindObjectsSortMode.None))
+                    if (l.type == LightType.Directional) { sun = l; break; }
+            if (sun == null) return;
+            sun.color = c;
+            sun.intensity = intensity;
+            sun.transform.rotation = Quaternion.Euler(elevation, bearing + 180f, 0f);
+        }
+
+        static void Ambient(Color sky, Color equator, Color ground)
+        {
+            RenderSettings.ambientSkyColor = sky;
+            RenderSettings.ambientEquatorColor = equator;
+            RenderSettings.ambientGroundColor = ground;
+        }
+
+        static void Haze(Color c, float start, float end)
+        {
+            RenderSettings.fog = true;
+            RenderSettings.fogColor = c;
+            RenderSettings.fogStartDistance = start;
+            RenderSettings.fogEndDistance = end;
+        }
+
+        static Material skyCopy;
+
+        /// <summary>The sky photo, tinted towards the map's weather.</summary>
+        static void Sky(Material sky, Color tint, float exposure)
+        {
+            if (sky == null) return;
+            if (skyCopy == null || skyCopy.shader != sky.shader) skyCopy = new Material(sky) { name = "MapSky" };
+            if (skyCopy.HasProperty("_Tint")) skyCopy.SetColor("_Tint", tint);
+            if (skyCopy.HasProperty("_Exposure")) skyCopy.SetFloat("_Exposure", exposure);
+            RenderSettings.skybox = skyCopy;
         }
 
         /// <summary>The Foundry's old concrete walls and small floor (baked in the scene).</summary>

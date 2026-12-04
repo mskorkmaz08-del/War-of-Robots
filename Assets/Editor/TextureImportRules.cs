@@ -37,6 +37,21 @@ namespace RobotArena.EditorTools
                 ti.maxTextureSize = 1024;
                 ti.textureCompression = TextureImporterCompression.Compressed;
             }
+            else if (p.StartsWith("Assets/Textures/Maps/"))
+            {
+                // Leaf atlas and tree cards of the new maps: cut-out alpha that must not thin
+                // away in the small mip levels (distant crowns would turn see-through).
+                ti.textureType = TextureImporterType.Default;
+                ti.sRGBTexture = true;
+                ti.alphaSource = TextureImporterAlphaSource.FromInput;
+                ti.alphaIsTransparency = true;
+                ti.wrapMode = TextureWrapMode.Clamp;
+                ti.mipmapEnabled = true;
+                ti.mipMapsPreserveCoverage = true;
+                ti.alphaTestReferenceValue = 0.5f;
+                ti.maxTextureSize = 1024;
+                ti.textureCompression = TextureImporterCompression.CompressedHQ;
+            }
             else if (p.StartsWith("Assets/Resources/UI/"))
             {
                 // UI art such as the game logo: a sprite with clean transparent edges.

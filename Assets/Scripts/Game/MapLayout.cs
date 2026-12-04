@@ -18,10 +18,13 @@ namespace RobotArena
         public Vector3[] zones;
         public float zoneRadius = 20f;
         public Vector3[] depots;
+        /// <summary>Optional extra King of the Hill sites (otherwise 90 m either side of the middle zone).</summary>
+        public Vector3[] hills;
         public Vector3 reactor;
     
         public static MapLayout For(MapId map)
         {
+            if (MapData.IsNew(map)) return ForNew(map);
             var l = new MapLayout
             {
                 allySpawns = new[] { new Vector3(0f, 0f, -105f), new Vector3(-40f, 0f, -105f), new Vector3(40f, 0f, -105f), new Vector3(-68f, 0f, -112f), new Vector3(68f, 0f, -112f) },
@@ -59,6 +62,58 @@ namespace RobotArena
             for (int i = 0; i < l.depots.Length; i++) l.depots[i] = new Vector3(l.depots[i].x * 2.4f, 0f, 150f + l.depots[i].z * 1.2f);
             l.reactor = new Vector3(0f, 0f, -200f);
             l.zoneRadius *= 1.4f;
+            return l;
+        }
+
+        /// <summary>
+        /// The new maps: bases, capture points and reserve bases exactly where the approved
+        /// layout sheets put them (Tools/mapdesign mine.py, flood.py, snow.py). Each map is
+        /// mirrored, so both teams get the same routes.
+        /// </summary>
+        static MapLayout ForNew(MapId map)
+        {
+            const float BZ = 520f;
+            var l = new MapLayout
+            {
+                allySpawns = BaseSlots(new Vector3(0f, 0f, -BZ), 1f),
+                enemySpawns = BaseSlots(new Vector3(0f, 0f, BZ), -1f),
+                zoneRadius = 30f,
+            };
+            float rx, rz;
+            switch (map)
+            {
+                case MapId.Mine:
+                    // A: the crusher plant on the west rim, B: the pit floor, C: the Saddle rock spine.
+                    l.zones = new[] { new Vector3(-450f, 0f, 0f), new Vector3(-40f, 0f, 0f), new Vector3(230f, 0f, 0f) };
+                    l.depots = new[] { new Vector3(-300f, 0f, 262f), new Vector3(0f, 0f, 336f), new Vector3(300f, 0f, 262f) };
+                    l.reactor = new Vector3(0f, 0f, -336f);
+                    // King of the Hill: two more spots on the flat pit floor.
+                    l.hills = new[] { new Vector3(-22f, 0f, 54f), new Vector3(-16f, 0f, -66f) };
+                    rx = 420f; rz = 470f;
+                    break;
+                case MapId.Flood:
+                    // A: the motorway bridge, B: the fallen tower across the river, C: the rail bridge.
+                    l.zones = new[] { new Vector3(-400f, 0f, 28f * Mathf.Sin(-400f / 260f)), new Vector3(0f, 0f, 0f), new Vector3(395f, 0f, 28f * Mathf.Sin(395f / 260f)) };
+                    // Depots and the reactor stand in open flooded streets, clear of the blocks.
+                    l.depots = new[] { new Vector3(-276f, 0f, 300f), new Vector3(0f, 0f, 360f), new Vector3(216f, 0f, 312f) };
+                    l.reactor = new Vector3(0f, 0f, -372f);
+                    l.hills = new[] { new Vector3(6f, 0f, 78f), new Vector3(-30f, 0f, -84f) };
+                    rx = 430f; rz = 500f;
+                    break;
+                default:
+                    // A: the log landing on the west ridge, B: the sawmill, C: the dam.
+                    l.zones = new[] { new Vector3(-330f, 0f, 0f), new Vector3(0f, 0f, 0f), new Vector3(270f, 0f, 0f) };
+                    l.depots = new[] { new Vector3(-90f, 0f, 300f), new Vector3(40f, 0f, 380f), new Vector3(150f, 0f, 300f) };
+                    l.reactor = new Vector3(0f, 0f, -360f);
+                    l.hills = new[] { new Vector3(-12f, 0f, 96f), new Vector3(12f, 0f, -96f) };
+                    // The flanks are steep forest, so the reserve bases sit on the open valley
+                    // floor either side of the main base.
+                    l.allyReserve = new[] { new Vector3(-128f, 0f, -462f), new Vector3(152f, 0f, -480f) };
+                    l.enemyReserve = new[] { new Vector3(-152f, 0f, 480f), new Vector3(128f, 0f, 462f) };
+                    return l;
+            }
+            l.allyReserve = new[] { new Vector3(-rx, 0f, -rz), new Vector3(rx, 0f, -rz) };
+            l.enemyReserve = new[] { new Vector3(rx, 0f, rz), new Vector3(-rx, 0f, rz) };
             return l;
         }
 

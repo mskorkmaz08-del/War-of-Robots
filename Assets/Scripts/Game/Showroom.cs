@@ -22,6 +22,9 @@ namespace RobotArena
         Camera cam;
         Light keyLight;
 
+        // The hangar is indoors: no frost on the robot on show.
+        void OnEnable() { if (Frost.On) Frost.Apply(false); }
+
         public static Showroom Create()
         {
             var go = new GameObject("Showroom");

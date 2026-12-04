@@ -28,6 +28,14 @@ namespace RobotArena
         /// <summary>Photo-scanned ground per biome: 0 industrial, 1 dock, 2 desert, 3 snow, 4 city.</summary>
         public Material[] terrainMats = new Material[0];
 
+        [Header("New maps (MapData): templates, so their shaders and instancing variants are in builds")]
+        public Material mapSurfaceMat;
+        public Material mapFacadeMat;
+        public Material mapFoliageMat;
+        public Material mapGroundMat;
+        public Material mapWaterMat;
+        public Material mapCardMat;
+
         /// <summary>A tinted copy of an arena material (e.g. sand-coloured concrete for the canyon).</summary>
         public Material Tinted(Material source, Color color)
         {

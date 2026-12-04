@@ -70,3 +70,7 @@ Photo-scanned ground sets from [ambientCG](https://ambientcg.com) (CC0): Ground1
 ## Explosion puffs
 
 Assets/Resources/Fx/*Billows.png are baked from noise volumes by Tools/bake_billows.py (original work).
+
+## Map foliage and tree cards
+
+Assets/Textures/Maps/FoliageAtlas.png is built by Tools/props/foliage_atlas.py from [ambientCG](https://ambientcg.com) (CC0) LeafSet024 (beech) and LeafSet019 (fir). Assets/Textures/Maps/TreeCards.png is rendered from our own Blender trees by Tools/mapdesign/render_cards.py. The map meshes in Assets/Resources/Maps are exported from Tools/mapdesign by export_map.py (original work).

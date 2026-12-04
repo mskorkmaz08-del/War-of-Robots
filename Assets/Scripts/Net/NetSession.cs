@@ -45,7 +45,7 @@ namespace RobotArena
         public readonly List<NetPlayer> Players = new List<NetPlayer>();
         public string Status = "";
         public GameMode Mode = GameMode.TeamBattle;
-        public MapId Map = MapId.Foundry;
+        public MapId Map = MapId.Mine;
         public RobotType LocalType = RobotType.Titan;
 
         /// <summary>Lobby changed (players, picks, mode, status).</summary>

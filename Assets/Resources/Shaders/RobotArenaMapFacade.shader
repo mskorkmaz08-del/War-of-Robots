@@ -20,7 +20,7 @@ Shader "RobotArena/MapFacade"
         LOD 200
 
         CGPROGRAM
-        #pragma surface surf Standard fullforwardshadows vertex:vert addshadow
+        #pragma surface surf Standard fullforwardshadows vertex:vert addshadow nolightmap nodynlightmap nodirlightmap
         #pragma target 3.0
         #include "MapCommon.cginc"
 

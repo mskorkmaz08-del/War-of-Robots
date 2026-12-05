@@ -52,7 +52,7 @@ Shader "RobotArena/Props"
             half low = saturate(1 - (IN.wPos.y - 0.2) * 0.35) * 0.25;
             o.Albedo = IN.color.rgb * detail * (1 - low * saturate(1 - abs(IN.wNrm.y)));
             o.Metallic = 0;
-            o.Smoothness = IN.color.a * lerp(1, 1 - mask.r * 0.5, _Detail);
+            o.Smoothness = min(IN.color.a, 0.42) * lerp(1, 1 - mask.r * 0.5, _Detail);
             o.Occlusion = lerp(1, mask.g, _AOStrength);
             o.Alpha = 1;
         }

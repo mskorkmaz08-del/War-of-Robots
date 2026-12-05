@@ -105,8 +105,10 @@ Shader "RobotArena/Triplanar"
             half grime = lerp(1, 0.5 + 0.5 * streak, _Grime);
             grime *= 1 - 0.35 * _Grime * saturate(-worldN.y);
             o.Albedo = albedo.rgb * lerp(_BareColor.rgb, _Color.rgb, paint) * grime;
-            o.Metallic = lerp(0.85, _Metallic, paint);
-            o.Smoothness = saturate((1 - mask.r) * _Glossiness) * lerp(1, 0.75, _Grime * (1 - streak));
+            // Worn steel, not chrome: bare metal at 0.6 metalness and gloss capped at 0.55, so the
+            // armour no longer flashes white patches of sky.
+            o.Metallic = lerp(0.6, _Metallic, paint);
+            o.Smoothness = min(saturate((1 - mask.r) * _Glossiness), 0.55) * lerp(1, 0.75, _Grime * (1 - streak));
 
             // Hoarfrost (snow valley, same recipe as the approved renders): a thin patchy frost
             // film everywhere, snow dusted on the top faces, a clear ice glaze over the paint.

@@ -174,6 +174,7 @@ namespace RobotArena
         void BlowOff(Transform part, Vector3 hitPoint, bool ownBlast = true)
         {
             if (part == null) return;
+            if (TryGetComponent<RobotBatcher>(out var batcher)) batcher.UndoUnder(part);
             // A ram whose sleeve or rod goes with this part stops being driven, so it flies free.
             foreach (var ram in GetComponentsInChildren<HydraulicRam>())
                 if ((ram.sleeve != null && ram.sleeve.IsChildOf(part)) || (ram.rod != null && ram.rod.IsChildOf(part)))
@@ -217,6 +218,8 @@ namespace RobotArena
             if (IsDead) return;
             IsDead = true;
             Health = 0f;
+            // The wreck recolours, flickers and throws single parts: draw them separately again.
+            if (TryGetComponent<RobotBatcher>(out var batcher)) batcher.UndoAll();
 
             // Everything that fights or thinks stops now. A robot's legs or wheels keep
             // running a little longer: they carry the wreck down to the ground.
@@ -289,6 +292,7 @@ namespace RobotArena
         /// </summary>
         public int TearOff(Vector3 centre, int count)
         {
+            if (TryGetComponent<RobotBatcher>(out var batcher)) batcher.UndoAll();
             var candidates = new List<Transform>();
             float robotSize = 1f;
             var all = GetComponentsInChildren<MeshRenderer>();

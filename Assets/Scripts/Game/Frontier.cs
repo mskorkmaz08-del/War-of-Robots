@@ -99,7 +99,8 @@ namespace RobotArena
             {
                 case MapId.Mine:
                     // Late afternoon, low warm sun from the west-north-west through dusty air.
-                    Light(new Color(1f, 0.82f, 0.62f), 1.35f, 22f, 290f);
+                    // Low evening sun: 1.35 burnt the sun-facing bench slopes to white glare.
+                    Light(new Color(1f, 0.82f, 0.62f), 1.08f, 22f, 290f);
                     Ambient(new Color(0.55f, 0.56f, 0.6f), new Color(0.52f, 0.45f, 0.38f), new Color(0.3f, 0.25f, 0.2f));
                     Haze(new Color(0.74f, 0.64f, 0.52f), 160f, 1500f);
                     Sky(sky, new Color(0.62f, 0.55f, 0.48f), 1.05f);
@@ -115,7 +116,7 @@ namespace RobotArena
                     break;
                 case MapId.Coast:
                     // Clear morning: the sun low over the sea in the east-south-east, sea haze.
-                    Light(new Color(1f, 0.9f, 0.76f), 1.3f, 30f, 120f);
+                    Light(new Color(1f, 0.9f, 0.76f), 1.15f, 30f, 120f);
                     Ambient(new Color(0.58f, 0.66f, 0.78f), new Color(0.56f, 0.58f, 0.6f), new Color(0.3f, 0.3f, 0.26f));
                     Haze(new Color(0.7f, 0.76f, 0.82f), 180f, 1700f);
                     Sky(sky, new Color(0.58f, 0.66f, 0.76f), 1.1f);
@@ -123,10 +124,12 @@ namespace RobotArena
                     break;
                 default:
                     // Cold, clear winter day: a low sun from the south-south-east, blue shadows, valley mist.
-                    Light(new Color(1f, 0.92f, 0.8f), 1.25f, 20f, 150f);
-                    Ambient(new Color(0.6f, 0.68f, 0.8f), new Color(0.6f, 0.64f, 0.7f), new Color(0.5f, 0.52f, 0.56f));
+                    // Snow reflects most light already: a softer sun and ambient keep the snow, hills and
+                    // sky from washing out to flat white.
+                    Light(new Color(1f, 0.92f, 0.8f), 0.95f, 20f, 150f);
+                    Ambient(new Color(0.46f, 0.52f, 0.62f), new Color(0.44f, 0.47f, 0.52f), new Color(0.34f, 0.36f, 0.4f));
                     Haze(new Color(0.76f, 0.8f, 0.86f), 140f, 1600f);
-                    Sky(sky, new Color(0.55f, 0.6f, 0.7f), 1.1f);
+                    Sky(sky, new Color(0.55f, 0.6f, 0.7f), 0.9f);
                     Fx.DustTint = new Color(0.86f, 0.88f, 0.92f);
                     break;
             }

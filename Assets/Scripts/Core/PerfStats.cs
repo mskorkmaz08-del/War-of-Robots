@@ -24,6 +24,22 @@ namespace RobotArena
 
         static string off = "";
 
+        /// <summary>A query parameter of the page address (e.g. Param("vp") for ?vp=0), or null.</summary>
+        public static string Param(string name)
+        {
+            string url = Application.absoluteURL;
+            if (string.IsNullOrEmpty(url)) return null;
+            int q = url.IndexOf('?');
+            if (q < 0) return null;
+            foreach (var kv in url.Substring(q + 1).Split('&', '#'))
+            {
+                int e = kv.IndexOf('=');
+                string k = e < 0 ? kv : kv.Substring(0, e);
+                if (k == name) return e < 0 ? "" : kv.Substring(e + 1);
+            }
+            return null;
+        }
+
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
         static void Init()
         {
@@ -106,7 +122,7 @@ namespace RobotArena
             if (lod != null) map += "  lod levels " + lod.LevelCounts();
             int saved = 0, robots = 0;
             foreach (var rb in FindObjectsByType<RobotBatcher>(FindObjectsSortMode.None)) { saved += rb.Saved; robots++; }
-            map += "  robot draws saved " + saved + " over " + robots + " robots";
+            map += "  robot draws saved " + saved + " over " + robots + " robots, one-paint saved " + RobotPaint.Saved;
             int lights = 0;
             foreach (var l in FindObjectsByType<Light>(FindObjectsSortMode.None)) if (l.enabled && l.type != LightType.Directional) lights++;
             map += "  point lights " + lights + "  renderers " + FindObjectsByType<MeshRenderer>(FindObjectsSortMode.None).Length;

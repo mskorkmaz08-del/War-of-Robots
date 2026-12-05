@@ -112,7 +112,7 @@ ax.plot([rx - R.TURNTABLE_R - 40, rx - R.TURNTABLE_R], [rz, rz], color="#2f2a26"
 # buildings
 ROOF = {'engineshed': "#5d6268", 'goodsshed': "#6a5a4c", 'coaling': "#8a857a", 'watertower': "#4a4f54", 'signalbox': "#7a3a2e", 'workshop': "#5d6268",
         'gantry': "#d8a23a", 'station': "#7a3a2e", 'stationwing': "#7a3a2e", 'chalet': "#6b4a36", 'hotel': "#5a3f30", 'sawmill': "#5c4a3a",
-        'church': "#4f5860", 'crusher': "#7c7a74", 'hoppers': "#6d6a62", 'shed': "#6d747a", 'silo': "#a8a8a8"}
+        'church': "#4f5860", 'crusher': "#7c7a74", 'screen': "#7c7a74", 'hoppers': "#6d6a62", 'stadel': "#5a4a3a", 'shed': "#6d747a", 'silo': "#a8a8a8"}
 for x, z, w, d, h, k in R.buildings():
     if k == 'roundhouse':
         continue
@@ -189,7 +189,7 @@ label(-600, 535, "N", size=12)
 ax.plot([400, 600], [-620, -620], color=INK, lw=4, zorder=20)
 label(500, -600, "200 m", size=11)
 
-fig.text(0.04, 0.975, "MAP 5  ·  MOUNTAIN RAIL YARD  ·  layout design v1", color=INK, fontsize=26, weight="bold")
+fig.text(0.04, 0.975, "MAP 5  ·  MOUNTAIN RAIL YARD  ·  layout design v2", color=INK, fontsize=26, weight="bold")
 fig.text(0.04, 0.962, "Late summer, clear mountain air. A freight yard on a valley floor between pine slopes; snow only on the far peaks.",
          color="#aab2b8", fontsize=14)
 

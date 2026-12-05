@@ -15,6 +15,7 @@ import math
 import random
 import numpy as np
 from snow import smooth, noise
+from coast import _poly_dist_h, _poly_dist
 
 HALF = 600.0
 BASE_Z = 520.0
@@ -66,6 +67,16 @@ def ground(X, Z):
     spur = 70.0 * smooth(470.0, 600.0, a) * (smooth(-60.0, -150.0, X) + smooth(150.0, 260.0, X))
     spur = spur * smooth(RIVER_W * 0.7, RIVER_W * 1.8, dr)                # the river leaves through a gorge
     H = H + np.maximum(spur - np.maximum(H, 0.0), 0.0)
+    # the main lines run through a rock cutting into the spur up to the tunnel portals
+    dm = np.abs(X - 0.5 * (MAIN_X[0] + MAIN_X[1]))
+    cut = np.maximum(dm - 8.0, 0.0) * 1.5 + 400.0 * smooth(TUNNEL_Z - 21.0, TUNNEL_Z - 17.0, a)
+    H = np.minimum(H, np.maximum(cut, np.minimum(H, 0.0)))
+    # graded roads: blend the ground to each road's own grade (except over the river, where the bridges are)
+    for p in ramps() + rail_grades():
+        P = np.asarray(p, float)
+        dd, hh = _poly_dist_h(X, Z, P)
+        w = (1 - smooth(5.0, 12.0, dd)) * smooth(RIVER_W * 0.8, RIVER_W * 1.0, dr)
+        H = H * (1 - w) + hh * w
     # base pads: a little raised on the valley floor
     H = H + 0.3 * noise(X, Z, 0.05, 5.5) * smooth(4.0, 10.0, H)
     return H
@@ -150,27 +161,53 @@ def buildings():
         (-262.0, 40.0, 12.0, 14.0, 11.0, 'chalet'), (-262.0, 75.0, 12.0, 14.0, 11.0, 'chalet'), (-290.0, 120.0, 14.0, 12.0, 10.0, 'chalet'),
         (-300.0, 58.0, 16.0, 18.0, 13.0, 'hotel'), (-340.0, 95.0, 12.0, 12.0, 10.0, 'chalet'), (-345.0, 30.0, 12.0, 14.0, 10.0, 'chalet'),
         (-262.0, 165.0, 24.0, 12.0, 8.0, 'sawmill'), (-330.0, 170.0, 12.0, 14.0, 10.0, 'chalet'), (-372.0, 140.0, 10.0, 10.0, 9.0, 'chalet'),
+        (-282.0, 200.0, 11.0, 12.0, 9.0, 'chalet'), (-372.0, 75.0, 11.0, 12.0, 9.0, 'chalet'),
+        (-355.0, 215.0, 6.0, 8.0, 5.0, 'stadel'), (-385.0, 110.0, 6.0, 8.0, 5.0, 'stadel'), (-318.0, 150.0, 6.0, 8.0, 5.0, 'stadel'),
+        (-385.0, 175.0, 6.0, 8.0, 5.0, 'stadel'), (-345.0, 130.0, 6.0, 8.0, 5.0, 'stadel'), (-280.0, 95.0, 6.0, 8.0, 5.0, 'stadel'),
         # works on the east benches
-        (300.0, 40.0, 26.0, 20.0, 22.0, 'crusher'), (318.0, 110.0, 12.0, 30.0, 18.0, 'hoppers'), (395.0, 75.0, 30.0, 16.0, 10.0, 'shed'),
-        (300.0, 190.0, 20.0, 14.0, 8.0, 'shed'), (400.0, 170.0, 14.0, 14.0, 14.0, 'silo'),
+        (300.0, 40.0, 26.0, 20.0, 22.0, 'crusher'), (305.0, 150.0, 18.0, 14.0, 16.0, 'screen'), (266.0, 172.0, 10.0, 40.0, 13.0, 'hoppers'),
+        (395.0, 75.0, 30.0, 16.0, 10.0, 'shed'), (302.0, 218.0, 20.0, 14.0, 8.0, 'shed'), (400.0, 170.0, 14.0, 14.0, 14.0, 'silo'),
     ]
     one = [(-146.0, 0.0, 14.0, 46.0, 12.0, 'station'), (-300.0, 0.0, 18.0, 22.0, 24.0, 'church'), (ROUNDHOUSE[0], 0.0, 0, 0, 12.0, 'roundhouse')]
     return one + half + [(x, -z, w, d, h, k) for x, z, w, d, h, k in half]
 
 
-def roads():
-    """Polylines (x, z): yard road, the hairpin up to the village, the works road and bridges."""
+def ramps():
+    """Roads with their own grade as (x, z, h) polylines, south half (each mirrored north).
+    The hairpin climbs an embankment along the foot of the retaining wall to the village bench;
+    the works roads cross the river on bridges and climb the bench faces at an angle."""
+    south = [
+        [(-160.0, -70.0, 0.0), (-180.0, -90.0, 0.5), (-192.0, -120.0, 4.0), (-194.0, -280.0, 27.0), (-202.0, -302.0, 29.6), (-224.0, -304.0, 30.0), (-250.0, -270.0, 30.0)],
+        [(150.0, 0.0, 0.0), (188.0, 0.0, 0.3), (200.0, 0.0, 2.5), (254.0, 0.0, 2.5), (262.0, -4.0, 4.0), (270.0, -30.0, 8.0), (276.0, -70.0, 15.6), (292.0, -84.0, 16.0)],
+        [(150.0, -222.0, 0.0), (188.0, -230.0, 0.3), (198.0, -231.0, 2.5), (258.0, -236.0, 2.5), (266.0, -238.0, 4.5), (275.0, -262.0, 10.0), (282.0, -292.0, 16.0), (298.0, -300.0, 16.0)],
+        [(300.0, -100.0, 16.0), (330.0, -110.0, 16.0), (340.0, -150.0, 18.0), (352.0, -220.0, 32.0), (360.0, -270.0, 42.0), (384.0, -286.0, 42.0)],
+    ]
     out = []
-    out.append(('yard', np.array([(-165.0, -560.0), (-160.0, -360.0), (-160.0, 360.0), (-165.0, 560.0)])))
+    for p in south:
+        out.append(p)
+        out.append([(x, -z, h) for x, z, h in p])
+    return out
+
+
+def rail_grades():
+    """Embankments for the works siding: it climbs onto the bridge and runs along the foot of the bench
+    to the loading hoppers (north half, mirrored)."""
+    half = [(150.0, 140.0, 0.0), (190.0, 120.0, 0.6), (200.0, 120.0, 2.4), (250.0, 120.0, 2.8), (258.0, 121.0, 3.4), (264.0, 135.0, 4.0), (265.0, 150.0, 4.0), (265.0, 205.0, 4.0)]
+    return [half, [(x, -z, h) for x, z, h in half]]
+
+
+def roads():
+    """Polylines (x, z) for drawing and the terrain masks."""
+    out = []
+    out.append(('yard', np.array([(-162.0, -470.0), (-160.0, -360.0), (-160.0, 360.0), (-162.0, 470.0)])))
     out.append(('yard', np.array([(170.0, -300.0), (170.0, 300.0)])))
-    hp = [(-158.0, -90.0), (-196.0, -110.0), (-215.0, -150.0), (-238.0, -160.0), (-246.0, -120.0), (-250.0, -40.0)]
-    out.append(('hairpin', np.array(hp)))
-    out.append(('hairpin', np.array([(x, -z) for x, z in hp])))
-    out.append(('village', np.array([(-250.0, -200.0), (-250.0, 200.0)])))
+    for k, p in enumerate(ramps()):
+        out.append(('hairpin' if k < 2 else 'works', np.array([(x, z) for x, z, h in p])))
+    out.append(('village', np.array([(-250.0, -270.0), (-250.0, 270.0)])))
     out.append(('village', np.array([(-250.0, 0.0), (-380.0, 0.0)])))
-    out.append(('works', np.array([(150.0, 0.0), (270.0, 0.0), (300.0, -15.0), (380.0, -20.0)])))
     for sg in (1, -1):
-        out.append(('works', np.array([(150.0, 220.0 * sg), (285.0, 240.0 * sg), (360.0, 200.0 * sg), (430.0, 130.0 * sg)])))
+        out.append(('works', np.array([(292.0, -84.0 * sg), (300.0, -100.0 * sg)])))
+        out.append(('works', np.array([(384.0, -286.0 * sg), (420.0, -200.0 * sg), (425.0, -60.0 * sg), (400.0, 0.0)])))
     return out
 
 
@@ -182,7 +219,7 @@ def bridges():
 
 def works_siding():
     """The spur from the yard over the truss bridge to the loading hoppers (south, mirrored)."""
-    half = [(105.0, 200.0), (150.0, 140.0), (190.0, 120.0), (262.0, 120.0), (318.0, 110.0), (318.0, 70.0)]
+    half = [(102.0, 230.0), (112.0, 186.0), (150.0, 140.0), (190.0, 120.0), (258.0, 121.0), (264.0, 135.0), (265.0, 150.0), (265.0, 205.0)]
     return [half, [(x, -z) for x, z in half]]
 
 
@@ -201,7 +238,7 @@ def bases():
 def covers():
     """Extra cover on open ground (south half, mirrored): (kind, x, z, rot, size)."""
     half = [
-        ('rocks', -10.0, -455.0, 0, 1), ('rocks', 120.0, -430.0, 0, 1), ('rocks', -120.0, -470.0, 0, 1),
+        ('rocks', -10.0, -455.0, 0, 1), ('rocks', 120.0, -430.0, 0, 1), ('rocks', -60.0, -482.0, 0, 1),
         ('timber', -230.0, -190.0, 0, 1), ('timber', -290.0, -230.0, 90, 1),
         ('gravel', 330.0, -260.0, 0, 1), ('gravel', 410.0, -40.0, 0, 1), ('gravel', 380.0, -300.0, 0, 1),
         ('sleepers', 40.0, -380.0, 0, 1), ('sleepers', -60.0, -150.0, 0, 1),

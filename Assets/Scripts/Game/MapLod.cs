@@ -41,6 +41,14 @@ namespace RobotArena
 
         public int Count => entries.Count;
 
+        /// <summary>For the ?perf readout: how many chunks/tiles are drawn at each level, as "a/b/c".</summary>
+        public string LevelCounts()
+        {
+            int[] c = new int[3];
+            foreach (var e in entries) c[Mathf.Min(e.current, 2)]++;
+            return c[0] + "/" + c[1] + "/" + c[2];
+        }
+
         void LateUpdate()
         {
             var cam = Camera.main;

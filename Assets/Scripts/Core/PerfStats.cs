@@ -104,6 +104,9 @@ namespace RobotArena
             if (sc != null) map += "  scatter shadow/plain/far " + MapScatter.StatShadowInst + "/" + MapScatter.StatPlainInst + "/" + MapScatter.StatFarInst + " = " + (MapScatter.StatTris / 1000) + "k tris";
             var lod = FindFirstObjectByType<MapLod>();
             if (lod != null) map += "  lod levels " + lod.LevelCounts();
+            int saved = 0, robots = 0;
+            foreach (var rb in FindObjectsByType<RobotBatcher>(FindObjectsSortMode.None)) { saved += rb.Saved; robots++; }
+            map += "  robot draws saved " + saved + " over " + robots + " robots";
             int lights = 0;
             foreach (var l in FindObjectsByType<Light>(FindObjectsSortMode.None)) if (l.enabled && l.type != LightType.Directional) lights++;
             map += "  point lights " + lights + "  renderers " + FindObjectsByType<MeshRenderer>(FindObjectsSortMode.None).Length;

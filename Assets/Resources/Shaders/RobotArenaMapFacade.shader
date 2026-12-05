@@ -116,7 +116,7 @@ Shader "RobotArena/MapFacade"
             o.Metallic = 0;
             // Dirty, slightly rough glass with the frame and reveal shading it: a soft sky sheen
             // instead of a mirror (a mirror of the sky photo makes the glass look see-through).
-            o.Smoothness = lerp(lerp(0.2, 0.62, intact), 0.15, isWall);
+            o.Smoothness = lerp(lerp(0.15, 0.45, intact), 0.08, isWall);
             o.Occlusion = lerp(0.35, 1, isWall);
             o.Alpha = 1;
         }

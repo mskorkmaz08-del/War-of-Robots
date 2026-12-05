@@ -91,7 +91,7 @@ Shader "RobotArena/MapSurface"
                 half band = Range(h, 3.4, 3.0) * Range(h, 2.0, 2.4);
                 half wet = Range(h, 1.6, 0.0) * 0.6;
                 c = lerp(c, half3(0.06, 0.06, 0.05), max(band * 0.55, wet));
-                smooth = lerp(smooth, 0.55, wet);
+                smooth = lerp(smooth, 0.4, wet);
             }
             else if (mode > 2.5)
             {
@@ -103,13 +103,15 @@ Shader "RobotArena/MapSurface"
                 c = lerp(c, c * half3(0.55, 0.52, 0.5), wn * 0.6);
                 half s = max(cover, frost);
                 c = lerp(c, half3(0.82, 0.85, 0.9), s);
-                smooth = lerp(smooth, 0.45, cover);
+                smooth = lerp(smooth, 0.15, cover);
                 detail = lerp(detail, 1, cover * 0.7);
             }
 
             o.Albedo = FromLin(c) * detail;
-            o.Metallic = IN.extra.x;
-            o.Smoothness = smooth * lerp(1, 1 - mask.r * 0.5, _Detail);
+            // Old weathered metal: half the Blender metalness and capped gloss, so wrecks and
+            // girders don't flash the sky photo back like new chrome.
+            o.Metallic = IN.extra.x * 0.5;
+            o.Smoothness = min(smooth, 0.42) * lerp(1, 1 - mask.r * 0.5, _Detail);
             o.Occlusion = lerp(1, mask.g, 0.5);
             o.Alpha = 1;
         }

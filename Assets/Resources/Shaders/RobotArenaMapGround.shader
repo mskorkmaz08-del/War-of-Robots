@@ -103,7 +103,7 @@ Shader "RobotArena/MapGround"
                 half3 b = lerp(flat, rk, rock);
                 b = lerp(b, Norm(_RoadTex, p.xz / _RoadTiling), road);
                 c = ToLin(tint.rgb) * b * 2;
-                smooth = lerp(0.08, 0.4, damp);
+                smooth = lerp(0.06, 0.28, damp);
             }
             else if (_GroundMode < 2.5)
             {
@@ -117,7 +117,8 @@ Shader "RobotArena/MapGround"
                 half3 rk = Tri(_RockTex, p / _RockTiling, w, false) * 0.8;
                 c = lerp(a, rk, rock);
                 c = lerp(c, Lin(_ChurnTex, p.xz / _ChurnTiling) * half3(0.5, 0.45, 0.38), damp);
-                smooth = lerp(lerp(0.25, 0.97, puddle), 0.1, max(moss, rock));
+                // Matt silt and asphalt; only the puddles keep a soft sheen (a mirror sheen read as plastic).
+                smooth = lerp(lerp(0.12, 0.55, puddle), 0.06, max(moss, rock));
             }
             else
             {
@@ -138,7 +139,8 @@ Shader "RobotArena/MapGround"
                 half drift = Range(Noise3(p * 0.04 / 8 + 3.1, w), 0.55, 0.68);
                 ic = lerp(ic, half3(0.82, 0.85, 0.9), drift);
                 c = lerp(c, ic, ice);
-                smooth = lerp(0.3, lerp(0.9, 0.4, drift), ice);
+                // Snow is matt; black ice keeps a dull sheen.
+                smooth = lerp(0.12, lerp(0.5, 0.15, drift), ice);
             }
 
             half4 nt = tex2D(_BaseN, p.xz / _BaseTiling);

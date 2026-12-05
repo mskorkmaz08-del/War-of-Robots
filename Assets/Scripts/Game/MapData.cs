@@ -876,7 +876,11 @@ namespace RobotArena
                     if (trees.TryGetValue(v, out var e)) trees[v] = (Vector3.Min(e.lo, lo), Vector3.Max(e.hi, hi), e.inst);
                     else trees[v] = (lo, hi, mats);
                 }
-                if (s.collide)
+                // Leaves and hedges never block a war machine, and a tree only by its trunk:
+                // a box round the whole crown stopped robots in mid-air among the olive groves.
+                bool leaves = s.name.EndsWith("_l") || s.name.StartsWith("hedge");
+                bool trunk = s.tree || s.name.EndsWith("_w") && !s.name.StartsWith("rock") && !s.name.StartsWith("armour");
+                if (s.collide && !leaves)
                     foreach (var m in mats)
                     {
                         var c = new GameObject("Rock");
@@ -888,6 +892,12 @@ namespace RobotArena
                         // A little inside the rock's outline: boulders are rounded.
                         box.center = (lo + hi) * 0.5f;
                         box.size = Vector3.Scale(hi - lo, new Vector3(0.8f, 0.9f, 0.8f));
+                        if (trunk)
+                        {
+                            float r = Mathf.Min(hi.x - lo.x, hi.z - lo.z) * 0.12f;
+                            box.size = new Vector3(r, (hi.y - lo.y) * 0.9f, r);
+                            box.center = new Vector3((lo.x + hi.x) * 0.5f, lo.y + box.size.y * 0.5f, (lo.z + hi.z) * 0.5f);
+                        }
                     }
             }
             BuildCards(trees, root);

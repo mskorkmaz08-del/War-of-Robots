@@ -10,8 +10,8 @@ namespace RobotArena
 {
     /// <summary>
     /// Fewer draw calls per robot without changing how it looks or moves. A robot is
-    /// hundreds of small parts; parts that hang still under the same moving joint and
-    /// share a material are drawn as one mesh. A part is left alone if any script holds
+    /// hundreds of small parts, most with several materials; parts that hang still under
+    /// the same moving joint are drawn as one mesh, one draw per material. A part is left alone if any script holds
     /// on to it (barrels that kick, rams, lamps, legs: anything a script might move,
     /// swap or hide), if it has children or scripts of its own, or if it uses its own
     /// material settings. The original parts stay where they are (colliders, bounds and

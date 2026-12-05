@@ -39,6 +39,10 @@ namespace RobotArena
         readonly Plane[] planes = new Plane[6];
         bool instancing;
 
+        /// <summary>Last frame's counts for the ?perf readout: instances and triangles drawn (shadow-casting, plain, far copies).</summary>
+        public static int StatShadowInst, StatPlainInst, StatFarInst;
+        public static long StatTris;
+
         /// <summary>How far the 3D trees are drawn (the cards take over beyond).</summary>
         public static float TreeFar = 130f;
 
@@ -89,6 +93,8 @@ namespace RobotArena
             // Phones draw the small things and 3D trees a little less far.
             float q = Performance.IsPhone ? 0.8f : 1f;
             // Pixels per metre at 1 m: the lighter copy is used where it is off by under MapLod.PixelTolerance.
+            StatShadowInst = StatPlainInst = StatFarInst = 0;
+            StatTris = 0;
             bool shadowsOn = QualitySettings.shadows != ShadowQuality.Disable;
             float shadowRange = QualitySettings.shadowDistance + 30f;
             float focal = cam.pixelHeight * 0.5f / Mathf.Tan(Mathf.Max(cam.fieldOfView, 1f) * 0.5f * Mathf.Deg2Rad);
@@ -149,6 +155,11 @@ namespace RobotArena
 
         void Draw(Kind k, Mesh mesh, Matrix4x4[] list, int count, bool shadows)
         {
+            if (PerfStats.On)
+            {
+                if (shadows) StatShadowInst += count; else if (mesh == k.mesh) StatPlainInst += count; else StatFarInst += count;
+                for (int s = 0; s < mesh.subMeshCount; s++) StatTris += (long)mesh.GetIndexCount(s) / 3 * count;
+            }
             for (int s = 0; s < k.mats.Length && s < mesh.subMeshCount; s++)
             {
                 if (instancing)

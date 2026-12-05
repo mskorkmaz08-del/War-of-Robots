@@ -8,7 +8,7 @@ namespace RobotArena
     /// FPS line shows frame time, draw calls, triangles and garbage per frame; the same
     /// line goes to the browser console every two seconds as "[perf] ...". Without the
     /// parameter nothing runs.
-    /// "&off=shadow,ground,far,tiles,scatter,cards,water,lights" also hides those parts
+    /// "&off=shadow,ground,far,tiles,scatter,cards,water,lights,robots" also hides those parts
     /// (comma-separated), to find out which part of a map costs what on a given device.
     /// </summary>
     public class PerfStats : MonoBehaviour
@@ -79,6 +79,9 @@ namespace RobotArena
             H("Ground", "ground"); H("FarLand", "far"); H("MapTiles", "tiles"); H("TreeCards", "cards"); H("Water", "water");
             if (Off("scatter"))
                 foreach (var sc in FindObjectsByType<MapScatter>(FindObjectsSortMode.None)) sc.enabled = false;
+            if (Off("robots"))
+                foreach (var d in Damageable.All)
+                    if (d != null) foreach (var r in d.GetComponentsInChildren<Renderer>()) r.enabled = false;
             if (Off("shadow")) QualitySettings.shadows = ShadowQuality.Disable;
             if (Off("lights")) QualitySettings.pixelLightCount = 0;
         }
@@ -96,7 +99,15 @@ namespace RobotArena
             Line = (frames / time).ToString("0.0") + " FPS  " + (time / frames * 1000f).ToString("0") + " ms (worst " + (worst * 1000f).ToString("0") + ")  "
                  + "draws " + Avg(sumDraws, 1, "") + "  batches " + Avg(sumBatches, 1, "") + "  tris " + Avg(sumTris, 1000, "k")
                  + "  verts " + Avg(sumVerts, 1000, "k") + "  gc " + Avg(sumGc, 1024, " KB");
-            Debug.Log("[perf] " + Line + "  quality " + QualitySettings.GetQualityLevel() + " shadows " + QualitySettings.shadows + "/" + QualitySettings.shadowCascades + "/" + QualitySettings.shadowDistance + " lights " + QualitySettings.pixelLightCount + " phone " + Performance.IsPhone + " " + Screen.width + "x" + Screen.height);
+            string map = "";
+            var sc = FindFirstObjectByType<MapScatter>();
+            if (sc != null) map += "  scatter shadow/plain/far " + MapScatter.StatShadowInst + "/" + MapScatter.StatPlainInst + "/" + MapScatter.StatFarInst + " = " + (MapScatter.StatTris / 1000) + "k tris";
+            var lod = FindFirstObjectByType<MapLod>();
+            if (lod != null) map += "  lod levels " + lod.LevelCounts();
+            int lights = 0;
+            foreach (var l in FindObjectsByType<Light>(FindObjectsSortMode.None)) if (l.enabled && l.type != LightType.Directional) lights++;
+            map += "  point lights " + lights + "  renderers " + FindObjectsByType<MeshRenderer>(FindObjectsSortMode.None).Length;
+            Debug.Log("[perf] " + Line + map + "  quality " + QualitySettings.GetQualityLevel() + " shadows " + QualitySettings.shadows + "/" + QualitySettings.shadowCascades + "/" + QualitySettings.shadowDistance + " lights " + QualitySettings.pixelLightCount + " phone " + Performance.IsPhone + " " + Screen.width + "x" + Screen.height);
             frames = 0; time = 0f; worst = 0f;
             sumDraws = sumBatches = sumTris = sumVerts = sumGc = 0;
         }

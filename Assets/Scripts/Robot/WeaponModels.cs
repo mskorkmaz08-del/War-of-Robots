@@ -43,6 +43,7 @@ namespace RobotArena
                 var list = new Material[part.materials.Length];
                 for (int i = 0; i < list.Length; i++) list[i] = mats[Mathf.Clamp(part.materials[i], 0, mats.Length - 1)];
                 r.sharedMaterials = list;
+                RobotPaint.Apply(go.GetComponent<MeshFilter>(), r);
             }
             return true;
         }

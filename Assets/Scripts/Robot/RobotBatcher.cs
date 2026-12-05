@@ -25,18 +25,23 @@ namespace RobotArena
         /// <summary>A merged mesh made by the batcher (so wreck code never throws it as a part).</summary>
         public class Batch : MonoBehaviour { }
 
+        /// <summary>Put on a transform whose child parts change look together (e.g. a ready ring): never merged.</summary>
+        public class Keep : MonoBehaviour { }
+
         class Group
         {
             public Transform parent;
-            public Material material;
             public MeshRenderer[] parts;
+            public Material[][] mats;
             public Vector3[] pos;
             public Quaternion[] rot;
             public Vector3[] scale;
             public GameObject merged;
+            public int saved;
         }
 
         readonly List<Group> groups = new List<Group>();
+        static readonly List<Material> matBuf = new List<Material>();
         int checkAt;
 
         /// <summary>Draw calls saved (parts now drawn as part of a merged mesh, minus the merged meshes).</summary>
@@ -96,10 +101,13 @@ namespace RobotArena
             var t = r.transform;
             if (t.childCount > 0) return false;
             if (r.HasPropertyBlock()) return false;
-            var mats = r.sharedMaterials;
-            if (mats.Length != 1 || mats[0] == null) return false;
             mf = r.GetComponent<MeshFilter>();
-            if (mf == null || mf.sharedMesh == null || !mf.sharedMesh.isReadable || mf.sharedMesh.subMeshCount != 1) return false;
+            if (mf == null || mf.sharedMesh == null || !mf.sharedMesh.isReadable) return false;
+            var mesh = mf.sharedMesh;
+            var mats = r.sharedMaterials;
+            if (mats.Length != mesh.subMeshCount || mats.Length == 0) return false;
+            for (int i = 0; i < mats.Length; i++)
+                if (mats[i] == null || mesh.GetTopology(i) != MeshTopology.Triangles) return false;
             // Only a mesh, its renderer and colliders: nothing that could move or change it.
             foreach (var c in r.GetComponents<Component>())
                 if (!(c is Transform) && !(c is MeshFilter) && !(c is MeshRenderer) && !(c is Collider)) return false;
@@ -124,12 +132,16 @@ namespace RobotArena
             if (dmg != null && dmg.detachableParts != null)
                 foreach (var p in dmg.detachableParts) if (p != null) held.Add(p);
 
-            var byKey = new Dictionary<(Transform, Material, ShadowCastingMode, bool, int), List<MeshRenderer>>();
+            var keep = root.GetComponentsInChildren<Keep>(true);
+            var byKey = new Dictionary<(Transform, ShadowCastingMode, bool, int), List<MeshRenderer>>();
             foreach (var r in root.GetComponentsInChildren<MeshRenderer>())
             {
                 if (held.Contains(r.transform) || r.transform == root.transform) continue;
                 if (!PlainPart(r, out _)) continue;
-                var key = (r.transform.parent, r.sharedMaterial, r.shadowCastingMode, r.receiveShadows, r.gameObject.layer);
+                bool kept = false;
+                foreach (var k in keep) if (k != null && r.transform.IsChildOf(k.transform)) { kept = true; break; }
+                if (kept) continue;
+                var key = (r.transform.parent, r.shadowCastingMode, r.receiveShadows, r.gameObject.layer);
                 if (!byKey.TryGetValue(key, out var list)) byKey[key] = list = new List<MeshRenderer>();
                 list.Add(r);
             }
@@ -143,52 +155,116 @@ namespace RobotArena
             return b;
         }
 
-        static readonly Dictionary<Mesh, Mesh> mirrored = new Dictionary<Mesh, Mesh>();
-
-        static Mesh Mirrored(Mesh src)
-        {
-            if (mirrored.TryGetValue(src, out var m) && m != null) return m;
-            m = Object.Instantiate(src);
-            m.name = src.name + " (mirrored)";
-            var t = m.GetTriangles(0);
-            for (int i = 0; i < t.Length; i += 3) { int a = t[i + 1]; t[i + 1] = t[i + 2]; t[i + 2] = a; }
-            m.SetTriangles(t, 0);
-            mirrored[src] = m;
-            return m;
-        }
-
+        /// <summary>
+        /// One mesh for all the parts of a group, one submesh per material, so the group
+        /// costs one draw per material instead of one per part and material.
+        /// </summary>
         void MakeGroup(Transform parent, List<MeshRenderer> parts)
         {
             var first = parts[0];
             var toLocal = parent.worldToLocalMatrix;
-            var ci = new CombineInstance[parts.Count];
-            int verts = 0;
+            var meshes = new Mesh[parts.Count];
+            var matsOf = new Material[parts.Count][];
+            bool hasUv = false, hasTan = false, hasCol = false;
+            int vtotal = 0, drawsBefore = 0;
             for (int i = 0; i < parts.Count; i++)
             {
-                var mesh = parts[i].GetComponent<MeshFilter>().sharedMesh;
-                var m = toLocal * parts[i].transform.localToWorldMatrix;
-                ci[i] = new CombineInstance { mesh = m.determinant < 0f ? Mirrored(mesh) : mesh, subMeshIndex = 0, transform = m };
-                verts += mesh.vertexCount;
+                meshes[i] = parts[i].GetComponent<MeshFilter>().sharedMesh;
+                matsOf[i] = parts[i].sharedMaterials;
+                var m = meshes[i];
+                hasUv |= m.HasVertexAttribute(VertexAttribute.TexCoord0);
+                hasTan |= m.HasVertexAttribute(VertexAttribute.Tangent);
+                hasCol |= m.HasVertexAttribute(VertexAttribute.Color);
+                vtotal += m.vertexCount;
+                drawsBefore += matsOf[i].Length;
             }
+
+            var pos = new List<Vector3>(vtotal);
+            var nrm = new List<Vector3>(vtotal);
+            var uv = hasUv ? new List<Vector2>(vtotal) : null;
+            var tan = hasTan ? new List<Vector4>(vtotal) : null;
+            var col = hasCol ? new List<Color32>(vtotal) : null;
+            var order = new List<Material>();
+            var tris = new List<List<int>>();
+
+            for (int i = 0; i < parts.Count; i++)
+            {
+                var mesh = meshes[i];
+                var m = toLocal * parts[i].transform.localToWorldMatrix;
+                var nm = m.inverse.transpose;
+                bool flip = m.determinant < 0f;
+                int baseV = pos.Count;
+                var v = mesh.vertices;
+                var n = mesh.normals;
+                bool hasN = n != null && n.Length == v.Length;
+                for (int k = 0; k < v.Length; k++)
+                {
+                    pos.Add(m.MultiplyPoint3x4(v[k]));
+                    nrm.Add(hasN ? nm.MultiplyVector(n[k]).normalized : Vector3.up);
+                }
+                if (hasUv)
+                {
+                    var src = mesh.HasVertexAttribute(VertexAttribute.TexCoord0) ? mesh.uv : null;
+                    for (int k = 0; k < v.Length; k++) uv.Add(src != null ? src[k] : Vector2.zero);
+                }
+                if (hasTan)
+                {
+                    var src = mesh.HasVertexAttribute(VertexAttribute.Tangent) ? mesh.tangents : null;
+                    for (int k = 0; k < v.Length; k++)
+                    {
+                        if (src == null) { tan.Add(new Vector4(1f, 0f, 0f, 1f)); continue; }
+                        Vector3 d = m.MultiplyVector(new Vector3(src[k].x, src[k].y, src[k].z)).normalized;
+                        tan.Add(new Vector4(d.x, d.y, d.z, flip ? -src[k].w : src[k].w));
+                    }
+                }
+                if (hasCol)
+                {
+                    var src = mesh.HasVertexAttribute(VertexAttribute.Color) ? mesh.colors32 : null;
+                    for (int k = 0; k < v.Length; k++) col.Add(src != null ? src[k] : new Color32(255, 255, 255, 255));
+                }
+                for (int s = 0; s < matsOf[i].Length; s++)
+                {
+                    var mat = matsOf[i][s];
+                    int slot = order.IndexOf(mat);
+                    if (slot < 0) { slot = order.Count; order.Add(mat); tris.Add(new List<int>()); }
+                    var t = mesh.GetTriangles(s);
+                    var into = tris[slot];
+                    for (int k = 0; k + 2 < t.Length; k += 3)
+                    {
+                        into.Add(baseV + t[k]);
+                        if (flip) { into.Add(baseV + t[k + 2]); into.Add(baseV + t[k + 1]); }
+                        else { into.Add(baseV + t[k + 1]); into.Add(baseV + t[k + 2]); }
+                    }
+                }
+            }
+            if (order.Count >= drawsBefore) return;   // nothing to gain
+
             var merged = new Mesh { name = "RobotBatch" };
-            if (verts > 65000) merged.indexFormat = IndexFormat.UInt32;
-            merged.CombineMeshes(ci, true, true);
+            if (pos.Count > 65000) merged.indexFormat = IndexFormat.UInt32;
+            merged.SetVertices(pos);
+            merged.SetNormals(nrm);
+            if (hasUv) merged.SetUVs(0, uv);
+            if (hasTan) merged.SetTangents(tan);
+            if (hasCol) merged.SetColors(col);
+            merged.subMeshCount = order.Count;
+            for (int s = 0; s < order.Count; s++) merged.SetTriangles(tris[s], s, false);
             merged.RecalculateBounds();
 
-            var go = new GameObject("Batch " + first.sharedMaterial.name);
+            var go = new GameObject("Batch " + parent.name);
             go.layer = first.gameObject.layer;
             go.transform.SetParent(parent, false);
             go.AddComponent<Batch>();
             go.AddComponent<MeshFilter>().sharedMesh = merged;
             var r = go.AddComponent<MeshRenderer>();
-            r.sharedMaterial = first.sharedMaterial;
+            r.sharedMaterials = order.ToArray();
             r.shadowCastingMode = first.shadowCastingMode;
             r.receiveShadows = first.receiveShadows;
 
             var g = new Group
             {
-                parent = parent, material = first.sharedMaterial, parts = parts.ToArray(), merged = go,
-                pos = new Vector3[parts.Count], rot = new Quaternion[parts.Count], scale = new Vector3[parts.Count]
+                parent = parent, parts = parts.ToArray(), mats = matsOf, merged = go,
+                pos = new Vector3[parts.Count], rot = new Quaternion[parts.Count], scale = new Vector3[parts.Count],
+                saved = drawsBefore - order.Count
             };
             for (int i = 0; i < parts.Count; i++)
             {
@@ -197,16 +273,21 @@ namespace RobotArena
                 parts[i].forceRenderingOff = true;
             }
             groups.Add(g);
-            Saved += parts.Count - 1;
+            Saved += g.saved;
         }
 
         void Undo(Group g)
         {
             if (g.merged == null && g.parts == null) return;
-            if (g.merged != null) Destroy(g.merged);
+            if (g.merged != null)
+            {
+                var mf = g.merged.GetComponent<MeshFilter>();
+                if (mf != null && mf.sharedMesh != null) Destroy(mf.sharedMesh);
+                Destroy(g.merged);
+            }
             g.merged = null;
             foreach (var p in g.parts) if (p != null) p.forceRenderingOff = false;
-            Saved -= g.parts.Length - 1;
+            Saved -= g.saved;
             g.parts = null;
         }
 
@@ -247,8 +328,15 @@ namespace RobotArena
                     var p = g.parts[i];
                     if (p == null) { changed = true; break; }
                     var t = p.transform;
-                    changed = t.parent != g.parent || !p.enabled || !p.gameObject.activeSelf || p.sharedMaterial != g.material
+                    changed = t.parent != g.parent || !p.enabled || !p.gameObject.activeSelf || p.HasPropertyBlock()
                               || t.localPosition != g.pos[i] || t.localRotation != g.rot[i] || t.localScale != g.scale[i];
+                    if (!changed)
+                    {
+                        p.GetSharedMaterials(matBuf);
+                        var want = g.mats[i];
+                        if (matBuf.Count != want.Length) changed = true;
+                        else for (int s = 0; s < want.Length; s++) if (matBuf[s] != want[s]) { changed = true; break; }
+                    }
                 }
                 if (changed)
                 {

@@ -94,6 +94,7 @@ namespace RobotArena
             // The muzzle ring: a band of thin segments.
             var ringGo = new GameObject("Ring");
             ringGo.transform.SetParent(go.transform, false);
+            ringGo.AddComponent<RobotBatcher.Keep>();   // segments change colour together
             ringGo.transform.localPosition = new Vector3(0f, 0f, 0.75f * k);
             const int segs = 16;
             float r = radius * 0.86f;

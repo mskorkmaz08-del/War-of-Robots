@@ -63,7 +63,7 @@ namespace RobotArena.EditorTools
                 ti.mipmapEnabled = true;
                 // The full title logo is wide and must stay sharp on big screens.
                 ti.maxTextureSize = p.EndsWith("LogoTitle.png") ? 2048 : 512;
-                ti.textureCompression = TextureImporterCompression.CompressedHQ;
+                ti.textureCompression = p.Contains("/UI/Icons/") ? TextureImporterCompression.Uncompressed : TextureImporterCompression.CompressedHQ;
             }
             else if (p == "Assets/Art/AppIcon.png")
             {

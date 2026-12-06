@@ -15,12 +15,7 @@ namespace RobotArena
     [RequireComponent(typeof(RobotCommands))]
     public class RobotInput : MonoBehaviour
     {
-        public VirtualJoystick joystick;
-        public TouchButton fireButton;
-        public TouchButton specialButton;
-        public TouchButton boostButton;
-        public TouchButton zoomButton;
-        public LookPad lookPad;
+        public TouchControls touch;
         bool zoomWasHeld;
 
         [Header("Look sensitivity")]
@@ -141,15 +136,18 @@ namespace RobotArena
             }
 #endif
 
-            if (joystick != null && joystick.IsActive) move += joystick.Value;
-            if (lookPad != null) look += lookPad.ConsumeDelta() * touchSensitivity;
-            if (fireButton != null) fire |= fireButton.IsHeld;
-            if (specialButton != null) special |= specialButton.IsHeld;
-            if (boostButton != null) boost |= boostButton.IsHeld;
-
-            if (zoomButton != null)
+            if (touch != null && touch.isActiveAndEnabled)
             {
-                bool held = zoomButton.IsHeld;
+                if (touch.MoveActive) move += touch.Move;
+                look += touch.ConsumeLook() * touchSensitivity;
+                fire |= touch.Held(TouchControls.Act.Fire) || touch.Held(TouchControls.Act.Fire2);
+                special |= touch.Held(TouchControls.Act.Special);
+                boost |= touch.Held(TouchControls.Act.Power);
+            }
+
+            if (touch != null && touch.isActiveAndEnabled)
+            {
+                bool held = touch.Held(TouchControls.Act.Zoom);
                 if (held && !zoomWasHeld) zoomToggle = true;
                 zoomWasHeld = held;
             }
@@ -283,12 +281,7 @@ namespace RobotArena
 
         bool TouchUiActive()
         {
-            return (joystick != null && joystick.IsActive)
-                   || (fireButton != null && fireButton.IsHeld)
-                   || (specialButton != null && specialButton.IsHeld)
-                   || (boostButton != null && boostButton.IsHeld)
-                   || (zoomButton != null && zoomButton.IsHeld)
-                   || (lookPad != null && lookPad.IsActive);
+            return touch != null && touch.isActiveAndEnabled && touch.AnyActive;
         }
     }
 }

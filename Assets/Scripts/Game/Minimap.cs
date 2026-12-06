@@ -34,7 +34,7 @@ namespace RobotArena
         void Build(RectTransform rt, float size)
         {
             mapRadius = size * 0.5f - 10f;
-            var bg = UiKit.Image(rt, UiKit.Circle, new Color(0.03f, 0.04f, 0.05f, 0.8f));
+            var bg = UiKit.Image(rt, UiKit.Circle, new Color(0.04f, 0.05f, 0.063f, 0.62f));
             var mask = rt.gameObject.AddComponent<Mask>();
             mask.showMaskGraphic = true;
 
@@ -44,12 +44,12 @@ namespace RobotArena
             foreach (float k in new[] { 0.33f, 0.66f })
             {
                 var r = UiKit.Rect("RangeRing", rt, new Vector2(0.5f, 0.5f), Vector2.zero, Vector2.one * size * k);
-                UiKit.Image(r, UiKit.Ring, new Color(0.3f, 0.85f, 1f, 0.18f));
+                UiKit.Image(r, UiKit.Ring, new Color(0.949f, 0.937f, 0.902f, 0.16f));
             }
             var h = UiKit.Rect("LineH", rt, new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(size, 2f));
-            UiKit.Image(h, null, new Color(0.3f, 0.85f, 1f, 0.12f));
+            UiKit.Image(h, null, new Color(0.949f, 0.937f, 0.902f, 0.1f));
             var v = UiKit.Rect("LineV", rt, new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(2f, size));
-            UiKit.Image(v, null, new Color(0.3f, 0.85f, 1f, 0.12f));
+            UiKit.Image(v, null, new Color(0.949f, 0.937f, 0.902f, 0.1f));
 
             // Arena walls as a square that turns with the view.
             float scale = mapRadius / worldRadius;
@@ -63,13 +63,8 @@ namespace RobotArena
             })
             {
                 var wall = UiKit.Rect("Wall", arenaRect, anchor, Vector2.zero, sz);
-                UiKit.Image(wall, null, new Color(0.6f, 0.8f, 1f, 0.5f));
+                UiKit.Image(wall, null, new Color(0.949f, 0.937f, 0.902f, 0.35f));
             }
-
-            var rim = UiKit.Rect("Rim", rt.parent, rt.anchorMin, rt.anchoredPosition, Vector2.one * size);
-            UiKit.Image(rim, UiKit.Ring, UiKit.Cyan);
-            var label = UiKit.Rect("Label", rim, new Vector2(0.5f, 0f), new Vector2(0f, -22f), new Vector2(200f, 34f));
-            UiKit.Label(label, UiKit.Spaced("RADAR"), 20, UiKit.TextDim, TextAnchor.MiddleCenter, true);
 
             playerArrow = UiKit.Rect("Player", rt, new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(34f, 40f));
             UiKit.Image(playerArrow, UiKit.Triangle, UiKit.Cyan);

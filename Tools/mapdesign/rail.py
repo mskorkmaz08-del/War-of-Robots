@@ -243,6 +243,12 @@ def covers():
         ('gravel', 330.0, -260.0, 0, 1), ('gravel', 410.0, -40.0, 0, 1), ('gravel', 380.0, -300.0, 0, 1),
         ('sleepers', 40.0, -380.0, 0, 1), ('sleepers', -60.0, -150.0, 0, 1),
         ('boulders', 230.0, -330.0, 0, 1), ('boulders', 215.0, -60.0, 0, 1),
+        # detail round 2: full-height cover on the open ends of the valley and in the works
+        ('railstack', -80.0, -500.0, 0, 1), ('railstack', 110.0, -470.0, 90, 1), ('railstack', 150.0, -380.0, 90, 1),
+        ('hut', 150.0, -420.0, 0, 1), ('hut', -74.0, -60.0, 90, 1), ('hut', 62.0, -300.0, 90, 1), ('hut', -34.5, -300.0, 90, 1),
+        ('blocks', 385.0, -220.0, 0, 1), ('blocks', 330.0, -290.0, 90, 1), ('blocks', 20.0, -460.0, 0, 1),
+        ('excavator', 432.0, -150.0, 200, 1), ('excavator', 438.0, -30.0, 160, 1), ('loader', 352.0, -96.0, 30, 1),
+        ('offices', 316.0, -130.0, 0, 1), ('weighbridge', 315.0, -106.0, -18, 1), ('drillrig', 425.0, -95.0, 0, 1),
     ]
     return half + [(k, x, -z, -r, s) for k, x, z, r, s in half]
 

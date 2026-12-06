@@ -621,7 +621,8 @@ def terrain_mat(name='terrain', far=False):
     rk = mixc(N, L, rk, (0.5, 0.52, 0.32), math_op(N, L, 'MULTIPLY', rng_map(N, L, fine.outputs['Fac'], 0.55, 0.62), 0.5))
     c = mixc(N, L, c, rk, rng_map(N, L, math_op(N, L, 'ADD', s1.outputs['Green'], rng_map(N, L, nz.outputs['Fac'], 0.4, 0.6, -0.2, 0.2)), 0.35, 0.65))
     # track ballast: grey-brown granite chippings, rust-stained and oily along the tracks
-    bal = mixc(N, L, rubt.outputs['Color'], (0.13, 0.12, 0.11), 0.68)
+    bal = mixc(N, L, rubt.outputs['Color'], (0.1, 0.098, 0.095), 0.8)
+    bal = mixc(N, L, bal, (0.2, 0.19, 0.17), math_op(N, L, 'MULTIPLY', rng_map(N, L, nz.outputs['Fac'], 0.35, 0.7), 0.5))
     oil = N.new('ShaderNodeTexWave')
     oil.inputs['Scale'].default_value = 0.2
     oil.inputs['Distortion'].default_value = 1.5
@@ -2616,6 +2617,473 @@ for k in range(260):
     place_tree(ROCKW[int(tr.integers(6))], x, z, float(tr.uniform(0.4, 1.3)), float(tr.uniform(0, 6.28)), (float(tr.uniform(-0.4, 0.4)), 0.0), sink=0.3)
 print('trees', len(idx), 'alders', nalder, 'rocks', nr, round(time.time() - t0, 1), flush=True)
 
+# =========================================================== detail round 2: overhead lines, yard clutter, works plant, village life, slopes
+t0 = time.time()
+FOAM2 = wmat('foam2', (0.8, 0.83, 0.84), 0.8, streak=False, var=0.3)
+VEG = leafy('veg', (0.09, 0.2, 0.05))
+VEG2 = leafy('veg2', (0.16, 0.24, 0.06))
+CAB = wmat('cabinet', (0.42, 0.43, 0.41), 0.55, metal=0.4, var=0.4)
+REDB = wmat('redbrick2', (0.3, 0.12, 0.08), 0.85, var=0.6)
+
+
+def wire(p, q, sag, r=0.03, n=8, mat=None):
+    p, q = np.asarray(p, float), np.asarray(q, float)
+    prev = p
+    for k in range(1, n + 1):
+        t = k / n
+        cur = p + (q - p) * t
+        cur = cur - np.array([0, 0, 4 * sag * t * (1 - t)])
+        cyl(mat or DARK, prev, cur, r, 4, caps=False)
+        prev = cur
+
+
+# ---- overhead line (catenary) along both main lines, portal to portal
+CZ = np.arange(-536.0, 537.0, 48.0)
+heads = []
+for z in CZ:
+    if abs(z) < 380:
+        # portal: two masts and a cross beam over both tracks
+        for mx_ in (-134.2, -116.6):
+            cyl(GALV, (mx_, z, -0.4), (mx_, z, 9.2), 0.2, 8, r2=0.15)
+            cube((mx_, z, 0.0), (0.9, 0.9, 0.5), CONC)
+        cube((-125.4, z, 8.9), (18.4, 0.35, 0.5), GALV)
+        cube((-125.4, z, 8.4), (18.0, 0.2, 0.18), GALV)
+    else:
+        # single mast on the west side with a long cantilever
+        cyl(GALV, (-134.2, z, -0.4), (-134.2, z, 9.2), 0.22, 8, r2=0.16)
+        cube((-134.2, z, 0.0), (1.0, 1.0, 0.5), CONC)
+        cyl(GALV, (-134.2, z, 8.8), (-120.5, z, 8.8), 0.1, 6)
+        cyl(GALV, (-134.2, z, 6.6), (-120.5, z, 8.6), 0.08, 6)
+    for mx_ in R.MAIN_X:
+        cyl(DARK, (mx_, z, 8.6), (mx_, z, 7.4), 0.05, 4)
+        cyl(WHITE, (mx_, z, 7.4), (mx_, z, 6.9), 0.09, 6)              # insulator
+        cyl(GALV, (mx_ - 0.3, z, 6.9), (mx_ + 0.3, z, 6.3), 0.04, 4)   # registration arm
+        heads.append((mx_, z))
+for mx_ in R.MAIN_X:
+    for a_, b_ in zip(CZ[:-1], CZ[1:]):
+        wire((mx_, a_, 7.35), (mx_, b_, 7.35), 0.9, 0.035)              # messenger
+        wire((mx_, a_, 6.3), (mx_, b_, 6.3), 0.05, 0.03, 4)            # contact wire, nearly level
+        if not LITE:
+            for t in np.linspace(0.12, 0.88, 6):
+                zz = a_ + (b_ - a_) * t
+                cyl(DARK, (mx_, zz, 6.3), (mx_, zz, 7.35 - 3.6 * t * (1 - t)), 0.012, 3, caps=False)   # droppers
+# cable trough and relay cabinets beside the main lines
+for z0 in np.arange(-536.0, 536.0, 24.0):
+    if abs(z0) < 120:
+        continue
+    cube((-137.0, z0 + 12, 0.15), (0.55, 24.0, 0.3), CONC)
+for z in np.arange(-500.0, 501.0, 46.0):
+    if abs(z) < 125:
+        continue
+    cube((-137.4, z + 6, 0.8), (0.7, 1.3, 1.6), CAB)
+    cube((-137.4, z + 6, 1.65), (0.85, 1.45, 0.08), CAB)
+print('catenary', round(time.time() - t0, 1), flush=True)
+
+# ---- yard clutter: rail stacks, staff huts, vehicles, lamps, dwarf signals, weeds
+t0 = time.time()
+
+
+def railstack(x, z, rot, seed):
+    rr = random.Random(seed)
+    g_ = gh(x, z)
+    T = _xf((x, z, g_), (0, 0, math.radians(rot)), (1, 1, 1))
+    for lay in range(7):
+        yb = g_ * 0 + 0.25 + lay * 0.42
+        for t in (-7.0, -2.5, 2.5, 7.0):
+            box_l(T, WOODG if lay % 2 == 0 else TIMBER, (t, 0, yb), (0.3, 4.6, 0.22))
+        for i in range(14 - lay):
+            box_l(T, RUSTM, (rr.uniform(-0.3, 0.3), -2.1 + i * 0.3 + lay * 0.15, yb + 0.22), (18.0, 0.15, 0.17))
+    for k in range(2):                                                      # a bundle of sleepers beside it
+        q_ = loc(T, (rr.uniform(-6, 6), 4.2, 0))
+        for lay in range(6):
+            cube((q_[0], q_[1], gh(q_[0], q_[1]) + 0.12 + lay * 0.22), (2.6, 2.0, 0.2), SLEEPW, rot=(0, 0, math.radians(rot) + math.pi / 2))
+
+
+def hut(x, z, rot, seed):
+    rr = random.Random(seed)
+    g_ = gh(x, z)
+    T = _xf((x, z, g_), (0, 0, math.radians(rot)), (1, 1, 1))
+    box_l(T, REDB, (0, 0, 1.4), (6.0, 3.8, 3.2))
+    box_l(T, CONC, (0, 0, 3.1), (6.6, 4.4, 0.25))
+    box_l(T, DARK, (0, 0, 3.27), (6.4, 4.2, 0.1))
+    box_l(T, DOORC[rr.randrange(len(DOORC))], (1.6, -1.92, 1.05), (0.95, 0.06, 2.1))
+    for t in (-1.2, 0.2):
+        box_l(T, GLASS, (t, -1.92, 1.7), (1.0, 0.05, 0.8))
+        box_l(T, WHITE, (t, -1.94, 1.25), (1.1, 0.05, 0.08))
+    cyl_l(T, DARK, (-2.4, 1.2, 3.2), (-2.4, 1.2, 4.4), 0.1, 6)
+    box_l(T, CAB, (3.25, 0.8, 1.0), (0.5, 1.0, 1.6))
+    q_ = loc(T, (0, -3.6, 0))
+    drums(q_[0], q_[1], 3, seed)
+
+
+def dwarf_signal(x, z, sg):
+    g_ = gh(x, z) + 0.3
+    cube((x, z, g_ + 0.35), (0.35, 0.3, 0.7), DARK)
+    cyl(WHITE, (x, z - sg * 0.16, g_ + 0.5), (x, z - sg * 0.2, g_ + 0.5), 0.12, 8)
+
+
+def van(x, z, rot, seed):
+    rr = random.Random(seed)
+    T = _xf((x, z, gh(x, z)), (0, 0, rot), (1, 1, 1))
+    pm = rr.choice((WHITE, YELLOW, ORANGE, WHITE))
+    box_l(T, pm, (-0.5, 0, 1.45), (4.4, 2.0, 2.1))
+    box_l(T, pm, (2.25, 0, 1.0), (1.2, 2.0, 1.2))
+    prof_solid(GLASS, [(1.65, 1.6), (2.4, 1.6), (1.85, 2.3), (1.65, 2.3)], 1.9, T)
+    box_l(T, ORANGE, (0.3, 0, 2.6), (0.4, 1.2, 0.12))
+    for ex in (-1.8, 1.9):
+        for e in (-1, 1):
+            cyl_l(T, TYRE, (ex, e * 0.82, 0.38), (ex, e * 1.02, 0.38), 0.38, 12)
+
+
+for k, (kind, x, z, rot, s) in enumerate(R.covers()):
+    sd = 12000 + k * 13
+    if kind == 'railstack':
+        railstack(x, z, rot, sd)
+    elif kind == 'hut':
+        hut(x, z, rot, sd)
+# vehicles and lamps on the service roads between the bundles
+vr = random.Random(808)
+for rx_ in (-74.0, -34.5, 62.0):
+    for z in np.arange(-300.0, 301.0, 50.0):
+        if abs(abs(z) - 200) < 8 or abs(z) < 20:
+            continue
+        lamp(rx_ + 2.6, z + 25, 7.0)
+        if vr.random() < 0.45:
+            (van if vr.random() < 0.6 else car)(rx_ + vr.uniform(-1.2, 1.2), z + vr.uniform(-10, 10), math.pi / 2 + vr.choice((0, math.pi)), vr.randrange(999))
+        if vr.random() < 0.5:
+            drums(rx_ + vr.choice((-2.5, 2.5)), z + vr.uniform(-15, 15), vr.randint(2, 5), vr.randrange(999))
+        if vr.random() < 0.35:
+            crates(rx_ + vr.choice((-2.2, 2.2)), z + vr.uniform(-15, 15), vr.randint(2, 4), vr.randrange(999))
+for sg in (1, -1):
+    truck(170.0, sg * 60.0, 90, 31 + (sg > 0))
+    truck(167.0, sg * 245.0, 270, 33 + (sg > 0))
+    for x, z0, z1 in R.sidings():
+        dwarf_signal(x + 1.6, z1 - 6 if sg > 0 else z0 + 6, sg)
+# weeds and scrub on the yard margins and service roads, never on a track
+wr = random.Random(909)
+nwd = 0
+if not LITE:
+    for k in range(2600):
+        x = wr.choice((-74.0, -34.5, 62.0, -146.0, 110.0, -112.0)) + wr.uniform(-3.5, 3.5)
+        z = wr.uniform(-460, 460)
+        if any(abs(x - sx) < 2.6 for sx in R.SIDING_X) or abs(x - R.MAIN_X[0]) < 3 or abs(x - R.MAIN_X[1]) < 3:
+            continue
+        if abs(x + 146) < 12 and abs(z) < 75:
+            continue
+        place_tree(wr.choice(GORSE + HEDGE), x, z, wr.uniform(0.25, 0.6), wr.uniform(0, 6.28), sink=0.2)
+        nwd += 1
+print('yard clutter', nwd, round(time.time() - t0, 1), flush=True)
+
+# ---- gravel works: excavators, loader, drill rig, offices, weighbridge, block bays, quarry faces, lights, fences
+t0 = time.time()
+
+
+def excavator(x, z, rot, seed):
+    g_ = gh(x, z)
+    T = _xf((x, z, g_), (0, 0, math.radians(rot)), (1, 1, 1))
+    for e in (-1, 1):
+        box_l(T, DARK, (0, e * 1.9, 0.6), (6.4, 0.9, 1.2))
+        for t in np.arange(-2.9, 3.0, 0.45):
+            box_l(T, STEEL, (t, e * 1.9, 1.22), (0.18, 0.95, 0.06))
+    box_l(T, DARK, (0, 0, 1.45), (2.4, 2.4, 0.5))
+    box_l(T, YELLOW, (-1.0, 0, 2.6), (5.2, 3.4, 1.8))
+    box_l(T, DARK, (-3.3, 0, 2.4), (0.6, 3.4, 1.6))                     # counterweight
+    box_l(T, YELLOW, (1.1, 1.0, 4.0), (1.8, 1.2, 1.9))                  # cab
+    box_l(T, GLASS, (2.02, 1.0, 4.15), (0.05, 1.05, 1.3))
+    boom0 = (1.4, -0.3, 3.2)
+    boom1 = (6.2, -0.3, 8.0)
+    stick1 = (8.6, -0.3, 3.0)
+    for e in (-0.35, 0.35):
+        cyl_l(T, YELLOW, (boom0[0], boom0[1] + e, boom0[2]), (boom1[0], boom1[1] + e, boom1[2]), 0.32, 6)
+        cyl_l(T, YELLOW, (boom1[0], boom1[1] + e, boom1[2]), (stick1[0], stick1[1] + e, stick1[2]), 0.25, 6)
+    cyl_l(T, STEEL, (2.2, -0.3, 2.8), (4.8, -0.3, 6.6), 0.13, 6)          # rams
+    cyl_l(T, STEEL, (5.6, -0.3, 8.4), (7.6, -0.3, 6.0), 0.1, 6)
+    q_ = loc(T, (8.9, -0.3, 0))
+    blob(DARK, (q_[0], q_[1], g_ + 2.2), (0.9, 0.9, 0.8), seed, sub=1, amp=0.2)
+
+
+def loader(x, z, rot, seed):
+    g_ = gh(x, z)
+    T = _xf((x, z, g_), (0, 0, math.radians(rot)), (1, 1, 1))
+    box_l(T, YELLOW, (-1.0, 0, 1.9), (4.4, 2.4, 1.4))
+    box_l(T, YELLOW, (0.4, 0, 3.4), (1.8, 2.0, 1.8))
+    box_l(T, GLASS, (0.4, 0, 3.6), (1.85, 2.05, 1.0))
+    for ex in (-2.0, 1.8):
+        for e in (-1, 1):
+            cyl_l(T, TYRE, (ex, e * 1.1, 1.0), (ex, e * 1.8, 1.0), 1.0, 14)
+    for e in (-1, 1):
+        cyl_l(T, YELLOW, (1.0, e * 0.9, 2.0), (3.6, e * 0.9, 1.2), 0.18, 6)
+    box_l(T, DARK, (4.0, 0, 0.8), (1.3, 3.1, 1.2))
+    blob(GRAVM, loc(T, (4.0, 0, 1.4)) + np.array([0, 0, g_ * 0]), (0.6, 1.4, 0.4), seed, sub=1, amp=0.3)
+
+
+def drill_rig(x, z, seed):
+    g_ = gh(x, z)
+    for e in (-1, 1):
+        cube((x, z + e * 1.4, g_ + 0.5), (5.0, 0.7, 1.0), DARK)
+    cube((x - 0.5, z, g_ + 1.8), (4.0, 2.8, 1.6), ORANGE)
+    cube((x - 1.6, z, g_ + 3.3), (1.4, 1.6, 1.6), GLASS)
+    cyl(ORANGE, (x + 2.0, z, g_ + 0.3), (x + 2.6, z, g_ + 13.0), 0.3, 6)
+    cyl(STEEL, (x + 2.2, z, g_ - 0.5), (x + 2.2, z, g_ + 9.0), 0.08, 6)
+    for k in range(10):
+        cyl(RUSTM, (x - 3.5 + k * 0.25, z + 2.6, g_ + 0.15), (x - 3.5 + k * 0.25, z + 8.6, g_ + 0.15), 0.08, 6)
+
+
+def offices(x, z, rot, seed):
+    rr = random.Random(seed)
+    g_ = gh(x, z)
+    T = _xf((x, z, g_), (0, 0, math.radians(rot)), (1, 1, 1))
+    for lev in range(2):
+        for j in range(3 - lev):
+            yy = -3.2 + j * 3.2 + lev * 1.6
+            hz = 0.2 + lev * 2.85
+            box_l(T, rr.choice((CREAM, WHITE, GREENP)), (0, yy, hz + 1.35), (9.8, 3.0, 2.7))
+            box_l(T, DARK, (0, yy, hz + 2.72), (9.9, 3.05, 0.06))
+            for t in (-3.0, -0.5, 2.5):
+                box_l(T, GLASS, (t, yy - 1.52, hz + 1.6), (1.3, 0.05, 0.9))
+    for k in range(14):
+        box_l(T, GALV, (5.6, -4.6 + k * 0.28, 0.2 + k * 0.2), (1.0, 0.28, 0.06))
+    box_l(T, GALV, (5.6, -0.5, 3.0), (1.2, 1.6, 0.1))
+    for k in range(3):
+        car(*loc(T, (-2.0 + k * 3.0, -7.5, 0))[:2], math.radians(rot) + math.pi / 2, seed + k)
+
+
+def weighbridge(x, z, rot, seed):
+    g_ = gh(x, z)
+    T = _xf((x, z, g_), (0, 0, math.radians(rot)), (1, 1, 1))
+    box_l(T, STEEL, (0, 0, 0.12), (18.0, 3.4, 0.25))
+    for t in np.arange(-8.5, 9.0, 1.0):
+        box_l(T, DARK, (t, 0, 0.26), (0.08, 3.4, 0.04))
+    box_l(T, CREAM, (0, -5.0, 1.4), (3.5, 2.6, 2.8))
+    box_l(T, GLASS, (0, -3.68, 1.7), (2.4, 0.05, 1.0))
+    box_l(T, DARK, (0, -5.0, 2.86), (3.8, 2.9, 0.12))
+    for t in (-10.5, 10.5):
+        box_l(T, RED, (t, -2.4, 1.0), (0.2, 0.2, 2.0))
+
+
+def block_bays(x, z, rot, seed):
+    rr = random.Random(seed)
+    g_ = gh(x, z)
+    T = _xf((x, z, g_ - 0.1), (0, 0, math.radians(rot)), (1, 1, 1))
+    walls = [((-15.0, -6.0), (15.0, -6.0))] + [((t, -6.0), (t, 6.0)) for t in (-15.0, -5.0, 5.0, 15.0)]
+    for (a_, b_) in walls:
+        L_ = math.hypot(b_[0] - a_[0], b_[1] - a_[1])
+        ang = math.atan2(b_[1] - a_[1], b_[0] - a_[0])
+        for row in range(6):
+            n = int(L_ / 1.6)
+            off = 0.8 if row % 2 else 0.0
+            for i in range(n):
+                t = -L_ / 2 + off + 0.8 + i * 1.6
+                if t > L_ / 2 - 0.8:
+                    continue
+                c_ = ((a_[0] + b_[0]) / 2 + math.cos(ang) * t, (a_[1] + b_[1]) / 2 + math.sin(ang) * t, 0.4 + row * 0.8)
+                box_l(T, CONC, c_, (1.58, 0.8, 0.78), rot=(0, 0, ang + rr.uniform(-0.01, 0.01)))
+    for j, t in enumerate((-10.0, 0.0, 10.0)):
+        q_ = loc(T, (t, 1.0, 0))
+        blob(rr.choice((GRAVM, GRAVM, SANDB)), (q_[0], q_[1], g_ - 0.4), (4.6, 4.6, 3.4 + j * 0.4), seed + j, sub=2, amp=0.15, flat=0.0)
+
+
+for k, (kind, x, z, rot, s) in enumerate(R.covers()):
+    sd = 13000 + k * 11
+    if kind == 'excavator':
+        excavator(x, z, rot, sd)
+    elif kind == 'loader':
+        loader(x, z, rot, sd)
+    elif kind == 'drillrig':
+        drill_rig(x, z, sd)
+    elif kind == 'offices':
+        offices(x, z, rot, sd)
+    elif kind == 'weighbridge':
+        weighbridge(x, z, rot, sd)
+    elif kind == 'blocks':
+        block_bays(x, z, rot, sd)
+qr = random.Random(707)
+for sg in (1, -1):
+    # floodlights, a fuel bowser, a wheel wash and spare conveyor parts on the benches
+    for (fx_, fz_) in ((340.0, 60.0), (420.0, 200.0), (300.0, 250.0), (410.0, 20.0)):
+        g_ = gh(fx_, sg * fz_)
+        cyl(GALV, (fx_, sg * fz_, g_ - 0.3), (fx_, sg * fz_, g_ + 22.0), 0.4, 8, r2=0.22)
+        cube((fx_, sg * fz_, g_ + 22.2), (3.2, 1.0, 0.15), GALV)
+        for j in range(3):
+            cube((fx_ - 1.2 + j * 1.2, sg * fz_ + 0.2, g_ + 22.8), (1.0, 0.3, 0.7), GALV)
+    fuel_tanks(375.0, sg * 260.0, 2, 61 + (sg > 0))
+    for k in range(6):                                                     # spare idlers and belt drums
+        x_, z_ = 345.0 + qr.uniform(-4, 4), sg * (230.0 + k * 2.0)
+        g_ = gh(x_, z_)
+        cyl(DARK, (x_ - 1.0, z_, g_ + 0.5), (x_ + 1.0, z_, g_ + 0.5), 0.5, 12)
+    # chain-link fence along the bench edges
+    for z_ in np.arange(-300.0, 300.0, 3.0):
+        x_ = 283.0
+        g_ = gh(x_, sg * abs(z_))
+        if abs(z_) < 15 or abs(abs(z_) - 120) < 10 or 60 < abs(z_) < 110 or 225 < abs(z_) < 310:
+            continue
+        if z_ * sg < 0:
+            continue
+        cyl(GALV, (x_, z_, g_ - 0.2), (x_, z_, g_ + 2.2), 0.04, 4)
+        cube((x_, z_ + 1.5, g_ + 1.1), (0.02, 3.0, 2.0), MESH)
+# rock exposed in the bench faces and the cut slope behind the upper bench
+nq = 0
+for k in range(1600):
+    x_, z_ = qr.uniform(262.0, 470.0), qr.uniform(-310.0, 310.0)
+    e = 1.5
+    sl = abs(gh(x_ + e, z_) - gh(x_ - e, z_)) / (2 * e)
+    if sl < 0.8:
+        continue
+    place_tree(ROCKC[qr.randrange(6)], x_, z_, qr.uniform(1.0, 2.6), qr.uniform(0, 6.28), (qr.uniform(-0.3, 0.3), qr.uniform(-0.3, 0.3)), sink=1.0)
+    nq += 1
+# scattered gravel spill and boulders on the benches
+for k in range(140):
+    x_, z_ = qr.uniform(285.0, 440.0), qr.uniform(-300.0, 300.0)
+    if near_road(x_, z_, 6):
+        continue
+    g_ = gh(x_, z_)
+    if qr.random() < 0.5:
+        blob(GRAVM, (x_, z_, g_ - 0.3), (qr.uniform(1.0, 3.0), qr.uniform(1.0, 3.0), qr.uniform(0.4, 1.0)), k + 300, sub=1, amp=0.3, flat=0.0)
+    else:
+        place_tree(ROCKW[qr.randrange(6)], x_, z_, qr.uniform(0.4, 1.0), qr.uniform(0, 6.28), sink=0.3)
+print('works detail', nq, round(time.time() - t0, 1), flush=True)
+
+# ---- village life: power poles and wires, fences, gardens, hay racks, benches, signposts
+t0 = time.time()
+vr = random.Random(5150)
+poles = [(-245.5, z) for z in np.arange(-262.0, 263.0, 32.0)]
+for (x_, z_) in poles:
+    g_ = gh(x_, z_)
+    cyl(WOODG, (x_, z_, g_ - 0.5), (x_, z_, g_ + 9.0), 0.16, 7, r2=0.12)
+    cube((x_, z_, g_ + 8.6), (1.8, 0.14, 0.14), WOODG)
+    for e in (-0.75, 0.0, 0.75):
+        cyl(WHITE, (x_ + e, z_, g_ + 8.7), (x_ + e, z_, g_ + 8.95), 0.05, 6)
+for (a_, b_) in zip(poles[:-1], poles[1:]):
+    for e in (-0.75, 0.0, 0.75):
+        wire((a_[0] + e, a_[1], gh(*a_) + 8.95), (b_[0] + e, b_[1], gh(*b_) + 8.95), 0.5, 0.02, 6)
+for (x, z, w, d, h, kind) in R.buildings():
+    if kind not in ('chalet', 'hotel'):
+        continue
+    rr = random.Random(int(abs(x) * 7 + abs(z) * 3 + (z > 0)))
+    fx0, fx1, fz0, fz1 = x - w / 2 - 6, x + w / 2 + 6, z - d / 2 - 6, z + d / 2 + 6
+    edges = [((fx0, fz0), (fx1, fz0)), ((fx1, fz0), (fx1, fz1)), ((fx1, fz1), (fx0, fz1)), ((fx0, fz1), (fx0, fz0))]
+    for ei, (p_, q_) in enumerate(edges):
+        L_ = math.hypot(q_[0] - p_[0], q_[1] - p_[1])
+        n = int(L_ / 1.2)
+        for i in range(n + 1):
+            t = i / n
+            px_, pz_ = p_[0] + (q_[0] - p_[0]) * t, p_[1] + (q_[1] - p_[1]) * t
+            if ei == 1 and abs(pz_ - z) < 2.0:                          # gate on the lane side
+                continue
+            g_ = gh(px_, pz_)
+            cube((px_, pz_, g_ + 0.5), (0.08, 0.08, 1.1), WOODG)
+        g0_, g1_ = gh(*p_), gh(*q_)
+        for hh_ in (0.35, 0.8):
+            cyl(WOODG, (p_[0], p_[1], g0_ + hh_), (q_[0], q_[1], g1_ + hh_), 0.04, 4)
+    # vegetable garden behind the house and a bench by the door
+    gx, gz = x - w / 2 - 3.2, z
+    for row in range(6):
+        for j in range(8):
+            px_, pz_ = gx + rr.uniform(-0.3, 0.3) - 0.2, gz - 4.2 + j * 1.2
+            px_ = gx - 2.0 + row * 0.0
+            px_ = x - w / 2 - 1.2 - row * 0.75
+            g_ = gh(px_, pz_)
+            if not LITE:
+                blob(VEG if row % 2 else VEG2, (px_, pz_, g_ + 0.05), (0.32, 0.32, 0.28), row * 31 + j, sub=1, amp=0.4)
+    g_ = gh(x + w / 2 + 1.0, z + 2.0)
+    cube((x + w / 2 + 1.0, z + 2.0, g_ + 0.45), (0.45, 1.8, 0.08), WOOD)
+    if rr.random() < 0.4:
+        place_tree(ALDER[rr.randrange(3)] if 'ALDER' in globals() else HEDGE[0], x + w / 2 + 4.5, z - d / 2 - 3.5, rr.uniform(0.5, 0.75), rr.uniform(0, 6.28), sink=0.3)
+# hay racks (Heinzen) on the meadows
+for k in range(26):
+    x_, z_ = vr.uniform(-388, -270), vr.choice((1, -1)) * vr.uniform(185, 290)
+    g_ = gh(x_, z_)
+    if g_ < 26:
+        continue
+    for j in range(5):
+        px_ = x_ + j * 1.6
+        cyl(WOODG, (px_, z_, gh(px_, z_) - 0.3), (px_, z_, gh(px_, z_) + 2.4), 0.06, 4)
+        blob(STRAW, (px_, z_, gh(px_, z_) + 1.6), (0.75, 0.45, 0.9), k * 7 + j, sub=1, amp=0.3)
+# signpost at the junction and a bus shelter
+g_ = gh(-252.0, 6.0)
+cyl(GALV, (-252.0, 6.0, g_ - 0.2), (-252.0, 6.0, g_ + 3.2), 0.06, 6)
+for j, a_ in enumerate((0.3, 2.8, 4.4)):
+    cube((-252.0 + math.cos(a_) * 0.6, 6.0 + math.sin(a_) * 0.6, g_ + 2.9 - j * 0.32), (1.3, 0.05, 0.26), YELLOW, rot=(0, 0, a_))
+for sg in (1, -1):
+    g_ = gh(-256.5, sg * 40.0)
+    cube((-257.4, sg * 40.0, g_ + 1.2), (0.1, 4.0, 2.4), GLASS)
+    cube((-256.5, sg * 40.0, g_ + 2.45), (2.2, 4.4, 0.12), DARK)
+    for e in (-1, 1):
+        cube((-256.5, sg * 40.0 + e * 2.0, g_ + 1.2), (2.0, 0.08, 2.4), GLASS)
+print('village detail', round(time.time() - t0, 1), flush=True)
+
+# ---- slopes and the open ends of the valley: scrub, boulder clusters, fallen trees, scree, river rapids, HV pylons
+t0 = time.time()
+sr = random.Random(2468)
+nsc = 0
+for k in range(5000 if not LITE else 1200):
+    x_, z_ = sr.uniform(-600, 600), sr.uniform(-640, 640)
+    g_ = gh(x_, z_)
+    meadow = (abs(z_) > 360 and -110 < x_ < 200 and g_ < 8) or (-200 < x_ < -160 and abs(z_) > 300) or (175 < x_ < 265 and g_ > 0.5)
+    if not meadow or near_road(x_, z_, 5) or abs(x_ - PX) < 14:
+        continue
+    if abs(abs(z_) - 528) < 30 and abs(x_) < 80:                      # keep the spawn pads clear
+        continue
+    if sr.random() < 0.25:
+        for j in range(sr.randint(2, 5)):
+            place_tree(ROCKW[sr.randrange(6)], x_ + sr.uniform(-4, 4), z_ + sr.uniform(-4, 4), sr.uniform(0.5, 1.5), sr.uniform(0, 6.28), (sr.uniform(-0.3, 0.3), sr.uniform(-0.3, 0.3)), sink=0.4)
+    else:
+        for j in range(sr.randint(1, 4)):
+            place_tree(sr.choice(GORSE + HEDGE), x_ + sr.uniform(-3, 3), z_ + sr.uniform(-3, 3), sr.uniform(0.6, 1.3), sr.uniform(0, 6.28), sink=0.3)
+    nsc += 1
+# fallen and cut trees in the forest
+nlog = 0
+for i in idx[::25]:
+    x_, z_ = float(px[i]) + sr.uniform(-6, 6), float(pz[i]) + sr.uniform(-6, 6)
+    a_ = sr.uniform(0, 6.28)
+    L_ = sr.uniform(8, 16)
+    x1_, z1_ = x_ + math.cos(a_) * L_, z_ + math.sin(a_) * L_
+    cyl(BARKM, (x_, z_, gh(x_, z_) + 0.3), (x1_, z1_, gh(x1_, z1_) + 0.25), 0.38, 7, r2=0.18)
+    cyl(BARKM, (x_, z_, gh(x_, z_) - 0.3), (x_ + 0.1, z_, gh(x_, z_) + 0.6), 0.45, 7)          # stump
+    nlog += 1
+# rapids: white water downstream of the river boulders and below the bridges
+fr_ = random.Random(1357)
+for k in range(420 if not LITE else 120):
+    z_ = fr_.uniform(-640, 640)
+    x_ = float(R.river_x(z_)) + fr_.uniform(-8, 8)
+    g_ = gh(x_, z_)
+    if g_ > WL - 0.3:
+        continue
+    blob(FOAM2, (x_, z_, WL + 0.02), (fr_.uniform(0.4, 1.6), fr_.uniform(1.0, 3.5), 0.05), k + 77, sub=1, amp=0.6)
+# gabion baskets protecting the banks at the bridges
+for bz in (0.0, 120.0, -120.0, 233.0, -233.0):
+    rxb = float(R.river_x(bz))
+    for e in (-1, 1):
+        for j in range(-3, 4):
+            x_, z_ = rxb + e * 11.5, bz + j * 2.1
+            g_ = gh(x_, z_)
+            for lay in range(2):
+                cube((x_, z_, g_ + 0.5 + lay * 1.0), (2.0, 2.0, 1.0), FIELDST)
+# high-voltage line along the east slope: lattice pylons and three sagging conductors
+pyl = [(470.0 + 8.0 * math.sin(z / 90.0), z) for z in np.arange(-600.0, 601.0, 150.0)]
+for (x_, z_) in pyl:
+    g_ = gh(x_, z_)
+    b0, b1, H_ = 9.0, 2.0, 38.0
+    Pp = lambda c, t: (x_ + c[0] * (b0 + (b1 - b0) * t) / 2, z_ + c[1] * (b0 + (b1 - b0) * t) / 2, g_ + t * H_)
+    cs_ = [(-1, -1), (1, -1), (1, 1), (-1, 1)]
+    for c in cs_:
+        cyl(GALV, Pp(c, -0.02), Pp(c, 1.0), 0.16, 5)
+    for kk in range(8):
+        ta, tb = kk / 8, (kk + 1) / 8
+        for i in range(4):
+            a_, b_ = cs_[i], cs_[(i + 1) % 4]
+            cyl(GALV, Pp(a_, ta), Pp(b_, tb), 0.06, 4)
+            cyl(GALV, Pp(b_, ta), Pp(a_, tb), 0.06, 4)
+    for hh_, w_ in ((0.78, 7.0), (0.92, 5.0)):
+        cube((x_, z_, g_ + hh_ * H_), (w_ * 2, 0.6, 0.6), GALV)
+    for e in (-6.5, 6.5, -4.6):
+        cyl(WHITE, (x_ + e, z_, g_ + (0.78 if abs(e) > 5 else 0.92) * H_), (x_ + e, z_, g_ + (0.78 if abs(e) > 5 else 0.92) * H_ - 2.4), 0.12, 6)
+for (a_, b_) in zip(pyl[:-1], pyl[1:]):
+    ga, gb = gh(*a_), gh(*b_)
+    for e, hh_ in ((-6.5, 0.78), (6.5, 0.78), (-4.6, 0.92)):
+        wire((a_[0] + e, a_[1], ga + hh_ * 38 - 2.4), (b_[0] + e, b_[1], gb + hh_ * 38 - 2.4), 6.0, 0.035, 10)
+print('slopes', nsc, 'logs', nlog, round(time.time() - t0, 1), flush=True)
+
 flush_batches()
 print("props", round(time.time() - T0, 1), flush=True)
 
@@ -2776,9 +3244,12 @@ CAMS = {
     'station': ((-112, -98, '4'), (-142, 10, '6'), 26, [(R0, -108, -40, 200)]),
     'village': ((-246, -150, '3'), (-300, -20, '10'), 24, [(R1, -272, -100, 30)]),
     'river': ((226, -192, '2.6'), (232, -40, '4'), 26, [(R0, 230, -150, 160)]),
-    'works': ((290, -122, '3'), (320, 30, '12'), 24, [(R1, 318, -60, 190)]),
+    'works': ((306, -112, '5'), (318, 30, '10'), 24, [(R1, 318, -60, 190)]),
     'tunnel': ((-119, -462, '11'), (-125, -563, '7'), 26, [(R0, -131.5, -503, 200)]),
     'containers': ((110, -78, '3.5'), (140, -200, '6'), 24, [(R1, 112, -120, 160)]),
+    'mainline': ((-126, -320, '5'), (-125, -100, '6'), 24, [(R0, -150, -190, 10)]),
+    'quarry': ((420, -212, '7'), (430, -60, '5'), 24, [(R1, 408, -112, 30)]),
+    'lane': ((-250, -150, '2.2'), (-250, 40, '6'), 24, [(R0, -250, -62, 180)]),
     'base': ((-40, -605, '10'), (0, -300, '4'), 26, [(R0, -10, -520, 0), (R1, 34, -526, 0)]),
 }
 if os.environ.get('CAM'):

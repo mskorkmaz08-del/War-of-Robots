@@ -272,22 +272,53 @@ def blockc(part, mat, size, M=I4, ch=0.0, bevel=0.03, taper=(1.0, 1.0), shift=(0
 # Small parts
 # ---------------------------------------------------------------------------
 
-def bolt(part, p, n, r=0.05, mat='Metal'):
-    lathe(part, mat, p, V(n).normalized(), [(0, -0.01), (r, -0.01), (r, r * 0.6), (r * 0.6, r * 0.9), (0, r * 0.9)], segs=6, name='Bolt')
+# Fasteners at the right scale: on a ~20 m, several-hundred-tonne machine the plates are held by
+# many small bolts (M30-M36 class, ~5 cm heads at battle scale), painted with the plate they hold.
+# They should be barely visible up close and vanish at a distance, never read as studs or domes.
+BOLT_R = 0.017      # head radius in model metres (x1.4 in battle = ~5 cm head)
+BOLT_PITCH = 0.11   # spacing along a bolted edge
 
 
-def bolts(part, a, b, n, normal, r=0.05, mat='Metal'):
+def bolt(part, p, n, r=BOLT_R, mat='Dark'):
+    """A low hex bolt head, in the paint of the surface it sits on."""
+    lathe(part, mat, p, V(n).normalized(), [(r, -0.008), (r, r * 0.45), (r * 0.75, r * 0.6), (0, r * 0.6)], segs=6, name='Bolt')
+
+
+def bolts(part, a, b, n=None, normal=(0, 0, 1), r=BOLT_R, mat='Dark', pitch=BOLT_PITCH):
+    """A row of bolts from a to b. n=None spaces them every `pitch` metres."""
     A, B = V(a), V(b)
+    if n is None or n < (A - B).length / pitch * 0.5:
+        n = max(2, int(round((A - B).length / pitch)) + 1)
     for k in range(n):
         bolt(part, A.lerp(B, k / max(1, n - 1)), normal, r, mat)
 
 
-def bolt_ring(part, c, axis, rad, n, r=0.05, mat='Metal', phase=0.0):
+def bolt_ring(part, c, axis, rad, n=None, r=BOLT_R, mat='Dark', phase=0.0, pitch=BOLT_PITCH):
+    """A bolt circle. n=None spaces them every `pitch` metres round the circle."""
     c = V(c); ax = V(axis).normalized()
+    if n is None or n < 2 * math.pi * rad / pitch * 0.5:
+        n = max(6, int(round(2 * math.pi * rad / pitch)))
     a = ax.orthogonal().normalized(); b = ax.cross(a)
     for k in range(n):
         t = 2 * math.pi * (k + phase) / n
         bolt(part, c + (a * math.cos(t) + b * math.sin(t)) * rad, ax, r, mat)
+
+
+def drum3(part, centre, axis, r, width, body='Dark', face='Secondary'):
+    """
+    A heavy rotary joint housing: machined drum, stepped side covers, a low flat
+    centre boss (no dome) and a fine bolt circle in the cover's own paint.
+    """
+    c = V(centre); ax = V(axis).normalized()
+    w = width / 2
+    lathe(part, body, c, ax, [(0, -w), (r * 0.94, -w), (r, -w + 0.05), (r, w - 0.05), (r * 0.94, w), (0, w)], segs=36, name='Drum')
+    for s in (-1, 1):
+        o = c + ax * s * w
+        lathe(part, face, o, ax * s, [(r * 0.97, -0.02), (r * 0.97, 0.03), (r * 0.9, 0.07), (r * 0.62, 0.07), (r * 0.6, 0.04),
+                                       (r * 0.5, 0.04), (r * 0.48, 0.1), (r * 0.36, 0.11), (0, 0.11)], segs=36, name='DrumCover')
+        lathe(part, body, o + ax * s * 0.1, ax * s, [(0, 0), (r * 0.26, 0), (r * 0.26, 0.03), (r * 0.22, 0.05), (0, 0.05)], segs=20, name='Boss')
+        bolt_ring(part, o + ax * s * 0.07, ax * s, r * 0.76, mat=face)
+        bolt_ring(part, o + ax * s * 0.11, ax * s, r * 0.42, mat=face, pitch=0.09)
 
 
 def rung(part, p, along, out, w=0.3, d=0.1, r=0.016, mat='Metal'):

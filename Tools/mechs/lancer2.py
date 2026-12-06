@@ -56,10 +56,10 @@ def leg(s):
 
     # ---------------- THIGH ----------------
     def thigh():
-        drum(T, (0, 0, ht), (1, 0, 0), 0.86, 1.2, bolts=12)
+        drum3(T, (0, 0, ht), (1, 0, 0), 0.86, 1.2)
         # armoured hub cap on the outer face
-        lathe(T, 'Secondary', (s * 0.6, 0, ht), (s, 0, 0), [(0.82, 0), (0.82, 0.1), (0.7, 0.2), (0.34, 0.2), (0.3, 0.12), (0, 0.12)], segs=32, name='HipCap')
-        bolt_ring(T, (s * 0.79, 0, ht), (s, 0, 0), 0.52, 8, 0.05)
+        lathe(T, 'Secondary', (s * 0.6, 0, ht), (s, 0, 0), [(0.82, 0), (0.82, 0.1), (0.72, 0.16), (0.3, 0.16), (0, 0.16)], segs=36, name='HipCap')
+        bolt_ring(T, (s * 0.79, 0, ht), (s, 0, 0), 0.62, mat='Secondary')
         # structural beam, tapering to the knee
         shell(T, 'Dark', [zring(ht - 0.2, oct(0.5, 0.55, 0.14), cy=-0.08), zring(-ht + 0.2, oct(0.44, 0.48, 0.12), cy=-0.05)], bevel=0.03, segs=1, name='Beam')
         # cuisse: one shaped front shell with a keel, swelling below the hip and tucking in above the knee
@@ -76,7 +76,7 @@ def leg(s):
         Mp = Mx((s * 0.82, 0, 0), (0, 0, 90))
         plate(T, 'Secondary', outline, 0.1, Mp, bevel=0.025, name='SidePlate')
         for a, b, n in (((0.68, 1.0), (0.68, -0.3), 5), ((-0.62, 1.05), (-0.62, 0.3), 3), ((-0.2, 1.4), (0.42, 1.4), 3)):
-            bolts(T, (s * 0.875, a[0], a[1]), (s * 0.875, b[0], b[1]), n, (s, 0, 0), 0.04)
+            bolts(T, (s * 0.875, a[0], a[1]), (s * 0.875, b[0], b[1]), None, (s, 0, 0), mat='Secondary')
         text(T, UNIT, face_matrix((s * 0.875, 0.2, 0.55), (s, 0, 0)), 0.5)
         chevrons(T, face_matrix((s * 0.875, 0.18, -0.6), (s, 0, 0)), 0.85, 0.18, n=5)
         # inner side: maintenance rungs up the frame (a person climbs these)
@@ -88,21 +88,21 @@ def leg(s):
         shell(T, 'Secondary', [rb(1.3, 0.54, -0.7), rb(0.9, 0.6, -0.92), rb(-0.1, 0.58, -0.92), rb(-ht + 1.45, 0.52, -0.8)], bevel=0.04, name='RearArmour')
         shell(T, 'Primary', [rb(0.75, 0.5, -1.0), rb(0.05, 0.48, -1.0)], bevel=0.03, name='RearArmourPad')
         chevrons(T, face_matrix((0, -0.9, -0.3), (0, -1, -0.2)), 0.5, 0.12, n=4)
-        bolts(T, (-0.22, -1.015, 0.62), (0.22, -1.015, 0.62), 3, (0, -1, 0), 0.04)
+        bolts(T, (-0.4, -0.93, 0.62), (0.4, -0.93, 0.62), None, (0, -1, 0), mat='Primary')
         # lines down the back
     in_space(T, Mt, thigh)
     R.frames[T] = frame_look(U((hip + knee) / 2), U(knee - hip), (0, 0, 1)); R.parents[T] = T
 
     # ---------------- KNEE (world aligned) ----------------
     def kneef():
-        drum(K, (0, 0, 0), (1, 0, 0), 0.66, 1.3, bolts=8)
+        drum3(K, (0, 0, 0), (1, 0, 0), 0.66, 1.3)
         def ks(w, yf, yb, pk):
             return [(0, yf + pk), (w * 0.55, yf), (w, yf - 0.4), (w, yb), (0, yb)]
         rings = [half(0.8, ks(0.44, 0.8, 0.45, 0.04)), half(0.25, ks(0.58, 1.0, 0.3, 0.26)), half(-0.4, ks(0.55, 0.95, 0.3, 0.16)), half(-0.76, ks(0.4, 0.8, 0.45, 0.02))]
         shell(K, 'Primary', rings, bevel=0.045, name='KneeGuard')
         light(K, Mx((0, 1.2, -0.08), (-6, 0, 0)), 0.26, 0.06)
         for xs in (-1, 1):
-            bolt(K, (xs * 0.5, 0.68, 0.0), (xs, 0.4, 0), 0.05)
+            bolts(K, (xs * 0.52, 0.5, 0.5), (xs * 0.52, 0.62, -0.5), None, (xs, 0.4, 0), mat='Primary')
     kneef()
     transform_new(K, 0, Matrix.Translation(knee))
     R.frames[K] = frame_identity(U(knee)); R.parents[K] = K
@@ -127,7 +127,6 @@ def leg(s):
         lame(0.78, -0.55, 0.6, 0.66, 0.82, 0.9, 'Secondary')
         lame(-0.3, -1.5, 0.52, 0.54, 0.74, 0.74, 'Primary')
         band(S_, Mx((s * 0.1, 0.975, 0.95), (4, 0, 0)), 0.3, 0.1)
-        text(S_, 'LNC-' + UNIT, Mx((-s * 0.3, 0.94, 1.02), (6, 0, 0)), 0.14, 'Accent')
         # calf armour: closed back, starting 1.45 m below the knee axis (see the thigh's rear armour)
         def cb(z, w, yb):
             return [(w, -0.2, z), (w, yb + 0.18, z), (w * 0.55, yb, z), (-w * 0.55, yb, z), (-w, yb + 0.18, z), (-w, -0.2, z)]
@@ -137,14 +136,14 @@ def leg(s):
         for xs in (-1, 1):
             plate(S_, 'Dark', [(-0.4, -hs + 0.75), (0.4, -hs + 0.75), (0.52, -hs + 0.1), (0.3, -hs - 0.42), (-0.3, -hs - 0.42), (-0.52, -hs + 0.1)], 0.16,
                   Mx((xs * 0.52, 0, 0), (0, 0, 90)), bevel=0.03, name='AnkleFork')
-            lathe(S_, 'Metal', (xs * 0.6, 0, -hs), (xs, 0, 0), [(0, 0), (0.2, 0), (0.2, 0.05), (0.12, 0.09), (0, 0.09)], segs=12, name='AnklePin')
+            lathe(S_, 'Dark', (xs * 0.6, 0, -hs), (xs, 0, 0), [(0, 0), (0.2, 0), (0.2, 0.03), (0.17, 0.04), (0, 0.04)], segs=16, name='AnklePin')
     in_space(S_, Ms, shin)
     R.frames[S_] = frame_look(U((knee + ank) / 2), U(ank - knee), (0, 0, 1)); R.parents[S_] = S_
 
     # ---------------- FOOT (at the ankle, yaw only) ----------------
     def foot():
         g = -ANKLE_Z
-        drum(F, (0, 0, 0), (1, 0, 0), 0.5, 0.84, bolts=6)
+        drum3(F, (0, 0, 0), (1, 0, 0), 0.5, 0.84)
         shell(F, 'Dark', [zring(g + 0.35, oct(0.62, 0.8, 0.2)), zring(-0.1, oct(0.4, 0.5, 0.14))], bevel=0.03, segs=1, name='AnkleBlock')
         # foot body: a low wedge chassis from heel to ball
         def fs(y, w, top):
@@ -168,12 +167,7 @@ def leg(s):
                   cuts=[slot((0, 0.62, 0), (0, 1, 0.2))])
             shell(F, 'Primary', [ts(0.72, 0.3, 0.5), ts(1.15, 0.26, 0.37), ts(1.36, 0.19, 0.26)], Mtoe, bevel=0.03, name='ToeCap')
             shell(F, 'Rubber', [ts(-0.05, 0.38, 0.11), ts(1.4, 0.26, 0.11)], Mtoe @ Mx((0, 0, -0.1)), bevel=0.02, segs=1, name='ToePad')
-            cyl(F, 'Metal', Mtoe @ Vector((0, 0.0, 0.3)), Mtoe.to_3x3() @ Vector((1, 0, 0)), 0.13, 0.86, segs=12, name='ToePin')
-            blockc(F, 'Dark', (0.2, 0.22, 0.16), Mx((i * 0.42, 0.5, g + 0.8)), ch=0.04, bevel=0.015, name='ToeRamBase')
-            blockc(F, 'Dark', (0.2, 0.2, 0.12), Mtoe @ Mx((0, 0.5, 0.47)), ch=0.04, bevel=0.015, name='ToeRamLug')
-            piston(F, Vector((i * 0.42, 0.52, g + 0.86)), Mtoe @ Vector((0, 0.5, 0.56)), 0.085)
-            shell(F, 'Primary', [[(i * 0.42 + x, 0.3, g + z) for x, z in ((0.2, 0.74), (0.2, 0.98), (0.1, 1.06), (-0.1, 1.06), (-0.2, 0.98), (-0.2, 0.74))],
-                                 [(i * 0.44 + x, 1.12, g + z) for x, z in ((0.19, 0.62), (0.19, 0.8), (0.1, 0.87), (-0.1, 0.87), (-0.19, 0.8), (-0.19, 0.62))]], bevel=0.025, name='ToeRamHood')
+            cyl(F, 'Dark', Mtoe @ Vector((0, 0.0, 0.3)), Mtoe.to_3x3() @ Vector((1, 0, 0)), 0.12, 0.8, ch=0.02, segs=14, name='ToePin')
         # heel: part of the foot body, not a separate digit
         shell(F, 'Rubber', [fs(-1.48, 0.5, g + 0.26), fs(-1.15, 0.68, g + 0.26), fs(-0.6, 0.78, g + 0.26), fs(1.03, 0.8, g + 0.26)], Mx((0, 0, -0.12)), bevel=0.02, segs=1, name='Sole')
         # bracket for the ankle ram
@@ -203,7 +197,7 @@ shell(P, 'Dark', [ps(-1.12, 1.0, -1.1, hz + 0.95, hz - 0.95), ps(-0.6, 1.05, -1.
                   ps(0.6, 1.05, -1.15, hz + 1.0, hz - 0.7), ps(1.12, 1.0, -1.1, hz + 0.95, hz - 0.95)], bevel=0.05, name='HipBlock')
 for s in (-1, 1):
     lathe(P, 'Secondary', (s * 1.1, 0, hz), (s, 0, 0), [(0, 0), (1.02, 0), (1.02, 0.14), (0.94, 0.24), (0, 0.24)], segs=36, name='HipHousing')
-    bolt_ring(P, (s * 1.33, 0, hz), (s, 0, 0), 0.98, 14, 0.04)
+    bolt_ring(P, (s * 1.33, 0, hz), (s, 0, 0), 0.96, mat='Secondary')
 # front apron: a pointed shield with a centre keel
 ap = [[(-0.95, 1.06, hz + 0.85), (0, 1.3, hz + 0.95), (0.95, 1.06, hz + 0.85), (0.95, 0.9, hz + 0.85), (0, 0.9, hz + 0.95), (-0.95, 0.9, hz + 0.85)],
       [(-1.0, 1.2, hz + 0.25), (0, 1.62, hz + 0.3), (1.0, 1.2, hz + 0.25), (1.0, 0.9, hz + 0.25), (0, 0.9, hz + 0.3), (-1.0, 0.9, hz + 0.25)],
@@ -225,7 +219,7 @@ rr = 1.42
 rz = hz + 1.0
 lathe(P, 'Dark', (0, 0, rz), (0, 0, 1), [(0, 0), (rr * 1.04, 0), (rr * 1.04, 0.1), (rr, 0.16), (rr, 0.3), (rr * 0.9, 0.34), (0, 0.34)], segs=48, name='RingBase')
 gear(P, (0, 0, rz + 0.42), (0, 0, 1), rr * 0.86, 0.14, teeth=44, mat='Metal')
-bolt_ring(P, (0, 0, rz + 0.1), (0, 0, 1), rr * 0.98, 20, 0.035)
+bolt_ring(P, (0, 0, rz + 0.1), (0, 0, 1), rr * 0.99)
 R.rigid('Hull', (0, 0, STAND), 'Root')
 ring_top = rz + 0.5
 
@@ -237,7 +231,7 @@ T = 'Torso'
 lathe(T, 'Metal', (0, 0, ring_top), (0, 0, 1), [(0, 0), (1.34, 0), (1.4, 0.05), (1.4, 0.2), (1.3, 0.26), (0, 0.26)], segs=44, name='RingTop')
 shell(T, 'Secondary', [zring(ring_top + 0.24, oct(1.38, 1.3, 0.5)), zring(ring_top + 0.62, oct(1.46, 1.36, 0.52)), zring(ring_top + 1.25, oct(1.22, 1.18, 0.44), cy=0.05)],
       bevel=0.05, name='WaistCollar', cuts=[slot((0, 0, ring_top + 0.62), (0, 0, 1)), slot((0, 0, 0), (1, 1, 0)), slot((0, 0, 0), (1, -1, 0))])
-bolt_ring(T, (0, 0, ring_top + 0.26), (0, 0, 1), 1.34, 16, 0.035, phase=0.5)
+bolt_ring(T, (0, 0, ring_top + 0.26), (0, 0, 1), 1.34, mat='Secondary')
 # core frame behind the armour
 shell(T, 'Dark', [zring(9.9, oct(1.2, 1.0, 0.35), cy=-0.1), zring(11.2, oct(1.55, 1.25, 0.45), cy=-0.1), zring(12.5, oct(1.5, 1.2, 0.45), cy=-0.15), zring(12.85, oct(1.1, 0.9, 0.35), cy=-0.1)],
       bevel=0.04, segs=1, name='Core')
@@ -256,8 +250,6 @@ shell(T, 'Primary', prow, bevel=0.04, name='Prow',
 for s in (-1, 1):
     light(T, Mx((s * 0.84, 1.8, 10.98), (0, 0, -s * 36)), 0.42, 0.07)
     lifting_eye(T, (s * 1.25, -0.3, 12.5), (0, 0, 1), 0.8)
-text(T, 'LANCER', Mx((0.0, 0, 0)) @ face_matrix((1.3, 0.98, 10.6), (0.66, 0.75, 0.0)), 0.26)
-text(T, UNIT, face_matrix((-1.26, 1.06, 10.6), (-0.66, 0.75, 0.0)), 0.4)
 band(T, face_matrix((0, 1.6, 12.18), (0, 0.42, 0.9), (0, 1, 0)), 0.14, 0.9)
 # belly: keel fairing under the prow down to the waist collar
 def bl(y, w, zt, zb):
@@ -274,7 +266,7 @@ for s in (-1, 1):
     shell(T, 'Dark', [xring(s * 1.0, oct(0.3, 0.36, 0.08), -0.5, 10.32), xring(s * 2.02, oct(0.2, 0.22, 0.06), -0.56, 10.18)], bevel=0.025, name='ShBracket')
     for xs in (-1, 1):
         plate(T, 'Dark', [(-0.4, 10.34), (-0.72, 10.34), (-0.8, 10.12), (-0.6, 9.98), (-0.4, 10.06)], 0.06, Mx((s * 2.2 + xs * 0.14, 0, 0), (0, 0, 90)), bevel=0.015, name='ShClevis')
-    cyl(T, 'Metal', (s * 2.2, -0.6, 10.15), (1, 0, 0), 0.06, 0.42, ch=0.01, segs=10, name='ShPin')
+    cyl(T, 'Dark', (s * 2.2, -0.6, 10.15), (1, 0, 0), 0.06, 0.4, ch=0.01, segs=10, name='ShPin')
     def shr(z, yb):
         return [(s * x, y, z) for x, y in ((1.95, -0.35), (1.95, yb + 0.1), (2.05, yb), (2.36, yb), (2.46, yb + 0.1), (2.46, -0.35),
                                            (2.39, -0.35), (2.39, yb + 0.13), (2.33, yb + 0.07), (2.08, yb + 0.07), (2.02, yb + 0.13), (2.02, -0.35))]
@@ -350,7 +342,7 @@ for s in (-1, 1):
 # reactor hatch on the back face
 hb = face_matrix((0, -2.38, 11.2), (0, -1, 0.45))
 lathe(T, 'Dark', hb.translation, hb.to_3x3() @ Vector((0, 1, 0)), [(0, -0.1), (0.5, -0.1), (0.5, 0.06), (0.42, 0.1), (0.2, 0.1), (0.16, 0.14), (0, 0.14)], segs=24, name='Hatch')
-bolt_ring(T, hb.translation + hb.to_3x3() @ Vector((0, 0.06, 0)), hb.to_3x3() @ Vector((0, 1, 0)), 0.46, 10, 0.03)
+bolt_ring(T, hb.translation + hb.to_3x3() @ Vector((0, 0.06, 0)), hb.to_3x3() @ Vector((0, 1, 0)), 0.44)
 chevrons(T, face_matrix((0, -2.37, 10.52), (0, -1, -0.75)), 0.8, 0.12, n=5)
 for s in (-1, 1):
     cable(T, [(s * 0.5, -0.95, 12.62), (s * 0.62, -1.3, 12.68), (s * 0.7, -1.62, 12.6)], 0.05)
@@ -364,7 +356,7 @@ for s, nm in ((-1, 'ChestL'), (1, 'ChestR')):
     outline = [(-0.9, 0.62), (0.2, 0.74), (0.86, 0.3), (0.86, -0.5), (0.3, -0.92), (-0.6, -0.86), (-0.9, -0.4)]
     plate(nm, 'Primary', outline, 0.12, Mc, bevel=0.03, name='Cheek', holes=[])
     for a, b, k in (((-0.78, 0.5), (0.1, 0.6), 3), ((0.74, 0.2), (0.74, -0.4), 3), ((-0.78, -0.3), (-0.5, -0.74), 2)):
-        bolts(nm, Mc @ Vector((a[0], 0.06, a[1])), Mc @ Vector((b[0], 0.06, b[1])), k, n, 0.04)
+        bolts(nm, Mc @ Vector((a[0], 0.06, a[1])), Mc @ Vector((b[0], 0.06, b[1])), None, n, mat='Primary')
     band(nm, Mc @ Mx((0.0, 0.065, -0.15)), 1.2, 0.12)
     R.rigid(nm, c, 'Upper')
 
@@ -374,7 +366,7 @@ for s, nm in ((-1, 'ChestL'), (1, 'ChestR')):
 A = 'Arms'
 for s in (-1, 1):
     sh, el, m = V((s * 2.55, 0.1, 11.6)), V((s * 2.7, 0.3, 9.95)), V((s * 2.75, 1.4, 9.45))
-    drum(A, sh, (1, 0, 0), 0.82, 0.9, bolts=10)
+    drum3(A, sh, (1, 0, 0), 0.82, 0.9)
     lathe(A, 'Secondary', sh + Vector((s * 0.45, 0, 0)), (s, 0, 0), [(0.8, 0), (0.8, 0.08), (0.62, 0.18), (0.3, 0.18), (0.26, 0.1), (0, 0.1)], segs=28, name='ShoulderCap')
     # upper arm: boxed strut with a shaped outer shell
     up = (sh - el).normalized()
@@ -384,7 +376,7 @@ for s in (-1, 1):
     shell(A, 'Primary', [zring(-ln / 2 + 0.5, sym([(0, 0.6), (0.3, 0.52), (0.5, 0.2), (0.5, -0.1), (0, -0.1)])), zring(ln / 2 - 0.55, sym([(0, 0.7), (0.36, 0.6), (0.56, 0.24), (0.56, -0.1), (0, -0.1)]))],
           Mu, bevel=0.035, name='ArmGuard', cuts=[slot((0, 0, 0.05), (0, 0.3, 1))])
     piston(A, sh + Vector((0, -0.6, -0.35)), el + Vector((0, -0.52, 0.3)), 0.11)
-    drum(A, el, (1, 0, 0), 0.6, 0.92, bolts=8)
+    drum3(A, el, (1, 0, 0), 0.6, 0.92)
     # forearm: an octagonal gauntlet tapering to the weapon cradle
     def gs(y, w, h, cz=0.0):
         pts = [(w, h * 0.45), (w * 0.55, h), (-w * 0.55, h), (-w, h * 0.45), (-w, -h * 0.5), (-w * 0.5, -h), (w * 0.5, -h), (w, -h * 0.5)]
@@ -396,12 +388,12 @@ for s in (-1, 1):
     shell(A, 'Primary', [[(el.x + x, y0 + 0.3, m.z + z) for x, z in ((0.42, 0.7), (0, 0.92), (-0.42, 0.7), (-0.42, 0.55), (0.42, 0.55))],
                          [(el.x + x, y1 - 0.15, m.z + z) for x, z in ((0.36, 0.66), (0, 0.84), (-0.36, 0.66), (-0.36, 0.5), (0.36, 0.5))]], bevel=0.03, name='GauntletRidge')
     lathe(A, 'Dark', m + Vector((0, -0.34, 0)), (0, 1, 0), [(0.42, 0), (0.78, 0), (0.82, 0.06), (0.82, 0.34), (0.74, 0.4), (0.42, 0.4)], segs=32, name='Cradle')
-    bolt_ring(A, m + Vector((0, 0.05, 0)), (0, 1, 0), 0.68, 8, 0.035)
+    bolt_ring(A, m + Vector((0, 0.05, 0)), (0, 1, 0), 0.66)
     band(A, Mx((el.x + s * 0.725, y1 - 0.4, m.z + 0.02), (0, 0, -s * 90)), 0.1, 0.5)
     cable(A, [sh + Vector((-s * 0.3, -0.5, -0.3)), el + Vector((-s * 0.42, -0.55, 0.25)), el + Vector((-s * 0.4, -0.2, -0.5))], 0.06)
     for xs in (-1, 1):
         plate(A, 'Dark', [(-0.35, 11.95), (-0.86, 11.6), (-1.02, 11.36), (-0.92, 11.18), (-0.3, 11.05)], 0.06, Mx((s * 2.2 + xs * 0.14, 0, 0), (0, 0, 90)), bevel=0.015, name='ShHorn')
-    cyl(A, 'Metal', (s * 2.2, -0.85, 11.35), (1, 0, 0), 0.06, 0.42, ch=0.01, segs=10, name='ShHornPin')
+    cyl(A, 'Dark', (s * 2.2, -0.85, 11.35), (1, 0, 0), 0.06, 0.4, ch=0.01, segs=10, name='ShHornPin')
     R.anchor('Mount' + ('L' if s < 0 else 'R'), m, 'Arms')
 R.rigid('Arms', ARMS, 'Arms')
 shoulder_rams(R, [((s * 2.2, -0.6, 10.15), (s * 2.2, -0.85, 11.35)) for s in (-1, 1)], k=0.7)
@@ -420,9 +412,8 @@ for s, nm in ((-1, 'PauldronL'), (1, 'PauldronR')):
     outline = [(-1.5, 0.12), (1.1, 0.12), (1.25, -0.2), (0.95, -0.72), (-0.6, -0.8), (-1.6, -0.4)]
     Ms_ = Mx(c + Vector((s * 0.92, -0.1, -0.1)), (7, 0, s * 90))
     plate(nm, 'Secondary', outline, 0.12, Ms_, bevel=0.03, name='Skirt')
-    text(nm, 'LANCER', Ms_ @ Mx((-0.1, -0.065, -0.3), (0, 0, 180)), 0.26)
     band(nm, Ms_ @ Mx((-0.15, -0.065, -0.58)), 1.9, 0.08)
-    bolts(nm, Ms_ @ Vector((-1.3, -0.065, 0.0)), Ms_ @ Vector((1.0, -0.065, 0.0)), 6, Ms_.to_3x3() @ Vector((0, -1, 0)), 0.04)
+    bolts(nm, Ms_ @ Vector((-1.3, -0.065, 0.0)), Ms_ @ Vector((1.0, -0.065, 0.0)), None, Ms_.to_3x3() @ Vector((0, -1, 0)), mat='Secondary')
     R.rigid(nm, c, 'Upper')
 
 # =====================================================================================

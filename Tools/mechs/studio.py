@@ -56,31 +56,78 @@ for ob in sc.objects:
         m.weight = 100
         m.mode = 'FACE_AREA'
 
-# Paint: slight grime and edge wear, close to the game's weathered shader
-for mname in ('Primary', 'Secondary', 'Accent', 'Dark'):
+# Paint: per-panel tone variation, grime in recesses, rain streaks, chipped edges showing bare steel
+def weather(mname, chips=True):
     mat = bpy.data.materials[mname]
     nt = mat.node_tree
     bsdf = nt.nodes.get('Principled BSDF')
     col = tuple(bsdf.inputs['Base Color'].default_value)
-    noise = nt.nodes.new('ShaderNodeTexNoise'); noise.inputs['Scale'].default_value = 1.6; noise.inputs['Detail'].default_value = 9
-    geo = nt.nodes.new('ShaderNodeNewGeometry')
-    ao = nt.nodes.new('ShaderNodeAmbientOcclusion'); ao.inputs['Distance'].default_value = 0.6; ao.samples = 4
-    mix = nt.nodes.new('ShaderNodeMix'); mix.data_type = 'RGBA'
-    ramp = nt.nodes.new('ShaderNodeValToRGB')
-    ramp.color_ramp.elements[0].position = 0.35; ramp.color_ramp.elements[1].position = 0.75
-    nt.links.new(geo.outputs['Position'], noise.inputs['Vector'])
-    nt.links.new(noise.outputs['Fac'], ramp.inputs['Fac'])
-    mix.inputs['A'].default_value = (col[0] * 0.72, col[1] * 0.7, col[2] * 0.68, 1)
-    mix.inputs['B'].default_value = col
-    nt.links.new(ramp.outputs['Color'], mix.inputs['Factor'])
-    mul = nt.nodes.new('ShaderNodeMix'); mul.data_type = 'RGBA'; mul.blend_type = 'MULTIPLY'; mul.inputs['Factor'].default_value = 0.85
-    nt.links.new(mix.outputs['Result'], mul.inputs['A'])
-    nt.links.new(ao.outputs['Color'], mul.inputs['B'])
-    nt.links.new(mul.outputs['Result'], bsdf.inputs['Base Color'])
-    rr = nt.nodes.new('ShaderNodeMapRange'); rr.inputs['To Min'].default_value = bsdf.inputs['Roughness'].default_value - 0.1
-    rr.inputs['To Max'].default_value = bsdf.inputs['Roughness'].default_value + 0.15
-    nt.links.new(noise.outputs['Fac'], rr.inputs['Value'])
-    nt.links.new(rr.outputs['Result'], bsdf.inputs['Roughness'])
+    rough = bsdf.inputs['Roughness'].default_value
+    N = nt.nodes.new; L = nt.links.new
+    geo = N('ShaderNodeNewGeometry'); oi = N('ShaderNodeObjectInfo')
+    # per-panel tone: each plate a slightly different batch of paint
+    tone = N('ShaderNodeMapRange'); tone.inputs['To Min'].default_value = 0.88; tone.inputs['To Max'].default_value = 1.08
+    L(oi.outputs['Random'], tone.inputs['Value'])
+    base = N('ShaderNodeMix'); base.data_type = 'RGBA'; base.blend_type = 'MULTIPLY'; base.inputs['Factor'].default_value = 1.0
+    base.inputs['A'].default_value = col
+    comb = N('ShaderNodeCombineColor'); L(tone.outputs['Result'], comb.inputs[0]); L(tone.outputs['Result'], comb.inputs[1]); L(tone.outputs['Result'], comb.inputs[2])
+    L(comb.outputs['Color'], base.inputs['B'])
+    # mottled fading
+    n1 = N('ShaderNodeTexNoise'); n1.inputs['Scale'].default_value = 0.6; n1.inputs['Detail'].default_value = 4
+    L(geo.outputs['Position'], n1.inputs['Vector'])
+    r1 = N('ShaderNodeMapRange'); r1.inputs['To Min'].default_value = 0.92; r1.inputs['To Max'].default_value = 1.04
+    L(n1.outputs['Fac'], r1.inputs['Value'])
+    m1 = N('ShaderNodeMix'); m1.data_type = 'RGBA'; m1.blend_type = 'MULTIPLY'; m1.inputs['Factor'].default_value = 1.0
+    L(base.outputs['Result'], m1.inputs['A']); c1 = N('ShaderNodeCombineColor')
+    for i in range(3): L(r1.outputs['Result'], c1.inputs[i])
+    L(c1.outputs['Color'], m1.inputs['B'])
+    # rain streaks: noise stretched vertically
+    mp = N('ShaderNodeMapping'); mp.inputs['Scale'].default_value = (14.0, 14.0, 0.5)
+    L(geo.outputs['Position'], mp.inputs['Vector'])
+    n2 = N('ShaderNodeTexNoise'); n2.inputs['Scale'].default_value = 3.0; n2.inputs['Detail'].default_value = 2
+    L(mp.outputs['Vector'], n2.inputs['Vector'])
+    r2 = N('ShaderNodeMapRange'); r2.inputs['From Min'].default_value = 0.55; r2.inputs['From Max'].default_value = 0.8
+    r2.inputs['To Min'].default_value = 1.0; r2.inputs['To Max'].default_value = 0.84
+    L(n2.outputs['Fac'], r2.inputs['Value'])
+    m2 = N('ShaderNodeMix'); m2.data_type = 'RGBA'; m2.blend_type = 'MULTIPLY'; m2.inputs['Factor'].default_value = 1.0
+    L(m1.outputs['Result'], m2.inputs['A']); c2 = N('ShaderNodeCombineColor')
+    for i in range(3): L(r2.outputs['Result'], c2.inputs[i])
+    L(c2.outputs['Color'], m2.inputs['B'])
+    # grime in recesses
+    ao = N('ShaderNodeAmbientOcclusion'); ao.inputs['Distance'].default_value = 0.5; ao.samples = 8
+    m3 = N('ShaderNodeMix'); m3.data_type = 'RGBA'; m3.blend_type = 'MULTIPLY'; m3.inputs['Factor'].default_value = 0.9
+    L(m2.outputs['Result'], m3.inputs['A']); L(ao.outputs['Color'], m3.inputs['B'])
+    out_col = m3.outputs['Result']
+    rough_out = None
+    if chips:
+        # chipped edges: rounded-edge normal differs from the true normal near edges
+        bev = N('ShaderNodeBevel'); bev.inputs['Radius'].default_value = 0.035; bev.samples = 8
+        dp = N('ShaderNodeVectorMath'); dp.operation = 'DOT_PRODUCT'
+        L(bev.outputs['Normal'], dp.inputs[0]); L(geo.outputs['Normal'], dp.inputs[1])
+        edge = N('ShaderNodeMapRange'); edge.inputs['From Min'].default_value = 0.995; edge.inputs['From Max'].default_value = 0.93
+        L(dp.outputs['Value'], edge.inputs['Value'])
+        n3 = N('ShaderNodeTexNoise'); n3.inputs['Scale'].default_value = 14.0; n3.inputs['Detail'].default_value = 10; n3.inputs['Roughness'].default_value = 0.7
+        L(geo.outputs['Position'], n3.inputs['Vector'])
+        mul = N('ShaderNodeMath'); mul.operation = 'MULTIPLY'
+        L(edge.outputs['Result'], mul.inputs[0]); L(n3.outputs['Fac'], mul.inputs[1])
+        th = N('ShaderNodeMapRange'); th.inputs['From Min'].default_value = 0.42; th.inputs['From Max'].default_value = 0.5
+        L(mul.outputs['Value'], th.inputs['Value'])
+        mc = N('ShaderNodeMix'); mc.data_type = 'RGBA'
+        L(th.outputs['Result'], mc.inputs['Factor']); L(out_col, mc.inputs['A']); mc.inputs['B'].default_value = (0.32, 0.31, 0.3, 1)
+        out_col = mc.outputs['Result']
+        L(th.outputs['Result'], bsdf.inputs['Metallic']) if mname != 'Dark' else None
+        rr = N('ShaderNodeMapRange'); rr.inputs['To Min'].default_value = rough; rr.inputs['To Max'].default_value = 0.35
+        L(th.outputs['Result'], rr.inputs['Value']); rough_out = rr.outputs['Result']
+    L(out_col, bsdf.inputs['Base Color'])
+    if rough_out is not None:
+        L(rough_out, bsdf.inputs['Roughness'])
+    bsdf.inputs['Specular IOR Level'].default_value = 0.35
+
+
+bpy.data.materials['Dark'].node_tree.nodes.get('Principled BSDF').inputs['Base Color'].default_value = (0.075, 0.078, 0.085, 1)
+for mname in ('Primary', 'Secondary', 'Accent'):
+    weather(mname, chips=True)
+weather('Dark', chips=False)
 
 sc.render.engine = 'CYCLES'
 sc.cycles.device = 'CPU'

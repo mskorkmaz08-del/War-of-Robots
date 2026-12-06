@@ -19,6 +19,7 @@ gait and weapon mounts are unchanged.
 import sys, os, math
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from mechlib import reset
+import mechlib as ml
 from mathutils import Vector, Matrix
 from hardsurf import *
 from parts import live_ram, gear, shoulder_rams, jet, in_space
@@ -435,6 +436,18 @@ R.anchor('Smoke', (0, -1.0, 11.3), 'Upper')
 
 for s in (-1, 1):
     leg(s)
+
+# =====================================================================================
+# DETAIL PASS: appliqué armour, split panels, latches, vents and hatches on every big plate
+# =====================================================================================
+ARMOUR = ('Cuisse', 'SidePlate', 'KneeGuard', 'Lame', 'CalfArmour', 'RearArmour', 'FootBody', 'Instep', 'Apron', 'RearCover', 'WaistCollar',
+          'Prow', 'Belly', 'CollarGuard', 'Head', 'Pack', 'Cheek', 'ArmGuard', 'Gauntlet', 'Fin', 'Skirt', 'HipHousing')
+for k, part in enumerate(list(ml.PARTS.keys())):
+    if part.startswith(('Ram',)):
+        continue
+    dress_part(part, ARMOUR, seed=k + 3, min_area=0.22)
+    dress_part(part, ('Prow', 'Belly', 'Head', 'Pack'), seed=k + 40, min_area=0.08, max_area=0.22, height=(0.025, 0.04), greeble=0.3)
+    dress_mech_part(part, seed=k + 7)
 
 R.extra.update({'thigh': THIGH, 'shin': SHIN, 'ankle': ANKLE_Z, 'footOut': FOOT_OUT, 'upper': list(U(UPPER)), 'arms': list(U(ARMS))})
 if __name__ == '__main__':

@@ -311,7 +311,14 @@ def drum3(part, centre, axis, r, width, body='Dark', face='Secondary'):
     """
     c = V(centre); ax = V(axis).normalized()
     w = width / 2
-    lathe(part, body, c, ax, [(0, -w), (r * 0.94, -w), (r, -w + 0.05), (r, w - 0.05), (r * 0.94, w), (0, w)], segs=36, name='Drum')
+    # machined drum: raised bearing bands at each end, a grooved seal belt in the middle
+    b = min(0.16, width * 0.14); g = 0.025
+    prof = [(0, -w), (r * 0.94, -w), (r, -w + 0.04), (r, -w + b), (r - g, -w + b + 0.02)]
+    mids = [-0.12, -0.06, 0.0, 0.06, 0.12] if width > 0.8 else [-0.05, 0.05]
+    for z in mids:
+        prof += [(r - g, z - 0.018), (r - g * 0.3, z - 0.008), (r - g * 0.3, z + 0.008), (r - g, z + 0.018)]
+    prof += [(r - g, w - b - 0.02), (r, w - b), (r, w - 0.04), (r * 0.94, w), (0, w)]
+    lathe(part, body, c, ax, prof, segs=36, name='Drum')
     for s in (-1, 1):
         o = c + ax * s * w
         lathe(part, face, o, ax * s, [(r * 0.97, -0.02), (r * 0.97, 0.03), (r * 0.9, 0.07), (r * 0.62, 0.07), (r * 0.6, 0.04),
@@ -441,3 +448,174 @@ def face_matrix(p, n, up=(0, 0, 1)):
         M[r][0], M[r][1], M[r][2] = x[r], y[r], z[r]
     M.translation = V(p)
     return M
+
+
+# ---------------------------------------------------------------------------
+# Detail pass ("dressing"): what stops a big machine reading as a toy.
+# Real armour is never one smooth plate: it is a base hull with bolted appliqué
+# plates, split panels, access hatches, latches and small vents on top of it.
+# dress() walks the big faces of finished pieces and builds that layer.
+# ---------------------------------------------------------------------------
+import random
+
+
+def _face_axes(f):
+    n = f.normal.copy()
+    # longest edge as the face's main direction
+    best = max(f.edges, key=lambda e: e.calc_length())
+    u = (best.verts[1].co - best.verts[0].co)
+    u = (u - n * u.dot(n)).normalized()
+    v = n.cross(u)
+    return n, u, v
+
+
+def _slab_from_face(bm_src_face, margin, height, bevel=0.012):
+    """New bmesh: the face shrunk by margin and extruded `height` along its normal (an appliqué plate)."""
+    bm = bmesh.new()
+    vs = [bm.verts.new(v.co.copy()) for v in bm_src_face.verts]
+    try:
+        f = bm.faces.new(vs)
+    except ValueError:
+        bm.free(); return None
+    f.normal_update()
+    if f.normal.dot(bm_src_face.normal) < 0:
+        f.normal_flip()
+    r = bmesh.ops.inset_individual(bm, faces=[f], thickness=margin, depth=0.0, use_even_offset=True)
+    # keep only the inner face
+    junk = [g for g in bm.faces if g is not f]
+    bmesh.ops.delete(bm, geom=junk, context='FACES_ONLY')
+    bmesh.ops.delete(bm, geom=[v for v in bm.verts if not v.link_faces], context='VERTS')
+    bm.faces.ensure_lookup_table()
+    if len(bm.faces) != 1 or bm.faces[0].calc_area() < 0.02:
+        bm.free(); return None
+    f = bm.faces[0]
+    n = f.normal.copy()
+    ex = bmesh.ops.extrude_face_region(bm, geom=[f])
+    top = [g for g in ex['geom'] if isinstance(g, bmesh.types.BMVert)]
+    bmesh.ops.translate(bm, vec=n * height, verts=top)
+    bmesh.ops.recalc_face_normals(bm, faces=list(bm.faces))
+    if bevel > 0:
+        _bevel(bm, bevel, 1, 20.0)
+    return bm
+
+
+def _cut_half(bm, p, n):
+    """Keep the part of bm on the -n side of the plane through p and cap the cut."""
+    geom = list(bm.verts) + list(bm.edges) + list(bm.faces)
+    r = bmesh.ops.bisect_plane(bm, geom=geom, plane_co=p, plane_no=n, clear_outer=True)
+    edges = [e for e in r['geom_cut'] if isinstance(e, bmesh.types.BMEdge)]
+    if edges:
+        try:
+            bmesh.ops.holes_fill(bm, edges=edges, sides=0)
+        except Exception:
+            pass
+    bmesh.ops.recalc_face_normals(bm, faces=list(bm.faces))
+
+
+def dress(ob, part, seed=0, min_area=0.35, mats=('Primary', 'Secondary'), height=(0.035, 0.06), split_area=1.4, greeble=0.45, max_area=1e9):
+    """Add appliqué plates, split panels, latches and small vents on the big faces of ob (world space)."""
+    rng = random.Random(seed)
+    me = ob.data
+    bm = bmesh.new(); bm.from_mesh(me)
+    bm.transform(ob.matrix_world)
+    bm.normal_update()
+    out = []
+    names = [m.name for m in me.materials]
+    for f in list(bm.faces):
+        if f.material_index >= len(names) or names[f.material_index] not in mats:
+            continue
+        a = f.calc_area()
+        if a < min_area or a >= max_area or len(f.verts) > 24:
+            continue
+        mat = names[f.material_index]
+        n, u, v = _face_axes(f)
+        c = f.calc_center_median()
+        span = math.sqrt(a)
+        margin = max(0.06, min(0.16, span * 0.09))
+        h = rng.uniform(*height)
+        sb = _slab_from_face(f, margin, h)
+        if sb is None:
+            continue
+        pieces = [sb]
+        if a > split_area:
+            # split into two plates with a gap, across the face's main direction
+            gap = 0.035
+            off = rng.uniform(-0.18, 0.18) * span
+            b2 = sb.copy()
+            _cut_half(sb, c + u * (off - gap), u)
+            _cut_half(b2, c + u * (off + gap), -u)
+            pieces = [sb, b2]
+        for i, pb in enumerate(pieces):
+            pm = mat if rng.random() > 0.22 else ('Secondary' if mat == 'Primary' else 'Primary')
+            o = _finish('Applique', pb, [pm], part)
+            out.append(o)
+        top = c + n * h
+        # greeble: a latch pair, a small vent, or a hatch with a grab handle
+        if rng.random() < greeble and span > 0.7:
+            kind = rng.random()
+            p0 = top + u * rng.uniform(-0.25, 0.25) * span + v * rng.uniform(-0.2, 0.2) * span
+            Mf = face_matrix(p0, n, u)
+            if kind < 0.4:
+                for d in (-0.16, 0.16):
+                    armour(part, 'Dark', boxpts((0.1, 0.05, 0.2), ch=0.02), Mf @ Mx((d, 0.02, 0)), bevel=0.008, seams=False, groove=None, name='Latch')
+            elif kind < 0.75:
+                armour(part, 'Dark', boxpts((0.46, 0.04, 0.3), ch=0.03), Mf @ Mx((0, 0.015, 0)), bevel=0.008, seams=False, groove=None, name='VentFrame')
+                for k in range(5):
+                    armour(part, 'Black', boxpts((0.4, 0.03, 0.025)), Mf @ Mx((0, 0.03, -0.11 + k * 0.055), (30, 0, 0)), bevel=0, seams=False, groove=None, name='VentSlat')
+            else:
+                armour(part, mat, boxpts((0.5, 0.03, 0.4), ch=0.04), Mf @ Mx((0, 0.012, 0)), bevel=0.01, seams=False, groove=None, name='Hatch')
+                rung(part, Mf @ Vector((0, 0.03, 0.12)), Mf.to_3x3() @ Vector((1, 0, 0)), n, w=0.2, d=0.06, r=0.012)
+    bm.free()
+    return out
+
+
+def dress_part(part, names, seed=1, **kw):
+    """Dress every object of `part` whose name starts with one of `names`."""
+    obs = [o for o in ml.PARTS.get(part, []) if any(o.name.startswith(n) for n in names)]
+    for i, o in enumerate(obs):
+        dress(o, part, seed=seed * 1000 + i, **kw)
+
+
+def dress_mech(ob, part, seed=0, min_area=0.25, max_items=6):
+    """Fill big dark (structural) faces with visible mechanics: frame ribs and steel hydraulic lines."""
+    rng = random.Random(seed)
+    me = ob.data
+    names = [m.name for m in me.materials]
+    bm = bmesh.new(); bm.from_mesh(me); bm.transform(ob.matrix_world); bm.normal_update()
+    faces = [f for f in bm.faces if f.material_index < len(names) and names[f.material_index] in ('Dark',)
+             and f.calc_area() >= min_area and len(f.verts) <= 24]
+    faces.sort(key=lambda f: -f.calc_area())
+    for f in faces[:max_items]:
+        n, u, v = _face_axes(f)
+        c = f.calc_center_median()
+        pu = [(x.co - c).dot(u) for x in f.verts]; pv = [(x.co - c).dot(v) for x in f.verts]
+        u0, u1, v0, v1 = min(pu), max(pu), min(pv), max(pv)
+        lu, lv = u1 - u0, v1 - v0
+        if lu < 0.4 or lv < 0.3 or f.calc_area() < 0.72 * lu * lv:
+            continue
+        cu, cv = (u0 + u1) / 2, (v0 + v1) / 2
+        base = c + u * cu + v * cv
+        # frame ribs across the face
+        nr = max(2, min(6, int(lu / 0.45)))
+        hgt = rng.uniform(0.06, 0.1)
+        for k in range(nr):
+            t = (k + 0.5) / nr - 0.5
+            Mf = face_matrix(base + u * t * lu * 0.85, n, v)
+            armour(part, 'Dark', boxpts((0.07, hgt * 2, lv * 0.8), ch=0.015), Mf, bevel=0.006, seams=False, groove=None, name='Rib')
+        # steel hydraulic lines along the face, sitting on the ribs
+        nl = rng.choice((1, 2, 2, 3))
+        for j in range(nl):
+            off = (j - (nl - 1) / 2) * 0.11 + rng.uniform(-0.15, 0.15) * lv
+            p0 = base + v * off + n * (hgt + 0.04) - u * lu * 0.42
+            p1 = base + v * off + n * (hgt + 0.04) + u * lu * 0.42
+            tube(part, 'Metal', [p0, p1], 0.03, segs=7, name='Line')
+        if rng.random() < 0.5 and lv > 0.5:
+            Mf = face_matrix(base + u * rng.uniform(-0.3, 0.3) * lu + v * rng.uniform(-0.2, 0.2) * lv, n, v)
+            armour(part, 'Secondary', boxpts((0.34, 0.36, 0.26), ch=0.03), Mf, bevel=0.01, seams=False, groove=None, name='Junction')
+    bm.free()
+
+
+def dress_mech_part(part, seed=1, **kw):
+    obs = [o for o in ml.PARTS.get(part, []) if o.type == 'MESH' and o.name.split('.')[0] not in ('Rib', 'Line', 'Junction', 'Bolt', 'Applique')]
+    for i, o in enumerate(obs):
+        dress_mech(o, part, seed=seed * 977 + i, **kw)

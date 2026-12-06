@@ -290,9 +290,10 @@ namespace RobotArena
             // Frame the robot on the left of the screen; the info panel sits on the right.
             float d = info.previewDistance;
             Vector3 focus = Spot + Vector3.up * info.previewHeight;
-            if (centred) d *= 1.25f;
+            // Centred (the hangar home screen): close and from below, so the machine towers over the viewer.
+            if (centred) d *= 0.8f;
             Vector3 side = centred ? Vector3.zero : Vector3.right * d * 0.3f;
-            Vector3 camPos = focus + side + new Vector3(0f, d * 0.12f, -d);
+            Vector3 camPos = focus + side + new Vector3(0f, centred ? -d * 0.16f : d * 0.12f, -d);
             cam.transform.position = Vector3.Lerp(cam.transform.position, camPos, 1f - Mathf.Exp(-6f * dt));
             Quaternion look = Quaternion.LookRotation(focus + side - cam.transform.position);
             cam.transform.rotation = Quaternion.Slerp(cam.transform.rotation, look, 1f - Mathf.Exp(-8f * dt));

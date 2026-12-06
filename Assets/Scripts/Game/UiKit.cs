@@ -5,28 +5,30 @@ using UnityEngine.UI;
 namespace RobotArena
 {
     /// <summary>
-    /// Shared look for every screen: a dark gunmetal "military HUD" style with cut-corner
-    /// panels and buttons, amber accents, crisp thin outlines and real game fonts
-    /// (Rajdhani for text, Orbitron for titles, both OFL from Google Fonts).
+    /// Shared look for every screen: gunmetal plates with a thin hairline edge, bone-white
+    /// text, one signal-orange accent, blue for your side and red for the enemy.
+    /// Fonts are Barlow Condensed (labels, titles) and Barlow (longer text), both OFL.
     /// </summary>
     public static class UiKit
     {
-        // Palette: gunmetal panels, teal accent, steel-blue secondary accent.
-        public static readonly Color PanelColor = new Color(0.055f, 0.065f, 0.08f, 0.9f);
-        public static readonly Color PanelEdge = new Color(0.62f, 0.68f, 0.76f, 0.35f);
-        public static readonly Color Cyan = new Color(0.42f, 0.78f, 0.95f);
-        /// <summary>The UI accent: a cool electric teal that sits well in the dark, cold-lit hangar.</summary>
-        public static readonly Color Accent = new Color(0.2f, 0.84f, 0.76f);
-        /// <summary>Old name for the accent, kept so every screen picks up the new colour.</summary>
+        public static readonly Color PanelColor = new Color(0.047f, 0.059f, 0.071f, 0.72f);
+        public static readonly Color PanelEdge = new Color(0.949f, 0.937f, 0.902f, 0.2f);
+        /// <summary>Your side: allies, your power, friendly markers.</summary>
+        public static readonly Color Cyan = new Color(0.357f, 0.714f, 1f);
+        /// <summary>The one UI accent: signal orange.</summary>
+        public static readonly Color Accent = new Color(1f, 0.478f, 0.102f);
+        /// <summary>Same as the accent (old name, used all over the screens).</summary>
         public static readonly Color Orange = Accent;
-        public static readonly Color Yellow = new Color(1f, 0.8f, 0.3f);
-        public static readonly Color Red = new Color(0.95f, 0.27f, 0.2f);
-        public static readonly Color Green = new Color(0.45f, 0.9f, 0.45f);
-        public static readonly Color TextDim = new Color(0.68f, 0.72f, 0.78f, 0.9f);
-        public static readonly Color TextBright = new Color(0.95f, 0.96f, 0.97f);
-        public static readonly Color Steel = new Color(0.11f, 0.13f, 0.16f, 0.94f);
+        public static readonly Color AccentSoft = new Color(1f, 0.702f, 0.478f);
+        public static readonly Color Yellow = new Color(1f, 0.784f, 0.341f);
+        public static readonly Color Red = new Color(1f, 0.302f, 0.239f);
+        public static readonly Color Green = new Color(0.608f, 0.89f, 0.416f);
+        public static readonly Color TextDim = new Color(0.949f, 0.937f, 0.902f, 0.72f);
+        public static readonly Color TextBright = new Color(0.949f, 0.937f, 0.902f);
+        public static readonly Color Ink = new Color(0.078f, 0.063f, 0.047f);
+        public static readonly Color Steel = new Color(0.047f, 0.059f, 0.071f, 0.62f);
 
-        static Font font, fontStrong, titleFont;
+        static Font font, fontStrong, titleFont, bodyFont;
         static Sprite rounded, roundedOutline, sheen, circle, ring, triangle, gear, pauseIcon, chamfer, chamferOutline, vgrad, corner;
 
         static Font Builtin()
@@ -37,12 +39,13 @@ namespace RobotArena
             return f;
         }
 
-        /// <summary>Body text (Rajdhani SemiBold).</summary>
-        public static Font Font => font != null ? font : font = Resources.Load<Font>("Fonts/Rajdhani-SemiBold") ?? Builtin();
-        /// <summary>Labels and buttons (Rajdhani Bold).</summary>
-        public static Font FontStrong => fontStrong != null ? fontStrong : fontStrong = Resources.Load<Font>("Fonts/Rajdhani-Bold") ?? Font;
-        /// <summary>Big titles (Orbitron Black).</summary>
-        public static Font TitleFont => titleFont != null ? titleFont : titleFont = Resources.Load<Font>("Fonts/Orbitron-Black") ?? FontStrong;
+        /// <summary>Labels (Barlow Condensed SemiBold).</summary>
+        public static Font Font => font != null ? font : font = Resources.Load<Font>("Fonts/BarlowCondensed-SemiBold") ?? Builtin();
+        /// <summary>Buttons, numbers and titles (Barlow Condensed Bold).</summary>
+        public static Font FontStrong => fontStrong != null ? fontStrong : fontStrong = Resources.Load<Font>("Fonts/BarlowCondensed-Bold") ?? Font;
+        public static Font TitleFont => titleFont != null ? titleFont : titleFont = FontStrong;
+        /// <summary>Sentences and descriptions (Barlow Medium, not condensed).</summary>
+        public static Font BodyFont => bodyFont != null ? bodyFont : bodyFont = Resources.Load<Font>("Fonts/Barlow-Medium") ?? Font;
 
         // ---------- Generated sprites ----------
 
@@ -95,19 +98,19 @@ namespace RobotArena
 
         /// <summary>Cut-corner plate used by panels and buttons.</summary>
         public static Sprite Chamfer => chamfer != null ? chamfer : chamfer =
-            MakeSprite("Chamfer", 96, (x, y, s) => 0.5f - ChamferDist(x, y, s, 20f), new Vector4(32, 32, 32, 32));
+            MakeSprite("Chamfer", 96, (x, y, s) => 0.5f - RoundRectDist(x, y, s, 6f), new Vector4(32, 32, 32, 32));
 
         /// <summary>Thin 2px outline of the cut-corner plate.</summary>
         public static Sprite ChamferOutline => chamferOutline != null ? chamferOutline : chamferOutline =
             MakeSprite("ChamferOutline", 96, (x, y, s) =>
             {
-                float d = ChamferDist(x, y, s, 20f);
-                return Mathf.Min(0.5f - d, d + 1.8f);
+                float d = RoundRectDist(x, y, s, 6f);
+                return Mathf.Min(0.5f - d, d + 1.6f);
             }, new Vector4(32, 32, 32, 32));
 
         /// <summary>Faint lighter band along the top edge (replaces the old glossy blob).</summary>
         public static Sprite Sheen => sheen != null ? sheen : sheen =
-            MakeSprite("Sheen", 96, (x, y, s) => Mathf.Clamp01(0.5f - ChamferDist(x, y, s, 20f)) * Mathf.Clamp01((y / s - 0.5f) * 2f) * 0.08f, new Vector4(32, 32, 32, 32));
+            MakeSprite("Sheen", 8, (x, y, s) => 0f, Vector4.zero);
 
         /// <summary>Vertical fade: opaque at the bottom, clear at the top.</summary>
         public static Sprite VGrad => vgrad != null ? vgrad : vgrad =
@@ -126,6 +129,39 @@ namespace RobotArena
                 float d = Vector2.Distance(new Vector2(x, y), Vector2.one * s * 0.5f);
                 return Mathf.Min(s * 0.5f - d, d - (s * 0.5f - 4f));
             }, Vector4.zero);
+
+        static Sprite ringThin, ringDashed, disc;
+        static readonly System.Collections.Generic.Dictionary<string, Sprite> icons = new System.Collections.Generic.Dictionary<string, Sprite>();
+
+        /// <summary>Hairline circle (about 2 px of 256).</summary>
+        public static Sprite RingThin => ringThin != null ? ringThin : ringThin =
+            MakeSprite("RingThin", 256, (x, y, s) =>
+            {
+                float d = Vector2.Distance(new Vector2(x, y), Vector2.one * s * 0.5f);
+                return Mathf.Min(s * 0.5f - d, d - (s * 0.5f - 3.2f));
+            }, Vector4.zero);
+
+        /// <summary>Dashed hairline circle (the walk ring of the movement stick, the aiming circle).</summary>
+        public static Sprite RingDashed => ringDashed != null ? ringDashed : ringDashed =
+            MakeSprite("RingDashed", 256, (x, y, s) =>
+            {
+                Vector2 p = new Vector2(x, y) - Vector2.one * s * 0.5f;
+                float d = p.magnitude;
+                float a = Mathf.Min(s * 0.5f - d, d - (s * 0.5f - 3.6f));
+                float dash = Mathf.Cos(Mathf.Atan2(p.y, p.x) * 12f) * 4f + 1.2f;
+                return Mathf.Min(a, dash);
+            }, Vector4.zero);
+
+        /// <summary>Filled circle with a soft 1 px edge, 256 px so big buttons stay crisp.</summary>
+        public static Sprite Disc => disc != null ? disc : disc =
+            MakeSprite("Disc", 256, (x, y, s) => s * 0.5f - Vector2.Distance(new Vector2(x, y), Vector2.one * s * 0.5f), Vector4.zero);
+
+        /// <summary>A line icon from Resources/UI/Icons (white, tint it with the image colour).</summary>
+        public static Sprite Icon(string name)
+        {
+            if (!icons.TryGetValue(name, out var sp)) icons[name] = sp = Resources.Load<Sprite>("UI/Icons/" + name);
+            return sp;
+        }
 
         public static Sprite Triangle => triangle != null ? triangle : triangle =
             MakeSprite("Triangle", 64, (x, y, s) =>
@@ -230,8 +266,7 @@ namespace RobotArena
             var t = go.GetComponent<Text>();
             t.font = bold ? FontStrong : Font;
             t.text = text;
-            // Rajdhani is a little small for its size; compensate so layouts stay the same.
-            t.fontSize = Mathf.RoundToInt(size * 1.12f);
+            t.fontSize = Mathf.RoundToInt(size * 1.1f);
             t.color = color;
             t.alignment = anchor;
             t.raycastTarget = false;
@@ -240,87 +275,72 @@ namespace RobotArena
             t.horizontalOverflow = HorizontalWrapMode.Wrap;
             t.verticalOverflow = VerticalWrapMode.Overflow;
             var shadow = go.AddComponent<Shadow>();
-            shadow.effectColor = new Color(0f, 0f, 0f, 0.55f);
-            shadow.effectDistance = new Vector2(0f, -2f);
+            shadow.effectColor = new Color(0f, 0f, 0f, 0.6f);
+            shadow.effectDistance = new Vector2(0f, -1.5f);
             Stretch((RectTransform)go.transform);
             return t;
         }
 
-        /// <summary>Wide techno title (Orbitron) with a soft drop shadow.</summary>
+        /// <summary>Big heading (Barlow Condensed Bold).</summary>
         public static Text Title(Transform parent, string text, int size, Color color)
         {
             var t = Label(parent, text, size, color, TextAnchor.MiddleCenter, true);
             t.font = TitleFont;
-            // Orbitron is very wide: scale it so existing layouts still fit.
-            t.fontSize = Mathf.RoundToInt(size * 0.74f);
-            var sh = t.GetComponent<Shadow>();
-            sh.effectColor = new Color(0f, 0f, 0f, 0.65f);
-            sh.effectDistance = new Vector2(0f, -4f);
+            t.fontSize = Mathf.RoundToInt(size * 1.05f);
             return t;
         }
 
-        /// <summary>Dark gunmetal plate with cut corners, a faint top light and a thin edge.</summary>
+        /// <summary>A sentence in the regular (not condensed) face.</summary>
+        public static Text Body(Transform parent, string text, int size, Color color, TextAnchor anchor = TextAnchor.MiddleLeft)
+        {
+            var t = Label(parent, text, size, color, anchor);
+            t.font = BodyFont;
+            t.fontSize = Mathf.RoundToInt(size * 0.92f);
+            t.lineSpacing = 1f;
+            return t;
+        }
+
+        /// <summary>Small translucent plate behind HUD readouts (no raycast).</summary>
+        public static RectTransform Plate(string name, Transform parent, Vector2 anchor, Vector2 pos, Vector2 size, float alpha = 0.6f)
+        {
+            var rt = Rect(name, parent, anchor, pos, size);
+            Image(rt, Chamfer, new Color(0.04f, 0.05f, 0.063f, alpha));
+            Child(rt, "Edge", ChamferOutline, PanelEdge);
+            return rt;
+        }
+
+        /// <summary>Gunmetal plate with a hairline edge.</summary>
         public static RectTransform Panel(string name, Transform parent, Vector2 anchor, Vector2 pos, Vector2 size)
         {
             var rt = Rect(name, parent, anchor, pos, size);
-            Image(rt, Chamfer, PanelColor, true);
-            Child(rt, "Sheen", Sheen, Color.white);
+            Image(rt, Chamfer, new Color(0.047f, 0.059f, 0.071f, 0.86f), true);
             Child(rt, "Edge", ChamferOutline, PanelEdge);
-            // Amber corner brackets
-            foreach (var (a, rot) in new[] { (new Vector2(1f, 1f), -90f), (new Vector2(0f, 0f), 90f) })
-            {
-                var c = Rect("Bracket", rt, a, new Vector2(a.x > 0.5f ? -22f : 22f, a.y > 0.5f ? -22f : 22f), new Vector2(36f, 36f));
-                Image(c, Corner, new Color(Orange.r, Orange.g, Orange.b, 0.85f));
-                c.localRotation = Quaternion.Euler(0f, 0f, rot);
-            }
             return rt;
         }
 
         public enum ButtonStyle { Primary, Secondary, Danger }
 
         /// <summary>
-        /// Cut-corner button. Primary: dark glass with a teal outline, a soft teal glow rising
-        /// from the bottom and a bright underline. Secondary: dark steel with a thin teal tab.
-        /// Danger: the same in red.
+        /// Primary: solid orange with dark lettering (the one thing to press on a screen).
+        /// Secondary: a quiet plate with a hairline. Danger: the same with a red edge.
         /// </summary>
         public static Button Button(Transform parent, string label, Vector2 anchor, Vector2 pos, Vector2 size, ButtonStyle style, UnityEngine.Events.UnityAction onClick, int fontSize = 0)
         {
             var rt = Rect(label, parent, anchor, pos, size);
-            Color fill, text, edge, tint;
+            Color fill, text, edge;
             switch (style)
             {
                 case ButtonStyle.Primary:
-                    fill = new Color(0.04f, 0.13f, 0.14f, 0.94f); text = TextBright; edge = new Color(Accent.r, Accent.g, Accent.b, 0.95f); tint = Accent; break;
+                    fill = Accent; text = Ink; edge = new Color(1f, 0.85f, 0.72f, 0.5f); break;
                 case ButtonStyle.Danger:
-                    fill = new Color(0.16f, 0.05f, 0.05f, 0.94f); text = TextBright; edge = new Color(0.95f, 0.4f, 0.32f, 0.85f); tint = Red; break;
+                    fill = new Color(0.16f, 0.05f, 0.05f, 0.9f); text = TextBright; edge = new Color(Red.r, Red.g, Red.b, 0.9f); break;
                 default:
-                    fill = new Color(0.07f, 0.085f, 0.1f, 0.92f); text = TextBright; edge = new Color(0.62f, 0.7f, 0.78f, 0.3f); tint = Accent; break;
+                    fill = new Color(0.09f, 0.105f, 0.12f, 0.9f); text = TextBright; edge = new Color(0.949f, 0.937f, 0.902f, 0.28f); break;
             }
             var img = Image(rt, Chamfer, fill, true);
-            // Soft glow of the accent colour rising from the bottom edge.
-            var glow = Child(rt, "Glow", VGrad, new Color(tint.r, tint.g, tint.b, style == ButtonStyle.Secondary ? 0.06f : 0.22f), 2f);
-            glow.rectTransform.anchorMax = new Vector2(1f, 0.75f);
-            Child(rt, "Sheen", Sheen, Color.white);
             Child(rt, "Edge", ChamferOutline, edge);
-            if (style == ButtonStyle.Secondary)
-            {
-                // Thin accent tab on the left edge.
-                var tab = Rect("Tab", rt, new Vector2(0f, 0.5f), new Vector2(12f, 0f), new Vector2(3f, size.y * 0.42f));
-                Image(tab, null, Accent);
-            }
-            else
-            {
-                // Bright underline, inset from the cut corners.
-                var line = Rect("Underline", rt, new Vector2(0.5f, 0f), new Vector2(0f, 7f), new Vector2(size.x * 0.56f, 3f));
-                Image(line, null, new Color(tint.r, tint.g, tint.b, 0.95f));
-                // Small chevrons either side of the label.
-                foreach (float sx in new[] { -1f, 1f })
-                {
-                    var chev = Rect("Chevron", rt, new Vector2(0.5f + sx * 0.5f, 0.5f), new Vector2(-sx * 22f, 0f), new Vector2(8f, size.y * 0.3f));
-                    Image(chev, null, new Color(tint.r, tint.g, tint.b, 0.55f));
-                }
-            }
-            var t = Label(rt, label, fontSize > 0 ? fontSize : Mathf.RoundToInt(size.y * 0.38f), text, TextAnchor.MiddleCenter, true);
+            var t = Label(rt, label, fontSize > 0 ? fontSize : Mathf.RoundToInt(size.y * 0.4f), text, TextAnchor.MiddleCenter, true);
+            if (style == ButtonStyle.Primary) { var sh = t.GetComponent<Shadow>(); if (sh != null) sh.enabled = false; }
 
             var btn = rt.gameObject.AddComponent<Button>();
             btn.targetGraphic = img;
@@ -341,9 +361,8 @@ namespace RobotArena
         {
             var rt = Rect("IconButton", parent, anchor, pos, new Vector2(size, size));
             var img = Image(rt, Chamfer, Steel, true);
-            Child(rt, "Sheen", Sheen, Color.white);
-            Child(rt, "Edge", ChamferOutline, PanelEdge);
-            if (icon != null) Child(rt, "Icon", icon, TextBright, size * 0.26f);
+            Child(rt, "Edge", ChamferOutline, new Color(0.949f, 0.937f, 0.902f, 0.3f));
+            if (icon != null) Child(rt, "Icon", icon, TextBright, size * 0.24f);
             else Label(rt, fallbackText, Mathf.RoundToInt(size * 0.5f), TextBright, TextAnchor.MiddleCenter, true);
             var btn = rt.gameObject.AddComponent<Button>();
             btn.targetGraphic = img;
@@ -378,14 +397,9 @@ namespace RobotArena
         public static RectTransform Bar(Transform parent, Vector2 anchor, Vector2 pos, Vector2 size, Color color, out Image fillImage)
         {
             var bg = Rect("Bar", parent, anchor, pos, size);
-            Image(bg, null, new Color(0f, 0f, 0f, 0.5f));
-            Child(bg, "Edge", RoundedOutline, new Color(1f, 1f, 1f, 0.08f));
+            Image(bg, null, new Color(0.949f, 0.937f, 0.902f, 0.14f));
             var fill = Fill("Fill", bg);
-            fill.offsetMin = new Vector2(2f, 2f);
-            fill.offsetMax = new Vector2(-2f, -2f);
             fillImage = Image(fill, null, color);
-            var hi = Child(fill, "Light", VGrad, new Color(1f, 1f, 1f, 0.18f));
-            hi.rectTransform.localRotation = Quaternion.Euler(0f, 0f, 180f);
             return fill;
         }
     }

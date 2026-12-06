@@ -403,31 +403,33 @@ namespace RobotArena
             UiKit.OwnCanvas(tagRoot);
             tagRoot.SetAsFirstSibling();
 
-            var top = UiKit.Panel("Teams", fightPanel.transform, new Vector2(0.5f, 1f), new Vector2(0f, -78f), new Vector2(620f, 132f));
-            statusText = UiKit.Label(Place(top, 0.5f, 0.68f, 580f, 56f), "", 38, UiKit.TextBright, TextAnchor.MiddleCenter, true);
-            UiKit.Label(Place(top, 0.5f, 0.25f, 80f, 34f), "VS", 22, UiKit.TextDim, TextAnchor.MiddleCenter, true);
-            allyPipRoot = UiKit.Rect("Allies", top, new Vector2(0.5f, 0.25f), new Vector2(-40f, 0f), new Vector2(10f, 24f));
-            enemyPipRoot = UiKit.Rect("Enemies", top, new Vector2(0.5f, 0.25f), new Vector2(40f, 0f), new Vector2(10f, 24f));
+            // Score strip, top centre: the mode's status line over both teams' machines.
+            var top = UiKit.Plate("Teams", fightPanel.transform, new Vector2(0.5f, 1f), new Vector2(0f, -62f), new Vector2(500f, 88f));
+            UiKit.OwnCanvas(top);
+            statusText = UiKit.Label(Place(top, 0.5f, 0.64f, 480f, 46f), "", 36, UiKit.TextBright, TextAnchor.MiddleCenter, true);
+            statusText.horizontalOverflow = HorizontalWrapMode.Overflow;
+            allyPipRoot = UiKit.Rect("Allies", top, new Vector2(0.5f, 0.2f), new Vector2(-10f, 0f), new Vector2(10f, 14f));
+            enemyPipRoot = UiKit.Rect("Enemies", top, new Vector2(0.5f, 0.2f), new Vector2(10f, 0f), new Vector2(10f, 14f));
             for (int i = 0; i < MaxPips; i++)
             {
-                var a = UiKit.Rect("Pip", allyPipRoot, new Vector2(0.5f, 0.5f), new Vector2(-i * 34f - 12f, 0f), new Vector2(28f, 20f));
-                allyPips.Add(UiKit.Image(a, UiKit.Chamfer, UiKit.Cyan));
-                var e = UiKit.Rect("Pip", enemyPipRoot, new Vector2(0.5f, 0.5f), new Vector2(i * 34f + 12f, 0f), new Vector2(28f, 20f));
-                enemyPips.Add(UiKit.Image(e, UiKit.Chamfer, UiKit.Red));
+                var a = UiKit.Rect("Pip", allyPipRoot, new Vector2(0.5f, 0.5f), new Vector2(-i * 30f - 13f, 0f), new Vector2(26f, 10f));
+                allyPips.Add(UiKit.Image(a, null, UiKit.Cyan));
+                var e = UiKit.Rect("Pip", enemyPipRoot, new Vector2(0.5f, 0.5f), new Vector2(i * 30f + 13f, 0f), new Vector2(26f, 10f));
+                enemyPips.Add(UiKit.Image(e, null, UiKit.Red));
             }
 
-            zoneStrip = UiKit.Rect("Points", fightPanel.transform, new Vector2(0.5f, 1f), new Vector2(0f, -176f), new Vector2(620f, 56f));
-            allyScoreFill = UiKit.Bar(zoneStrip, new Vector2(0f, 0.5f), new Vector2(75f, 0f), new Vector2(150f, 14f), UiKit.Cyan, out _);
-            enemyScoreFill = UiKit.Bar(zoneStrip, new Vector2(1f, 0.5f), new Vector2(-75f, 0f), new Vector2(150f, 14f), UiKit.Red, out _);
+            zoneStrip = UiKit.Rect("Points", fightPanel.transform, new Vector2(0.5f, 1f), new Vector2(0f, -142f), new Vector2(620f, 56f));
+            allyScoreFill = UiKit.Bar(zoneStrip, new Vector2(0f, 0.5f), new Vector2(75f, 0f), new Vector2(150f, 10f), UiKit.Cyan, out _);
+            enemyScoreFill = UiKit.Bar(zoneStrip, new Vector2(1f, 0.5f), new Vector2(-75f, 0f), new Vector2(150f, 10f), UiKit.Red, out _);
             // The enemy bar grows from the right, towards the middle.
             var ebar = (RectTransform)enemyScoreFill.parent;
             ebar.localScale = new Vector3(-1f, 1f, 1f);
             zoneStrip.gameObject.SetActive(false);
 
-            // Objective strip under the status card.
-            var obj = UiKit.Panel("Objective", fightPanel.transform, new Vector2(0f, 1f), new Vector2(300f, -258f), new Vector2(560f, 92f));
-            UiKit.Label(Place(obj, 0.5f, 0.74f, 500f, 30f), UiKit.Spaced("OBJECTIVE"), 18, UiKit.Orange, TextAnchor.MiddleLeft, true);
-            objectiveText = UiKit.Label(Place(obj, 0.5f, 0.34f, 500f, 44f), "", 28, UiKit.TextBright, TextAnchor.MiddleLeft, true);
+            // Objective, under the radar.
+            var obj = UiKit.Plate("Objective", fightPanel.transform, new Vector2(0f, 1f), new Vector2(37f + 230f, -313f), new Vector2(460f, 72f));
+            UiKit.Label(Place(obj, 0.5f, 0.74f, 424f, 24f), "OBJECTIVE", 17, UiKit.AccentSoft, TextAnchor.MiddleLeft, true);
+            objectiveText = UiKit.Label(Place(obj, 0.5f, 0.32f, 424f, 36f), "", 25, UiKit.TextBright, TextAnchor.MiddleLeft, true);
             objectiveText.horizontalOverflow = HorizontalWrapMode.Overflow;
 
             announceText = UiKit.Title(Place(fightPanel.transform, 0.5f, 0.74f, 1600f, 120f), "", 64, UiKit.Orange);
@@ -491,7 +493,7 @@ namespace RobotArena
             {
                 bool on = i < allyTotal;
                 if (allyPips[i].gameObject.activeSelf != on) allyPips[i].gameObject.SetActive(on);
-                if (on) allyPips[i].color = i < allyAlive ? UiKit.Cyan : new Color(0.3f, 0.35f, 0.4f, 0.6f);
+                if (on) allyPips[i].color = i < allyAlive ? UiKit.Cyan : new Color(0.357f, 0.714f, 1f, 0.22f);
                 bool eon = i < enemyAlive;
                 if (enemyPips[i].gameObject.activeSelf != eon) enemyPips[i].gameObject.SetActive(eon);
             }
@@ -661,8 +663,7 @@ namespace RobotArena
             {
                 // Keep tags off the lock brackets and the readout beside them.
                 Vector2 m = targetMarker.anchoredPosition;
-                tagBoxes.Add(new Vector4(m.x, m.y, 80f, 80f));
-                tagBoxes.Add(new Vector4(m.x + 205f, m.y + 32f, 125f, 48f));
+                tagBoxes.Add(new Vector4(m.x + 30f, m.y + 40f, 150f, 42f));
             }
             foreach (var c in tagCands)
             {
@@ -698,7 +699,7 @@ namespace RobotArena
                 v.rt.localScale = new Vector3(k, k, 1f);
                 Color col = d.team == 0 ? UiKit.Cyan : UiKit.Red;
                 if (v.name.text != d.displayName) v.name.text = d.displayName;
-                v.name.color = d.team == 0 ? new Color(0.75f, 0.92f, 1f) : new Color(1f, 0.75f, 0.68f);
+                v.name.color = d.team == 0 ? new Color(0.55f, 0.8f, 1f) : new Color(1f, 0.54f, 0.49f);
                 v.fillImg.color = col;
                 SetFill(v.fill, d.HealthFraction);
             }

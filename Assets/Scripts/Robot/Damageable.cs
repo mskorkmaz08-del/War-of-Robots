@@ -142,7 +142,11 @@ namespace RobotArena
                 if (Absorb != null) amount = Absorb(amount, point);
                 if (amount <= 0f) return;
             }
-            if (attacker != null && attacker != this) LastAttacker = attacker;
+            if (attacker != null && attacker != this)
+            {
+                LastAttacker = attacker;
+                BattleStats.AddDamage(attacker, Mathf.Min(amount, Health));
+            }
 
             Health -= amount;
             Damaged?.Invoke(amount, point);
@@ -219,6 +223,7 @@ namespace RobotArena
             if (IsDead) return;
             IsDead = true;
             Health = 0f;
+            BattleStats.AddKill(LastAttacker);
             // The wreck recolours, flickers and throws single parts: draw them separately again.
             if (TryGetComponent<RobotBatcher>(out var batcher)) batcher.UndoAll();
             RobotPaint.Restore(transform);

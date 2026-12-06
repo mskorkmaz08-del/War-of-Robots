@@ -37,6 +37,10 @@ namespace RobotArena
         public float stickRadius = 160f;
         /// <summary>Share of the screen width, from the left, where a touch starts the stick.</summary>
         public float moveZone = 0.42f;
+        /// <summary>Stick on the right half, buttons on the left.</summary>
+        public bool leftHanded;
+        /// <summary>The stick stays at its home instead of appearing under the thumb.</summary>
+        public bool fixedStick;
         RectTransform stickRoot, knob;
         Image outerRing, walkRing, knobImg;
         CanvasGroup stickGroup;
@@ -77,6 +81,20 @@ namespace RobotArena
         public void Register(Act a, RectTransform rt, float radius, bool aims)
         {
             buttons[(int)a] = new Btn { rt = rt, radius = radius, aims = aims };
+        }
+
+        public void SetRadius(Act a, float radius)
+        {
+            if (buttons[(int)a] != null) buttons[(int)a].radius = radius;
+        }
+
+        /// <summary>Where the stick rests, from the bottom-left corner (or bottom-right when left-handed).</summary>
+        public void SetStickHome(Vector2 home) => stickHome = home;
+
+        Vector2 HomeInArea()
+        {
+            Rect r = area.rect;
+            return new Vector2(leftHanded ? r.width - stickHome.x : stickHome.x, stickHome.y);
         }
 
         /// <summary>Builds the stick's rings and knob. home = where it rests, from the bottom-left corner.</summary>
@@ -138,12 +156,15 @@ namespace RobotArena
                 return;
             }
 
-            if (stickPointer == None && p.x < r.xMin + r.width * moveZone)
+            bool stickSide = leftHanded ? p.x > r.xMax - r.width * moveZone : p.x < r.xMin + r.width * moveZone;
+            if (fixedStick) stickSide = Vector2.Distance(p, r.min + HomeInArea()) <= stickRadius * 1.5f;
+            if (stickPointer == None && stickSide)
             {
                 stickPointer = e.pointerId;
                 // Keep the whole ring on the screen.
                 float m = stickRadius + 12f;
                 stickOrigin = new Vector2(Mathf.Clamp(p.x, r.xMin + m, r.xMax - m), Mathf.Clamp(p.y, r.yMin + m, r.yMax - m));
+                if (fixedStick) stickOrigin = r.min + HomeInArea();
                 UpdateStick(p);
                 return;
             }
@@ -173,7 +194,11 @@ namespace RobotArena
         {
             Vector2 off = p - stickOrigin;
             float len = off.magnitude;
-            if (len > stickRadius)
+            if (len > stickRadius && fixedStick)
+            {
+                off = off / len * stickRadius;
+            }
+            else if (len > stickRadius)
             {
                 // The thumb ran past the rim: drag the stick along so it never loses the thumb.
                 stickOrigin += off - off / len * stickRadius;
@@ -188,7 +213,7 @@ namespace RobotArena
             if (stickRoot != null)
             {
                 bool on = stickPointer != None;
-                Vector2 rootPos = on ? stickOrigin - area.rect.min : stickHome;
+                Vector2 rootPos = on ? stickOrigin - area.rect.min : HomeInArea();
                 stickRoot.anchoredPosition = rootPos;
                 knob.anchoredPosition = on ? Move * stickRadius : Vector2.zero;
                 stickGroup.alpha = Mathf.MoveTowards(stickGroup.alpha, on ? 1f : 0.35f, dt * 6f);

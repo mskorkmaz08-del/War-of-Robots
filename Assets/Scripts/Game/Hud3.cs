@@ -78,6 +78,7 @@ namespace RobotArena
         void OnDestroy()
         {
             if (subscribed != null) subscribed.Changed -= OnNetChanged;
+            GameSettings.Changed -= ApplyControlSettings;
         }
 
         void OnNetChanged()

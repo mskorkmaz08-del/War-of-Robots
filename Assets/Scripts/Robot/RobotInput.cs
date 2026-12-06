@@ -161,6 +161,8 @@ namespace RobotArena
             look *= GameSettings.LookSensitivity;
             // Zoomed in, the same thumb movement turns the view less, for fine aim.
             if (cam != null) look *= cam.LookScale;
+            if (cam != null && cam.Zoomed) look *= GameSettings.ZoomSensitivity * 2f;
+            if (GameSettings.InvertY) look.y = -look.y;
             // No aim assist: the view only moves when you move it.
             if (cam != null) cam.AddLook(look.x, look.y);
 

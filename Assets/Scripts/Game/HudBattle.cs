@@ -289,14 +289,14 @@ namespace RobotArena
             touch.enabled = ShowTouch;
 
             // Main gun, bottom right under the thumb. The ring is the reload.
-            fireBtn = MakeButton(TouchControls.Act.Fire, "Fire", "fire", new Vector2(1f, 0f), new Vector2(-188f, 188f), 215f, UiKit.Accent, true);
+            fireBtn = MakeButton(TouchControls.Act.Fire, "Fire", "fire", UiKit.Accent, true);
             fireBtn.fill.color = A(UiKit.Accent, 0.22f);
-            specialBtn = MakeButton(TouchControls.Act.Special, "Special", "special", new Vector2(1f, 0f), new Vector2(-403f, 130f), 135f, UiKit.Accent, true);
-            powerBtn = MakeButton(TouchControls.Act.Power, "Power", "power", new Vector2(1f, 0f), new Vector2(-345f, 308f), 135f, UiKit.Cyan, true);
+            specialBtn = MakeButton(TouchControls.Act.Special, "Special", "special", UiKit.Accent, true);
+            powerBtn = MakeButton(TouchControls.Act.Power, "Power", "power", UiKit.Cyan, true);
             powerBtn.caption = UiKit.Label(UiKit.Rect("Caption", powerBtn.rt, new Vector2(0.5f, 0f), new Vector2(0f, 26f), new Vector2(130f, 22f)), "", 17, Bone, TextAnchor.MiddleCenter, true);
             powerBtn.caption.horizontalOverflow = HorizontalWrapMode.Overflow;
             powerBtn.icon.rectTransform.anchoredPosition = new Vector2(0f, 10f);
-            zoomBtn = MakeButton(TouchControls.Act.Zoom, "Zoom", "zoom", new Vector2(1f, 0f), new Vector2(-139f, 390f), 110f, Bone, true);
+            zoomBtn = MakeButton(TouchControls.Act.Zoom, "Zoom", "zoom", Bone, true);
 
             // Weapon name and magazine above the buttons.
             weaponName = UiKit.Label(UiKit.Rect("Weapon", root, new Vector2(1f, 0f), new Vector2(-250f, 500f), new Vector2(400f, 28f)), "", 23, Bone, TextAnchor.MiddleRight, true);
@@ -307,16 +307,65 @@ namespace RobotArena
             if (ShowTouch)
             {
                 // A second FIRE for the left thumb, for players who aim with the right and shoot with the left.
-                fire2Btn = MakeButton(TouchControls.Act.Fire2, "Fire2", "aim", new Vector2(0f, 0f), new Vector2(108f, 509f), 106f, UiKit.Accent, false);
+                fire2Btn = MakeButton(TouchControls.Act.Fire2, "Fire2", "aim", UiKit.Accent, false);
                 fire2Btn.icon.color = UiKit.AccentSoft;
-                touch.BuildStick(root, new Vector2(296f, 241f));
+                touch.BuildStick(root, StickHome);
+            }
+            ApplyControlSettings();
+            GameSettings.Changed += ApplyControlSettings;
+        }
+
+        // Standard places of the controls, right-handed: offset from the bottom-right corner
+        // (FIRE 2 and the stick: from the bottom-left) and diameter. Order = TouchControls.Act.
+        public static readonly Vector2[] ControlPos = { new Vector2(-188f, 188f), new Vector2(108f, 509f), new Vector2(-403f, 130f), new Vector2(-345f, 308f), new Vector2(-139f, 390f) };
+        public static readonly float[] ControlSize = { 215f, 106f, 135f, 135f, 110f };
+        public static readonly Vector2 StickHome = new Vector2(296f, 241f);
+        /// <summary>True for controls that sit on the stick's side of the screen.</summary>
+        public static bool OnStickSide(int item) => item == (int)TouchControls.Act.Fire2 || item == 5;
+
+        /// <summary>Puts every control where the player's settings say: hand, size, opacity, moved buttons.</summary>
+        void ApplyControlSettings()
+        {
+            if (touch == null) return;
+            bool left = GameSettings.LeftHanded;
+            float size = GameSettings.ButtonSize;
+            var all = new[] { fireBtn, fire2Btn, specialBtn, powerBtn, zoomBtn };
+            for (int i = 0; i < all.Length; i++)
+            {
+                var b = all[i];
+                if (b == null) continue;
+                bool stickSide = OnStickSide(i);
+                Vector2 p = ControlPos[i] + GameSettings.LayoutOffset(i);
+                // Mirror for left-handed players: right-corner controls go to the left corner and back.
+                bool rightCorner = stickSide == left;
+                b.rt.anchorMin = b.rt.anchorMax = new Vector2(rightCorner ? 1f : 0f, 0f);
+                b.rt.anchoredPosition = new Vector2(rightCorner ? -Mathf.Abs(p.x) : Mathf.Abs(p.x), p.y);
+                float d = ControlSize[i] * size;
+                b.rt.sizeDelta = new Vector2(d, d);
+                touch.SetRadius((TouchControls.Act)i, d * 0.5f);
+                var g = b.rt.GetComponent<CanvasGroup>();
+                if (g == null) g = b.rt.gameObject.AddComponent<CanvasGroup>();
+                g.alpha = GameSettings.ButtonOpacity;
+            }
+            if (fire2Btn != null) fire2Btn.rt.gameObject.SetActive(GameSettings.SecondFire);
+            touch.leftHanded = left;
+            touch.fixedStick = GameSettings.FixedStick;
+            touch.SetStickHome(StickHome + GameSettings.LayoutOffset(5));
+            // The weapon readout follows the fire button's side.
+            foreach (var t in new[] { weaponName, ammoText })
+            {
+                var rt = (RectTransform)t.transform.parent;
+                rt.anchorMin = rt.anchorMax = new Vector2(left ? 0f : 1f, 0f);
+                rt.anchoredPosition = new Vector2(left ? 250f : -250f, rt.anchoredPosition.y);
+                t.alignment = left ? TextAnchor.MiddleLeft : TextAnchor.MiddleRight;
             }
         }
 
-        ActionBtn MakeButton(TouchControls.Act act, string name, string icon, Vector2 anchor, Vector2 pos, float size, Color tint, bool aims)
+        ActionBtn MakeButton(TouchControls.Act act, string name, string icon, Color tint, bool aims)
         {
             var b = new ActionBtn();
-            b.rt = UiKit.Rect(name, touchControls.transform, anchor, pos, new Vector2(size, size));
+            float size = ControlSize[(int)act];
+            b.rt = UiKit.Rect(name, touchControls.transform, new Vector2(1f, 0f), ControlPos[(int)act], new Vector2(size, size));
             b.fill = UiKit.Image(b.rt, UiKit.Disc, new Color(0.04f, 0.05f, 0.063f, 0.5f));
             UiKit.Child(b.rt, "Track", UiKit.RingThin, A(Bone, 0.4f));
             // The charge ring fills as the weapon or power comes ready.
@@ -325,7 +374,7 @@ namespace RobotArena
             b.charge.fillMethod = Image.FillMethod.Radial360;
             b.charge.fillOrigin = (int)Image.Origin360.Top;
             b.charge.fillClockwise = true;
-            var ic = UiKit.Rect("Icon", b.rt, new Vector2(0.5f, 0.5f), Vector2.zero, Vector2.one * size * 0.44f);
+            var ic = UiKit.Rect("Icon", b.rt, new Vector2(0.28f, 0.28f), new Vector2(0.72f, 0.72f), Vector2.zero, Vector2.zero);
             b.icon = UiKit.Image(ic, UiKit.Icon(icon), Bone);
             b.num = UiKit.Label(UiKit.Rect("Num", b.rt, new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(size, size * 0.4f)), "", Mathf.RoundToInt(size * 0.3f), Bone, TextAnchor.MiddleCenter, true);
             touch.Register(act, b.rt, size * 0.5f, aims);

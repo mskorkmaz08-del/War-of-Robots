@@ -10,7 +10,7 @@ All the old sound effects were removed on 2026-12-04. New ones are added one at 
 
 ## Fonts
 
-- Rajdhani (Indian Type Foundry) and Orbitron (Matt McInerney), from Google Fonts, SIL Open Font License 1.1.
+- Barlow and Barlow Condensed (The Barlow Project Authors, Jeremy Tribby), from Google Fonts, SIL Open Font License 1.1.
 
 ## Terrain textures
 

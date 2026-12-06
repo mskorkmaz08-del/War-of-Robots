@@ -57,7 +57,7 @@ namespace RobotArena
 
         void BuildInstall()
         {
-            installButton = UiKit.Button(menuPanel.transform, "INSTALL", new Vector2(1f, 1f), new Vector2(-160f, -70f), new Vector2(260f, 84f),
+            installButton = UiKit.Button(menuPanel.transform, "INSTALL", new Vector2(1f, 1f), new Vector2(-620f, -80f), new Vector2(220f, 90f),
                 UiKit.ButtonStyle.Secondary, OnInstallPressed, 34).gameObject;
             installButton.SetActive(false);
 

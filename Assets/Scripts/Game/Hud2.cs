@@ -10,111 +10,24 @@ namespace RobotArena
     /// </summary>
     public partial class Hud
     {
-        GameObject modePanel, mapPanel, missionPanel;
-        Text modeMissionProgress;
+        GameObject missionPanel;
 
-        // =====================================================================
-        // Mode select
-        // =====================================================================
-
-        static Color ModeColor(GameMode m)
-        {
-            switch (m)
-            {
-                case GameMode.TeamBattle: return new Color(0.95f, 0.27f, 0.2f);
-                case GameMode.Domination: return UiKit.Cyan;
-                case GameMode.KingOfTheHill: return new Color(0.95f, 0.8f, 0.25f);
-                case GameMode.Siege: return new Color(0.9f, 0.45f, 0.2f);
-                case GameMode.Escort: return new Color(0.4f, 0.75f, 1f);
-                case GameMode.FreeForAll: return new Color(0.85f, 0.35f, 0.75f);
-                case GameMode.Survival: return new Color(1f, 0.64f, 0.12f);
-                default: return new Color(0.45f, 0.9f, 0.45f);
-            }
-        }
-
-        static string ModeGlyph(GameMode m)
-        {
-            switch (m)
-            {
-                case GameMode.TeamBattle: return "3 V 3";
-                case GameMode.Domination: return "A  B  C";
-                case GameMode.KingOfTheHill: return "HILL";
-                case GameMode.Siege: return "CORES";
-                case GameMode.Escort: return "VIP";
-                case GameMode.FreeForAll: return "1 V ALL";
-                case GameMode.Survival: return "WAVES";
-                default: return MatchSetup.Missions.Count + " OPS";
-            }
-        }
-
-        GameObject SelectScreen(string name, string title, UnityEngine.Events.UnityAction back)
+        /// <summary>A full screen over the hangar with a back arrow and a title, top left.</summary>
+        GameObject SelectScreen(string name, string title, UnityEngine.Events.UnityAction back, string sub = null)
         {
             var panel = Screen(name);
             var dim = UiKit.Fill("Dim", panel.transform);
             UiKit.Stretch(dim, -400f);
-            UiKit.Image(dim, null, new Color(0.01f, 0.015f, 0.025f, 0.62f), true);
-            UiKit.Button(panel.transform, "BACK", new Vector2(0f, 1f), new Vector2(150f, -70f), new Vector2(240f, 84f), UiKit.ButtonStyle.Secondary, back, 36);
-            var head = UiKit.Rect("Head", panel.transform, new Vector2(0.5f, 1f), new Vector2(0f, -70f), new Vector2(1200f, 80f));
-            UiKit.Title(head, title, 54, UiKit.TextBright);
-            var line = UiKit.Rect("Line", panel.transform, new Vector2(0.5f, 1f), new Vector2(0f, -122f), new Vector2(140f, 5f));
-            UiKit.Image(line, null, UiKit.Orange);
-            return panel;
-        }
-
-        RectTransform Card(Transform parent, Vector2 pos, Vector2 size, UnityEngine.Events.UnityAction onClick)
-        {
-            var rt = UiKit.Panel("Card", parent, new Vector2(0.5f, 0.5f), pos, size);
-            var btn = rt.gameObject.AddComponent<Button>();
-            btn.targetGraphic = rt.GetComponent<Image>();
-            var c = btn.colors;
-            c.highlightedColor = new Color(1.15f, 1.15f, 1.15f);
-            c.pressedColor = new Color(0.8f, 0.8f, 0.8f);
-            c.fadeDuration = 0.06f;
-            btn.colors = c;
-            btn.onClick.AddListener(() => GameAudio.Play2D(Sfx.UiClick));
-            btn.onClick.AddListener(onClick);
-            rt.gameObject.AddComponent<PressBounce>();
-            return rt;
-        }
-
-        void BuildModeSelect()
-        {
-            modePanel = SelectScreen("Modes", "SELECT MODE", () => ShowMenu());
-            var modes = MatchSetup.Modes;
-            for (int i = 0; i < modes.Count; i++)
+            UiKit.Image(dim, null, new Color(0.035f, 0.043f, 0.055f, 0.9f), true);
+            UiKit.IconButton(panel.transform, UiKit.Icon("back"), "<", new Vector2(0f, 1f), new Vector2(85f, -80f), 90f, back);
+            var head = UiKit.Rect("Head", panel.transform, new Vector2(0f, 1f), new Vector2(560f, sub == null ? -80f : -66f), new Vector2(800f, 70f));
+            UiKit.Title(head, title, 50, UiKit.TextBright).alignment = TextAnchor.MiddleLeft;
+            if (sub != null)
             {
-                var info = modes[i];
-                var color = ModeColor(info.mode);
-                // Two rows of four cards.
-                var card = Card(modePanel.transform, new Vector2((i % 4 - 1.5f) * 450f, i < 4 ? 168f : -262f), new Vector2(420f, 410f), () => PickMode(info.mode));
-                // Coloured header block with a big glyph.
-                var top = UiKit.Rect("Top", card, new Vector2(0.5f, 1f), new Vector2(0f, -72f), new Vector2(370f, 104f));
-                UiKit.Image(top, UiKit.Chamfer, new Color(color.r * 0.22f, color.g * 0.22f, color.b * 0.22f, 0.95f));
-                UiKit.Child(top, "Edge", UiKit.ChamferOutline, new Color(color.r, color.g, color.b, 0.6f));
-                UiKit.Title(top, ModeGlyph(info.mode), 46, color);
-                UiKit.Title(Place(card, 0.5f, 0.6f, 400f, 56f), info.name, 36, UiKit.TextBright);
-                UiKit.Label(Place(card, 0.5f, 0.51f, 400f, 34f), UiKit.Spaced(info.tagline), 20, color, TextAnchor.MiddleCenter, true);
-                UiKit.Label(Place(card, 0.5f, 0.3f, 370f, 120f), info.description, 23, UiKit.TextDim);
-                UiKit.Label(Place(card, 0.5f, 0.08f, 360f, 40f), "SELECT  >", 26, UiKit.Orange, TextAnchor.MiddleCenter, true);
-                if (info.mode == GameMode.Mission) modeMissionProgress = UiKit.Label(Place(card, 0.5f, 0.68f, 360f, 30f), "", 20, UiKit.TextBright, TextAnchor.MiddleCenter, true);
+                var s2 = UiKit.Rect("Sub", panel.transform, new Vector2(0f, 1f), new Vector2(560f, -112f), new Vector2(800f, 30f));
+                UiKit.Label(s2, sub, 20, UiKit.TextDim, TextAnchor.MiddleLeft, true);
             }
-        }
-
-        public void ShowModeSelect()
-        {
-            HideAll();
-            if (modeMissionProgress != null)
-                modeMissionProgress.text = Mathf.Min(MatchSetup.MissionsCompleted, MatchSetup.Missions.Count) + " / " + MatchSetup.Missions.Count + " COMPLETE";
-            modePanel.SetActive(true);
-            GameAudio.PlayMusic(0.9f);
-            GameAudio.PlayAmbience(false);
-        }
-
-        void PickMode(GameMode mode)
-        {
-            MatchSetup.Mode = mode;
-            if (mode == GameMode.Mission) ShowMissionSelect();
-            else ShowMapSelect();
+            return panel;
         }
 
         /// <summary>"TEAM BATTLE  /  DOCKYARD", shown in the hangar.</summary>
@@ -125,140 +38,6 @@ namespace RobotArena
             string mode = MatchSetup.Modes.Find(m => m.mode == MatchSetup.Mode)?.name ?? "";
             string map = MatchSetup.Maps.Find(m => m.map == MatchSetup.Map)?.name ?? "";
             return mode + "  /  " + map;
-        }
-
-        // =====================================================================
-        // Map select
-        // =====================================================================
-
-        static readonly Color[] MapTints =
-        {
-            new Color(0.35f, 0.42f, 0.5f), new Color(0.2f, 0.45f, 0.5f), new Color(0.72f, 0.5f, 0.28f),
-            new Color(0.6f, 0.72f, 0.85f), new Color(0.5f, 0.46f, 0.42f), new Color(0.78f, 0.45f, 0.25f),
-            new Color(0.35f, 0.6f, 0.35f), new Color(0.55f, 0.62f, 0.72f), new Color(0.58f, 0.58f, 0.5f),
-            new Color(0.82f, 0.62f, 0.36f),
-        };
-
-        Text mapModeCaption;
-
-        void BuildMapSelect()
-        {
-            mapPanel = SelectScreen("Maps", "SELECT MAP", () => ShowModeSelect());
-            mapModeCaption = UiKit.Label(UiKit.Rect("Mode", mapPanel.transform, new Vector2(0.5f, 1f), new Vector2(0f, -160f), new Vector2(900f, 50f)),
-                "", 28, UiKit.Orange, TextAnchor.MiddleCenter, true);
-            var maps = MatchSetup.Maps;
-            for (int i = 0; i < maps.Count; i++)
-            {
-                var info = maps[i];
-                var tint = MapTints[i % MapTints.Length];
-                // Up to four big cards with a picture of the map; rows of three or four smaller
-                // sketch cards if there are ever many maps again.
-                var photo = Resources.Load<Sprite>("UI/Maps/" + MapData.FileFor(info.map));
-                bool big = maps.Count <= 4;
-                int cols = maps.Count > 9 || maps.Count == 4 ? 4 : 3;
-                float cw = cols == 4 ? 430f : 560f, gap = cols == 4 ? 446f : 590f;
-                float vh = big ? (cw - 60f) / 1.5f : 96f;          // photos are 3:2
-                float ch = big ? vh + 227f : 248f;
-                var card = Card(mapPanel.transform, new Vector2((i % cols - (cols - 1) * 0.5f) * gap, big ? 20f : 205f - (i / cols) * 262f), new Vector2(cw, ch), () => PickMap(info.map));
-                var view = UiKit.Rect("View", card, new Vector2(0.5f, 1f), new Vector2(0f, big ? -20f - vh * 0.5f : -62f), new Vector2(cw - 60f, vh));
-                if (photo != null)
-                {
-                    UiKit.Image(view, photo, Color.white);
-                    UiKit.Child(view, "Edge", UiKit.ChamferOutline, new Color(tint.r, tint.g, tint.b, 0.8f));
-                }
-                else
-                {
-                    UiKit.Image(view, UiKit.Chamfer, new Color(tint.r * 0.5f, tint.g * 0.5f, tint.b * 0.5f, 1f));
-                    var grad = UiKit.Child(view, "Grad", UiKit.VGrad, new Color(0f, 0f, 0f, 0.55f), 2f);
-                    grad.rectTransform.anchorMax = new Vector2(1f, 0.7f);
-                    UiKit.Child(view, "Edge", UiKit.ChamferOutline, new Color(tint.r, tint.g, tint.b, 0.8f));
-                    DrawMapSketch(view, info.map, tint);
-                }
-                UiKit.Title(Place(card, 0.5f, big ? 0.3f : 0.36f, cw - 40f, 48f), info.name, 34, UiKit.TextBright);
-                var desc = UiKit.Label(Place(card, 0.5f, big ? 0.13f : 0.13f, cw - 50f, big ? 110f : 64f), info.description, 21, UiKit.TextDim);
-                if (cols == 4)
-                {
-                    // Narrower cards: let long descriptions shrink to fit.
-                    desc.resizeTextForBestFit = true;
-                    desc.resizeTextMinSize = 16;
-                    desc.resizeTextMaxSize = 21;
-                }
-            }
-        }
-
-        /// <summary>A few simple shapes that hint at the layout of each map.</summary>
-        static void DrawMapSketch(RectTransform view, MapId map, Color tint)
-        {
-            var c = new Color(Mathf.Min(1f, tint.r * 1.6f), Mathf.Min(1f, tint.g * 1.6f), Mathf.Min(1f, tint.b * 1.6f), 0.75f);
-            // Sketches are drawn for a 500 px wide view; narrower cards squeeze them sideways.
-            float squeeze = view.sizeDelta.x / 500f;
-            void Block(float x, float y, float w, float h)
-            {
-                var b = UiKit.Rect("B", view, new Vector2(0.5f, 0.5f), new Vector2(x * squeeze, y), new Vector2(w * squeeze, h));
-                UiKit.Image(b, null, c);
-            }
-            switch (map)
-            {
-                case MapId.Foundry:
-                    Block(0f, 0f, 40f, 40f);
-                    for (int i = 0; i < 4; i++) Block((i % 2 == 0 ? -1 : 1) * 130f, (i < 2 ? -1 : 1) * 38f, 20f, 20f);
-                    Block(-210f, 0f, 8f, 110f); Block(210f, 0f, 8f, 110f);
-                    break;
-                case MapId.Dockyard:
-                    for (int i = -3; i <= 3; i++) { Block(i * 56f, 34f, 44f, 18f); Block(i * 56f, -34f, 44f, 18f); }
-                    Block(-210f, 0f, 12f, 110f); Block(210f, 0f, 12f, 110f);
-                    break;
-                case MapId.FrozenPass:
-                    Block(-60f, -25f, 70f, 10f); Block(60f, 25f, 70f, 10f); Block(-150f, 15f, 50f, 10f); Block(150f, -15f, 50f, 10f);
-                    Block(-35f, 10f, 22f, 22f); Block(38f, -10f, 22f, 22f);
-                    break;
-                case MapId.RuinedCity:
-                    for (int bx = -3; bx <= 3; bx++) for (int by = -1; by <= 1; by++) if ((bx + by) % 3 != 0) Block(bx * 60f, by * 38f, 34f, 22f);
-                    break;
-                case MapId.Refinery:
-                    for (int k = 0; k < 6; k++) Block((k % 3 - 1) * 140f + (k < 3 ? -20f : 20f), k < 3 ? -30f : 30f, 26f, 26f);
-                    Block(0f, 0f, 400f, 4f); Block(0f, 0f, 4f, 110f);
-                    break;
-                case MapId.Highlands:
-                    Block(0f, 6f, 300f, 10f); Block(-80f, 30f, 140f, 34f); Block(90f, 28f, 120f, 30f);
-                    Block(-150f, -30f, 30f, 20f); Block(140f, -34f, 36f, 22f); Block(0f, -30f, 16f, 30f);
-                    break;
-                case MapId.LaunchSite:
-                    Block(-120f, 0f, 14f, 80f); Block(120f, 10f, 14f, 70f); Block(0f, 0f, 300f, 6f);
-                    Block(-40f, 30f, 22f, 22f); Block(40f, -30f, 22f, 22f); Block(170f, -30f, 40f, 24f);
-                    break;
-                case MapId.Airbase:
-                    Block(0f, 12f, 420f, 14f); Block(0f, -30f, 300f, 6f);
-                    for (int k = -2; k <= 2; k++) Block(k * 70f, 40f, 40f, 14f);
-                    Block(-180f, -36f, 14f, 30f);
-                    break;
-                case MapId.DrySea:
-                    // The broken tanker across the middle, freighters and the fallen walker on the flanks.
-                    Block(-60f, 0f, 76f, 14f); Block(46f, -2f, 46f, 14f);
-                    Block(-140f, 26f, 14f, 50f); Block(140f, -26f, 14f, 50f);
-                    Block(-110f, -24f, 22f, 16f); Block(110f, 24f, 22f, 16f);
-                    // The capsized hulls you can walk through: two long walls each.
-                    Block(-123f, 48f, 4f, 24f); Block(-97f, 48f, 4f, 24f); Block(97f, -48f, 4f, 24f); Block(123f, -48f, 4f, 24f);
-                    break;
-                default:
-                    Block(-120f, 22f, 90f, 34f); Block(110f, -18f, 110f, 40f); Block(0f, 0f, 12f, 12f);
-                    Block(-40f, -44f, 50f, 18f); Block(60f, 46f, 60f, 16f);
-                    break;
-            }
-        }
-
-        void ShowMapSelect()
-        {
-            HideAll();
-            string mode = MatchSetup.Modes.Find(m => m.mode == MatchSetup.Mode)?.name ?? "";
-            mapModeCaption.text = UiKit.Spaced(mode);
-            mapPanel.SetActive(true);
-        }
-
-        void PickMap(MapId map)
-        {
-            MatchSetup.Map = map;
-            match.OpenHangar();
         }
 
         // =====================================================================
@@ -276,7 +55,7 @@ namespace RobotArena
 
         void BuildMissionSelect()
         {
-            missionPanel = SelectScreen("Missions", "MISSIONS", () => ShowModeSelect());
+            missionPanel = SelectScreen("Missions", "MISSIONS", () => ShowMenu());
             var list = UiKit.Panel("List", missionPanel.transform, new Vector2(0.5f, 0.5f), new Vector2(-500f, -50f), new Vector2(760f, 820f));
             for (int i = 0; i < MatchSetup.Missions.Count; i++)
             {
@@ -308,7 +87,7 @@ namespace RobotArena
             mGoal = UiKit.Label(Place(info, 0.6f, 0.42f, 560f, 44f), "", 30, UiKit.TextBright, TextAnchor.MiddleLeft, true);
             UiKit.Label(Place(info, 0.2f, 0.34f, 300f, 44f), "FORCES", 24, UiKit.TextDim, TextAnchor.MiddleLeft, true);
             mTeams = UiKit.Label(Place(info, 0.6f, 0.34f, 560f, 44f), "", 28, UiKit.TextBright, TextAnchor.MiddleLeft);
-            mStart = UiKit.Button(info, "CHOOSE ROBOT", new Vector2(0.5f, 0.12f), Vector2.zero, new Vector2(560f, 120f), UiKit.ButtonStyle.Primary, StartMission, 50);
+            mStart = UiKit.Button(info, "START MISSION", new Vector2(0.5f, 0.12f), Vector2.zero, new Vector2(560f, 120f), UiKit.ButtonStyle.Primary, StartMission, 50);
             mStartText = mStart.GetComponentInChildren<Text>();
         }
 
@@ -364,14 +143,15 @@ namespace RobotArena
             mTeams.text = m.allies == 0 ? "You alone  vs  " + enemies : "You + " + m.allies + (m.allies == 1 ? " teammate" : " teammates") + "  vs  " + enemies;
             bool unlocked = MatchSetup.IsUnlocked(i);
             mStart.interactable = unlocked;
-            mStartText.text = unlocked ? "CHOOSE ROBOT" : "LOCKED";
+            mStartText.text = unlocked ? "START MISSION" : "LOCKED";
         }
 
         void StartMission()
         {
             if (!MatchSetup.IsUnlocked(missionSel)) return;
+            MatchSetup.Mode = GameMode.Mission;
             MatchSetup.MissionIndex = missionSel;
-            match.OpenHangar();
+            match.StartMatch(RobotCatalog.All[hangarIndex].type);
         }
 
         // =====================================================================

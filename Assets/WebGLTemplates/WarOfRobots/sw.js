@@ -12,7 +12,7 @@ self.addEventListener("install", function (event) {
   // are cached the first time the game downloads them (no double download).
   event.waitUntil(
     caches.open(CACHE).then(function (cache) {
-      return cache.addAll(["./", "manifest.webmanifest", "TemplateData/logo-title.webp"]).catch(function () {});
+      return cache.addAll(["./", "manifest.webmanifest", "TemplateData/logo-badge.png", "TemplateData/loading.jpg"]).catch(function () {});
     }).then(function () { return self.skipWaiting(); })
   );
 });

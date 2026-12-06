@@ -86,8 +86,7 @@ namespace RobotArena
                     GameAudio.Prewarm();
                     break;
                 default:
-                    showroom.Open(RobotCatalog.Get(lastType), true);
-                    hud.ShowMenu();
+                    OpenHangar();
                     GameAudio.Prewarm();
                     break;
             }
@@ -99,7 +98,7 @@ namespace RobotArena
         {
             if (Current != State.Menu && Current != State.Hangar) return;
             Current = State.Hangar;
-            showroom.Open(RobotCatalog.Get(lastType));
+            showroom.Open(RobotCatalog.Get(lastType), true);
             hud.ShowHangar(RobotCatalog.Get(lastType));
         }
 
@@ -107,9 +106,7 @@ namespace RobotArena
         public void BackToMenu()
         {
             if (Current != State.Hangar) return;
-            Current = State.Menu;
-            showroom.Open(RobotCatalog.Get(lastType), true);
-            hud.ShowModeSelect();
+            OpenHangar();
         }
 
         public void PreviewRobot(RobotInfo info)
@@ -288,6 +285,7 @@ namespace RobotArena
         /// <summary>Builds the map, then one robot per frame so the screen never freezes on a tap.</summary>
         IEnumerator Deploy(RobotType type)
         {
+            BattleStats.Reset();
             // Let the "deploying" screen draw before the heavy work starts.
             yield return null;
             yield return null;
@@ -403,6 +401,7 @@ namespace RobotArena
             var playerTurret = playerGo.GetComponent<Turret>();
             if (playerTurret != null) playerTurret.aimCamera = FollowCamera.Main;
             Player = playerGo.GetComponent<Damageable>();
+            BattleStats.Register(Player, RobotCatalog.Get(type).name, true);
             Player.Died += OnRobotDied;
             Shield(Player);
             types[Player] = type;
@@ -444,6 +443,7 @@ namespace RobotArena
             d.Died += OnRobotDied;
             Shield(d);
             types[d] = type;
+            BattleStats.Register(d, info.name, false);
             (team == 0 ? Allies : Enemies).Add(d);
             net.Register(d, NetMatch.AiOwner, type, team == 0 ? 1 : livery.Equals(Livery.Enemy2) ? 3 : 2, loadout.Pack());
             return d;
@@ -557,8 +557,7 @@ namespace RobotArena
             Current = won ? State.Won : State.Lost;
             LastEarned = PlayerKills * Upgrades.PerKill + (won ? Upgrades.PerWin : Upgrades.PerLoss);
             Upgrades.Credits += LastEarned;
-            sub = (string.IsNullOrEmpty(sub) ? "" : sub + "\n") + "+" + LastEarned + " CREDITS  (" + PlayerKills + " KILLS)   BALANCE " + Upgrades.Credits;
-            net.End(won, title, sub);
+            net.End(won, title, (string.IsNullOrEmpty(sub) ? "" : sub + "\n") + "+" + LastEarned + " CREDITS  (" + PlayerKills + " KILLS)");
             StartCoroutine(ShowEndAfter(won ? 2.2f : 2.5f, won, title, sub));
         }
 

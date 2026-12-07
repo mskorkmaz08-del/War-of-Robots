@@ -1,6 +1,8 @@
 using System;
+using System.Collections;
 using System.Collections.Generic;
 using System.Runtime.InteropServices;
+using Unity.Collections;
 using UnityEngine;
 using UnityEngine.Rendering;
 
@@ -45,7 +47,9 @@ namespace RobotArena
         /// <summary>Flood water level (the flooded city stands in water up to y = 0).</summary>
         public const float FloodLevel = 0f;
 
-        static byte[] data;
+        // The map file, read in place from the loaded asset (no managed copy: a 40 MB
+        // byte[] would stay in the phone's memory for good, the web heap never shrinks).
+        static NativeArray<byte> data;
         static int blobBase;
 
         // ---- vertex layout of the merged meshes ----
@@ -82,36 +86,84 @@ namespace RobotArena
 
         // =====================================================================
 
-        /// <summary>Builds the map under root. Returns false when the file is missing.</summary>
+        /// <summary>Builds the map under root in one go. Returns false when the file is missing.</summary>
         public static bool Build(MapId map, Transform root)
+        {
+            bool ok = false;
+            var steps = BuildSteps(map, root, r => ok = r);
+            while (steps.MoveNext()) { }
+            return ok;
+        }
+
+        // On the web the garbage collector only runs between frames, so everything a map
+        // build throws away (decoded vertices, the distance copies' work lists) used to pile
+        // up until the end of the one frame that built the whole map: about 300 MB more for
+        // the harbour, which made phones run out of memory and reload the page. The build is
+        // now cut into steps of about this many vertices, with a frame between them.
+        const int StepVertices = 120000;
+        static int stepWork;
+
+        /// <summary>True when enough has been built for one frame (the caller then yields a frame).</summary>
+        static bool StepDone(int vertices)
+        {
+            stepWork += vertices;
+            if (stepWork < StepVertices) return false;
+            stepWork = 0;
+            return true;
+        }
+
+        /// <summary>Builds the map under root over several frames; done(false) when the file is missing.</summary>
+        public static IEnumerator BuildSteps(MapId map, Transform root, Action<bool> done)
         {
             string file = FileFor(map);
             var ta = file != null ? Resources.Load<TextAsset>("Maps/" + file) : null;
-            if (ta == null) { Debug.LogWarning("[MapData] no map file for " + map); return false; }
-            data = ta.bytes;
-            if (data.Length < 8 || data[0] != 'W' || data[1] != 'M' || data[2] != 'P' || data[3] != '1') return false;
-            int jl = BitConverter.ToInt32(data, 4);
-            string json = System.Text.Encoding.UTF8.GetString(data, 8, jl);
+            if (ta == null) { Debug.LogWarning("[MapData] no map file for " + map); done?.Invoke(false); yield break; }
+            data = ta.GetData<byte>();
+            if (data.Length < 8 || data[0] != 'W' || data[1] != 'M' || data[2] != 'P' || data[3] != '1')
+            {
+                data = default;
+                Resources.UnloadAsset(ta);
+                done?.Invoke(false);
+                yield break;
+            }
+            int jl = I32(4);
+            string json = System.Text.Encoding.UTF8.GetString(data.GetSubArray(8, jl).ToArray());
             blobBase = 8 + jl;
             blobBase += (4 - blobBase % 4) % 4;
             var j = JsonUtility.FromJson<MapJ>(json);
+            json = null;
+            stepWork = 0;
 
             MakeMaterials(map);
             float t0 = Time.realtimeSinceStartup;
+            int frames = 0;
             var lodGo = new GameObject("MapLod");
             lodGo.transform.SetParent(root, false);
             lod = lodGo.AddComponent<MapLod>();
             BuildGround(map, j.ground, root, true);
+            yield return null; frames++;
             BuildGround(map, j.far, root, false);
             BuildWater(map, j.water, root);
-            BuildTiles(j.tiles, root);
-            BuildScatter(j.scatter, root);
+            yield return null; frames++;
+            var tiles = BuildTiles(j.tiles, root);
+            while (tiles.MoveNext()) { yield return null; frames++; }
+            var scatter = BuildScatter(j.scatter, root);
+            while (scatter.MoveNext()) { yield return null; frames++; }
             CliffGuard.Build(map, root);
-            Debug.Log("[MapData] built " + file + " in " + (Time.realtimeSinceStartup - t0).ToString("0.00") + " s, " + lod.Count + " with distance levels");
+            Debug.Log("[MapData] built " + file + " in " + (Time.realtimeSinceStartup - t0).ToString("0.00") + " s over " + frames + " frames, " + lod.Count + " with distance levels");
             lod = null;
-            data = null;
+            data = default;
             Resources.UnloadAsset(ta);
-            return true;
+            done?.Invoke(true);
+        }
+
+        static int I32(int off) => data[off] | (data[off + 1] << 8) | (data[off + 2] << 16) | (data[off + 3] << 24);
+        static float F32(int off) => BitConverter.Int32BitsToSingle(I32(off));
+
+        /// <summary>Copies count 32-bit indices starting at byte off.</summary>
+        static void CopyInts(int off, int[] dst, int count)
+        {
+            for (int k = 0; k < count; k++) dst[k] = I32(off + k * 4);
         }
 
         // ---------------------------------------------------------------------
@@ -589,7 +641,7 @@ namespace RobotArena
         // ---------------------------------------------------------------------
 
         /// <summary>Decodes a packed mesh (exporter's pack_mesh).</summary>
-        public static Mesh DecodeMesh(MeshJ mj, string name, bool attrs)
+        public static Mesh DecodeMesh(MeshJ mj, string name, bool attrs, Vtx[] decoded = null)
         {
             if (mj == null || mj.vc <= 0 || mj.v == null) return null;
             int vo = blobBase + mj.v[0], io = blobBase + mj.i[0];
@@ -597,7 +649,12 @@ namespace RobotArena
             var bs = new Vector3(mj.bsize[0], mj.bsize[1], mj.bsize[2]) / 65535f;
             var mesh = new Mesh { name = name };
             int stride = mj.stride;
-            if (attrs)
+            if (attrs && decoded != null)
+            {
+                mesh.SetVertexBufferParams(decoded.Length, Layout);
+                mesh.SetVertexBufferData(decoded, 0, 0, decoded.Length, 0, Quiet);
+            }
+            else if (attrs)
             {
                 var vs = new Vtx[mj.vc];
                 for (int k = 0; k < vs.Length; k++)
@@ -630,7 +687,7 @@ namespace RobotArena
             if (mj.wide)
             {
                 var idx = new int[mj.ic];
-                Buffer.BlockCopy(data, io, idx, 0, mj.ic * 4);
+                CopyInts(io, idx, mj.ic);
                 if (attrs)
                 {
                     mesh.SetIndexBufferParams(mj.ic, IndexFormat.UInt32);
@@ -645,7 +702,7 @@ namespace RobotArena
             else
             {
                 var idx = new ushort[mj.ic];
-                Buffer.BlockCopy(data, io, idx, 0, mj.ic * 2);
+                for (int k = 0; k < idx.Length; k++) idx[k] = U16(io + k * 2);
                 if (attrs)
                 {
                     mesh.SetIndexBufferParams(mj.ic, IndexFormat.UInt16);
@@ -700,7 +757,7 @@ namespace RobotArena
             if (mj == null || mj.ic <= 0 || mj.i == null) return null;
             int io = blobBase + mj.i[0];
             var idx = new int[mj.ic];
-            if (mj.wide) Buffer.BlockCopy(data, io, idx, 0, mj.ic * 4);
+            if (mj.wide) CopyInts(io, idx, mj.ic);
             else for (int k = 0; k < idx.Length; k++) idx[k] = U16(io + k * 2);
             return idx;
         }
@@ -718,14 +775,17 @@ namespace RobotArena
             return mats;
         }
 
-        static void BuildTiles(TileJ[] tiles, Transform root)
+        /// <summary>Builds the 160 m tiles; each step of the enumerator asks for a frame break.</summary>
+        static IEnumerator BuildTiles(TileJ[] tiles, Transform root)
         {
-            if (tiles == null) return;
+            if (tiles == null) yield break;
             var parent = new GameObject("MapTiles").transform;
             parent.SetParent(root, false);
             foreach (var t in tiles)
             {
-                var mesh = DecodeMesh(t.mesh, "Tile" + t.i + "_" + t.j, true);
+                // Decoded once: the tile and its distance copy are made from the same vertices.
+                var vs = DecodeVtx(t.mesh);
+                var mesh = DecodeMesh(t.mesh, "Tile" + t.i + "_" + t.j, true, vs);
                 if (mesh != null)
                 {
                     var go = new GameObject("MapTile");
@@ -734,7 +794,7 @@ namespace RobotArena
                     var r0 = go.AddComponent<MeshRenderer>();
                     r0.sharedMaterials = MatsFor(t.mesh);
                     // A lighter copy for the distance (vertices merged in 0.5 m cells, specks left out).
-                    var far = MapLod.Cluster(DecodeVtx(t.mesh), DecodeIdx(t.mesh), t.mesh.subs, 0.5f, 0.6f, "TileFar" + t.i + "_" + t.j, out float e);
+                    var far = MapLod.Cluster(vs, DecodeIdx(t.mesh), t.mesh.subs, 0.5f, 0.6f, "TileFar" + t.i + "_" + t.j, out float e);
                     if (far != null && lod != null)
                     {
                         var fgo = new GameObject("MapTileFar");
@@ -752,6 +812,8 @@ namespace RobotArena
                     go.transform.SetParent(parent, false);
                     go.AddComponent<MeshCollider>().sharedMesh = cm;
                 }
+                vs = null;
+                if (StepDone((t.mesh != null ? t.mesh.vc : 0) + (t.col != null ? t.col.vc : 0))) yield return null;
             }
         }
 
@@ -830,9 +892,10 @@ namespace RobotArena
             }
         }
 
-        static void BuildScatter(ScatterJ[] list, Transform root)
+        /// <summary>Builds the scattered things; each step of the enumerator asks for a frame break.</summary>
+        static IEnumerator BuildScatter(ScatterJ[] list, Transform root)
         {
-            if (list == null || list.Length == 0) return;
+            if (list == null || list.Length == 0) yield break;
             var trees = new Dictionary<string, (Vector3 lo, Vector3 hi, Matrix4x4[] inst)>();
             var go = new GameObject("MapScatter");
             go.transform.SetParent(root, false);
@@ -841,7 +904,8 @@ namespace RobotArena
             cols.SetParent(root, false);
             foreach (var s in list)
             {
-                var mesh = DecodeMesh(s.mesh, s.name, true);
+                var vs = DecodeVtx(s.mesh);
+                var mesh = DecodeMesh(s.mesh, s.name, true, vs);
                 if (mesh == null) continue;
                 var mats = new Matrix4x4[s.n];
                 int mo = blobBase + s.m[0];
@@ -852,7 +916,7 @@ namespace RobotArena
                     int o = mo + k * 48;
                     for (int col = 0; col < 4; col++)
                     for (int row = 0; row < 3; row++)
-                        m[row, col] = BitConverter.ToSingle(data, o + (col * 3 + row) * 4);
+                        m[row, col] = F32(o + (col * 3 + row) * 4);
                     mats[k] = m;
                 }
                 var lo = new Vector3(s.lo[0], s.lo[1], s.lo[2]);
@@ -866,7 +930,7 @@ namespace RobotArena
                 if (!leafy && !s.tree && s.n >= 20)
                 {
                     float size = Mathf.Max(hi.x - lo.x, Mathf.Max(hi.y - lo.y, hi.z - lo.z));
-                    farMesh = MapLod.Cluster(DecodeVtx(s.mesh), DecodeIdx(s.mesh), s.mesh.subs, size / 10f, 0f, s.name + "Far", out farErr, 0.25f);
+                    farMesh = MapLod.Cluster(vs, DecodeIdx(s.mesh), s.mesh.subs, size / 10f, 0f, s.name + "Far", out farErr, 0.25f);
                 }
                 sc.Add(mesh, MatsFor(s.mesh), mats, s.far, s.tree, (lo + hi) * 0.5f, hi - lo, farMesh, farErr);
                 if (s.tree && s.name.Length > 2)
@@ -899,6 +963,8 @@ namespace RobotArena
                             box.center = new Vector3((lo.x + hi.x) * 0.5f, lo.y + box.size.y * 0.5f, (lo.z + hi.z) * 0.5f);
                         }
                     }
+                vs = null;
+                if (StepDone(s.mesh.vc + s.n * 8)) yield return null;
             }
             BuildCards(trees, root);
         }

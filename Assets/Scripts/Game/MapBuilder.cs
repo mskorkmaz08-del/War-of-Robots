@@ -15,6 +15,24 @@ namespace RobotArena
 
         public static MapLayout Layout(MapId map) => MapLayout.For(map);
 
+        /// <summary>
+        /// Build spread over several frames: the new maps are big, and on the web the memory
+        /// thrown away while building is only freed between frames. Yield it from a coroutine.
+        /// </summary>
+        public static System.Collections.IEnumerator BuildSteps(MapId map)
+        {
+            if (A == null || !MapData.IsNew(map)) { Build(map); yield break; }
+            NavGrid.Reset();
+            Fx.FootDust = map == MapId.Mine ? 1.4f : 1f;
+            foreach (var name in new[] { "Arena", "Containers", "BuildingDetails" })
+            {
+                var old = GameObject.Find(name);
+                if (old != null) { old.SetActive(false); Object.Destroy(old); }
+            }
+            var steps = Frontier.BuildNewSteps(map, Layout(map));
+            while (steps.MoveNext()) yield return steps.Current;
+        }
+
         /// <summary>Replaces the Foundry with another map (no-op for the Foundry).</summary>
         public static void Build(MapId map)
         {

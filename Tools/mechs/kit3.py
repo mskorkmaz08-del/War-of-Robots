@@ -555,9 +555,12 @@ def dress(ob, part, seed=0, min_area=0.35, mats=('Primary', 'Secondary'), height
             for i in range(nu):
                 for j in range(nv):
                     cc = c + u * (min(pu) + (i + 0.5) * du) + v * (min(pv) + (j + 0.5) * dv)
-                    if half and mid and cc.x > 0.05:
-                        continue  # the +x cells of a centre-line face come from mirroring
                     cb = sb.copy()
+                    if half and mid:
+                        # centre-line face: keep only the -x part of every cell; the +x side is its mirror
+                        _cut_half(cb, Vector((-0.02, 0, 0)), Vector((1, 0, 0)))
+                        if len(cb.faces) < 4:
+                            cb.free(); continue
                     if i > 0: _cut_half(cb, c + u * (min(pu) + i * du + gap), -u)
                     if i < nu - 1: _cut_half(cb, c + u * (min(pu) + (i + 1) * du - gap), u)
                     if j > 0: _cut_half(cb, c + v * (min(pv) + j * dv + gap), -v)

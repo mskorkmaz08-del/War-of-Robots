@@ -98,7 +98,7 @@ def catwalk(a, b, n, w=1.2):
     pts = [a + n * w + d * (L * i / k) for i in range(k + 1)]
     rail(P, pts, up, d=1.1, r=0.03)
     tube(P, 'Metal', [p + up * 0.55 for p in (pts[0], pts[-1])], 0.02, segs=6, name='MidRail')
-    for i in range(0, k + 1, 2):
+    for i in range(k + 1):
         tube(P, 'Dark', [a + d * (L * i / k) - up * 0.9, a + n * w + d * (L * i / k)], 0.05, segs=6, name='Bracket')
 
 
@@ -187,7 +187,7 @@ def ciws(p):
     lathe(P, 'Metal', p + Vector((0, 0.3, 1.2)), (0, 1, 0.15), [(0, 0), (0.16, 0), (0.14, 1.8), (0, 1.8)], segs=8, name='CiwsGun')
 
 
-def foot(c, L=14.0, W=9.0, H=3.2, yaw=0.0, pads=3):
+def foot(c, L=14.0, W=9.0, H=3.2, yaw=0.0, pads=3, side=1):
     """
     Ground pressure decides this part. One foot carries the whole machine during a step, so the
     sole is ~100 m2, split into separately sprung steel pads so it sits flat on uneven ground.
@@ -218,7 +218,7 @@ def foot(c, L=14.0, W=9.0, H=3.2, yaw=0.0, pads=3):
     # main sole plate under the body
     shell(P, 'Dark', [hs(-l * 0.58, 0.96, 0.8), hs(l * 0.4, 1.0, 0.8)], M, bevel=0.06, name='Sole')
     # crew scale: a door in the heel, a ladder up the side, rail round the instep, flood lights
-    door(M @ Vector((W * 0.36, -l * 0.5, 0.8)), M.to_3x3() @ Vector((1, 0, 0)))
+    door(M @ Vector((side * W * 0.36, -l * 0.5, 0.8)), M.to_3x3() @ Vector((side, 0, 0)))   # side keeps left and right feet mirrored
     for s_ in (-1, 1):
         flood(M @ Vector((s_ * w * 0.5, l * 0.5, H * 0.75)), M.to_3x3() @ Vector((0, 1, -0.5)))
 

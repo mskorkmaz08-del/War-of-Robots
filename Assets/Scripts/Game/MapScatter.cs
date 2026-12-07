@@ -13,7 +13,7 @@ namespace RobotArena
     /// cards beyond it (MapImpostors). Rocks and pebbles switch to a lighter copy where
     /// the difference is under a pixel (MapLod.Cluster).
     /// </summary>
-    public class MapScatter : MonoBehaviour
+    public partial class MapScatter : MonoBehaviour
     {
         const float Cell = 80f;
         const float Origin = -2400f;
@@ -30,6 +30,8 @@ namespace RobotArena
             public float farErr;
             public readonly Dictionary<int, Matrix4x4[]> cells = new Dictionary<int, Matrix4x4[]>();
             public readonly Dictionary<int, float[]> scale2 = new Dictionary<int, float[]>();
+            /// <summary>Trees that can be knocked over (wood and leaves of a variant share one).</summary>
+            public TreeGroup group;
         }
 
         readonly List<Kind> kinds = new List<Kind>();
@@ -51,17 +53,26 @@ namespace RobotArena
             instancing = SystemInfo.supportsInstancing;
         }
 
-        public void Add(Mesh mesh, Material[] mats, Matrix4x4[] inst, float far, bool tree, Vector3 centre, Vector3 size, Mesh farMesh = null, float farErr = 0f)
+        public void Add(Mesh mesh, Material[] mats, Matrix4x4[] inst, float far, bool tree, Vector3 centre, Vector3 size, Mesh farMesh = null, float farErr = 0f,
+            string fellGroup = null, Color32[] palette = null, bool leaves = false)
         {
             var k = new Kind { mesh = mesh, mats = mats, far = far, tree = tree, centre = centre, size = size, farMesh = farMesh, farErr = farErr };
             var lists = new Dictionary<int, List<Matrix4x4>>();
-            foreach (var m in inst)
+            var index = fellGroup != null ? new Dictionary<int, List<int>>() : null;
+            for (int q = 0; q < inst.Length; q++)
             {
+                var m = inst[q];
                 Vector3 p = m.GetColumn(3);
                 int key = CellKey(p.x, p.z);
                 if (!lists.TryGetValue(key, out var list)) lists[key] = list = new List<Matrix4x4>();
                 list.Add(m);
+                if (index != null)
+                {
+                    if (!index.TryGetValue(key, out var il)) index[key] = il = new List<int>();
+                    il.Add(q);
+                }
             }
+            if (fellGroup != null) JoinGroup(k, fellGroup, inst.Length, index, centre - size * 0.5f, centre + size * 0.5f, palette, leaves);
             foreach (var kv in lists)
             {
                 var arr = kv.Value.ToArray();
@@ -125,8 +136,12 @@ namespace RobotArena
                     var b = new Bounds(new Vector3(Origin + (i + 0.5f) * Cell, cp.y, Origin + (j + 0.5f) * Cell), new Vector3(Cell + pad, 2000f, Cell + pad));
                     if (!GeometryUtility.TestPlanesAABB(planes, b)) continue;
                     float[] s2 = lod ? k.scale2[key] : null;
+                    // Trees knocked over are drawn by the fall animation instead.
+                    bool[] down = null;
+                    if (k.group != null) k.group.down.TryGetValue(key, out down);
                     for (int n = 0; n < list.Length; n++)
                     {
+                        if (down != null && down[n]) continue;
                         float dx = list[n].m03 - cp.x, dz = list[n].m23 - cp.z;
                         float d2 = dx * dx + dz * dz;
                         if (d2 > far2) continue;
@@ -151,6 +166,7 @@ namespace RobotArena
                 if (farCount > 0) Draw(k, k.farMesh, farBatch, farCount, false);
                 if (shadowCount > 0) Draw(k, k.mesh, shadowBatch, shadowCount, true);
             }
+            DrawFallen(cp, shadowsOn, shadowRange);
         }
 
         void Draw(Kind k, Mesh mesh, Matrix4x4[] list, int count, bool shadows)

@@ -829,7 +829,7 @@ namespace RobotArena
         /// variant is framed exactly like render_cards.py framed its picture: centred on the
         /// trunk, square to max(height, 2 x width) x 1.02, half as wide as tall.
         /// </summary>
-        static void BuildCards(Dictionary<string, (Vector3 lo, Vector3 hi, Matrix4x4[] inst)> trees, Transform root)
+        static void BuildCards(Dictionary<string, (Vector3 lo, Vector3 hi, Matrix4x4[] inst)> trees, Transform root, MapScatter scatter)
         {
             var a = GameAssets.Get();
             if (trees.Count == 0) return;
@@ -838,6 +838,8 @@ namespace RobotArena
             mat.SetFloat("_Near", MapScatter.TreeFar - 12f);
             mat.SetFloat("_Band", 12f);
             var tiles = new Dictionary<int, (List<Vector3> v, List<Vector3> n, List<Vector2> uv, List<int> t)>();
+            // Which tree each card is (so a felled tree's card can be taken away).
+            var owners = new Dictionary<int, (List<string> variant, List<int> inst, List<int> start)>();
             float cellW = 1f / CardOrder.Length;
             foreach (var kv in trees)
             {
@@ -848,13 +850,16 @@ namespace RobotArena
                 float S = Mathf.Max(h, 2f * w) * 1.02f;
                 float yc = lo.y + h * 0.5f;
                 float y0 = yc - S * 0.5f, y1 = yc + S * 0.5f, hw = S * 0.25f;
-                foreach (var m in inst)
+                for (int q = 0; q < inst.Length; q++)
                 {
+                    var m = inst[q];
                     Vector3 pos = m.GetColumn(3);
                     float sc = ((Vector3)m.GetColumn(0)).magnitude;
                     Vector3 ax = ((Vector3)m.GetColumn(0)).normalized, az = ((Vector3)m.GetColumn(2)).normalized;
                     int key = Mathf.FloorToInt((pos.x + 2400f) / 160f) * 1000 + Mathf.FloorToInt((pos.z + 2400f) / 160f);
                     if (!tiles.TryGetValue(key, out var tl)) tiles[key] = tl = (new List<Vector3>(), new List<Vector3>(), new List<Vector2>(), new List<int>());
+                    if (!owners.TryGetValue(key, out var ow)) owners[key] = ow = (new List<string>(), new List<int>(), new List<int>());
+                    ow.variant.Add(kv.Key); ow.inst.Add(q); ow.start.Add(tl.v.Count);
                     foreach (var side in new[] { ax, az })
                     {
                         int b = tl.v.Count;
@@ -874,11 +879,18 @@ namespace RobotArena
             }
             var parent = new GameObject("TreeCards").transform;
             parent.SetParent(root, false);
-            foreach (var tl in tiles.Values)
+            foreach (var tkv in tiles)
             {
+                var tl = tkv.Value;
                 var mesh = new Mesh { name = "TreeCards" };
                 if (tl.v.Count > 65000) mesh.indexFormat = IndexFormat.UInt32;
-                mesh.SetVertices(tl.v);
+                var verts = tl.v.ToArray();
+                mesh.SetVertices(verts);
+                if (scatter != null && owners.TryGetValue(tkv.Key, out var ow))
+                {
+                    mesh.MarkDynamic();
+                    scatter.AddCards(mesh, verts, ow.variant, ow.inst, ow.start);
+                }
                 mesh.SetNormals(tl.n);
                 mesh.SetUVs(0, tl.uv);
                 mesh.SetTriangles(tl.t, 0);
@@ -932,7 +944,13 @@ namespace RobotArena
                     float size = Mathf.Max(hi.x - lo.x, Mathf.Max(hi.y - lo.y, hi.z - lo.z));
                     farMesh = MapLod.Cluster(vs, DecodeIdx(s.mesh), s.mesh.subs, size / 10f, 0f, s.name + "Far", out farErr, 0.25f);
                 }
-                sc.Add(mesh, MatsFor(s.mesh), mats, s.far, s.tree, (lo + hi) * 0.5f, hi - lo, farMesh, farErr);
+                // Trees go over when a robot walks into them (MapScatterTrees): wood and leaves
+                // of a variant fall together.
+                bool leaves = s.name.EndsWith("_l") || s.name.StartsWith("hedge");
+                bool fells = (s.tree || IsTreeName(s.name)) && (s.name.EndsWith("_w") || s.name.EndsWith("_l"));
+                string fellGroup = fells ? s.name.Substring(0, s.name.Length - 2) : null;
+                sc.Add(mesh, MatsFor(s.mesh), mats, s.far, s.tree, (lo + hi) * 0.5f, hi - lo, farMesh, farErr,
+                    fellGroup, fells ? Palette(vs) : null, leaves);
                 if (s.tree && s.name.Length > 2)
                 {
                     // Wood (_w) and leaves (_l) of a variant share their instances: one card set.
@@ -940,11 +958,10 @@ namespace RobotArena
                     if (trees.TryGetValue(v, out var e)) trees[v] = (Vector3.Min(e.lo, lo), Vector3.Max(e.hi, hi), e.inst);
                     else trees[v] = (lo, hi, mats);
                 }
-                // Leaves and hedges never block a war machine, and a tree only by its trunk:
-                // a box round the whole crown stopped robots in mid-air among the olive groves.
-                bool leaves = s.name.EndsWith("_l") || s.name.StartsWith("hedge");
+                // Leaves, hedges and trees never block a war machine: trees fall over instead
+                // (their trunk boxes trapped robots between them in the woods).
                 bool trunk = s.tree || s.name.EndsWith("_w") && !s.name.StartsWith("rock") && !s.name.StartsWith("armour");
-                if (s.collide && !leaves)
+                if (s.collide && !leaves && !fells)
                     foreach (var m in mats)
                     {
                         var c = new GameObject("Rock");
@@ -966,7 +983,28 @@ namespace RobotArena
                 vs = null;
                 if (StepDone(s.mesh.vc + s.n * 8)) yield return null;
             }
-            BuildCards(trees, root);
+            BuildCards(trees, root, sc);
+            sc.FinishTrees();
+            // Splinters and leaves thrown by falling trees.
+            Rubble.Create(WorldDetail.PropMaterial());
+        }
+
+        static bool IsTreeName(string n) =>
+            n.StartsWith("oak") || n.StartsWith("olive") || n.StartsWith("pine") || n.StartsWith("citrus") || n.StartsWith("palm") || n.StartsWith("spr") || n.StartsWith("dead");
+
+        /// <summary>A few of a mesh's own vertex colours (for the pieces it throws off).</summary>
+        static Color32[] Palette(Vtx[] vs)
+        {
+            if (vs == null || vs.Length == 0) return null;
+            var pal = new List<Color32>();
+            for (int k = 0; k < 24 && pal.Count < 6; k++)
+            {
+                var c = vs[(int)((long)k * vs.Length / 24)].c;
+                if (c.r + c.g + c.b < 45) continue;   // shadowed crevices
+                c.a = 255;
+                pal.Add(c);
+            }
+            return pal.Count > 0 ? pal.ToArray() : null;
         }
     }
 }

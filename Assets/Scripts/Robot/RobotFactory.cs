@@ -145,6 +145,8 @@ namespace RobotArena
             }
             if (!player) AimLikeAPerson(go);
             Superpower.Attach(go, type);
+            // Climbs out if it ever gets wedged in the scenery.
+            if (go.GetComponent<Locomotion>() != null) go.AddComponent<Unstuck>();
             // Still parts under the same joint drawn as one mesh: far fewer draw calls, same look.
             RobotBatcher.Apply(go);
             return go;

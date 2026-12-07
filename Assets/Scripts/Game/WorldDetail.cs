@@ -185,7 +185,7 @@ namespace RobotArena
             cam.layerCullSpherical = true;
         }
 
-        static Material PropMaterial()
+        internal static Material PropMaterial()
         {
             if (propMat != null) return propMat;
             var shader = Shader.Find("RobotArena/Props");
@@ -219,6 +219,7 @@ namespace RobotArena
         public static void Blast(Vector3 pos, float radius, float damage = 0f)
         {
             if (Crushables.Instance != null) Crushables.Instance.Blast(pos, radius, damage);
+            MapScatter.Blast(pos, radius);
         }
 
         /// <summary>Colour of the dust kicked up on each kind of map.</summary>

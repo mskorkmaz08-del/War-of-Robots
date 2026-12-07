@@ -24,7 +24,14 @@ PROFILES = {
                   PRIMER=(0.2, 0.075, 0.05, 1), FILM=0.7, STEEL=(0.45, 0.45, 0.46, 1), AO=0.85),
 }
 globals().update(PROFILES[os.environ.get('WEAR_PROFILE', 'kept')])
+# per-render overrides, e.g. WEAR_SET="PATCH=0.72,SCORCH=0.7"
+for _kv in filter(None, os.environ.get('WEAR_SET', '').split(',')):
+    _k, _v = _kv.split('=')
+    globals()[_k.strip()] = float(_v)
 HITS = 1.0 - float(os.environ.get('WEAR_HITS', '0.5'))   # share of ~1 m cells that carry a shell hit
+# Size of every mark relative to the 20 m robots. A 50 m machine is hit by bigger guns and its plates are
+# thicker, so WEAR_SCALE=2.5 makes dents, chips, scratches and plate mottling 2.5x larger.
+WS = float(os.environ.get('WEAR_SCALE', '1.0'))
 
 
 def _img(name, kind, colour=False):
@@ -119,6 +126,9 @@ def battle(mname, chips=True, steel_frame=False):
     obj = tc.outputs['Object']
     geo = g.n('ShaderNodeNewGeometry')
     wpos = geo.outputs['Position']
+    if WS != 1.0:
+        obj = g.n('ShaderNodeVectorMath', _operation='SCALE', Vector=obj, Scale=1.0 / WS).outputs['Vector']
+        wpos = g.n('ShaderNodeVectorMath', _operation='SCALE', Vector=wpos, Scale=1.0 / WS).outputs['Vector']
     oi = g.n('ShaderNodeObjectInfo')
 
     # --- paint over rolled steel: per-panel tone and plate mottling
@@ -161,7 +171,7 @@ def battle(mname, chips=True, steel_frame=False):
     steel = g.mix(1.0, steel, STEEL, 'MULTIPLY')
     chip = None
     if chips:
-        bev = g.n('ShaderNodeBevel', Radius=0.07); bev.samples = 8
+        bev = g.n('ShaderNodeBevel', Radius=0.07 * WS); bev.samples = 8
         dp = g.n('ShaderNodeVectorMath', _operation='DOT_PRODUCT')
         g.l(bev.outputs['Normal'], dp.inputs[0]); g.l(geo.outputs['Normal'], dp.inputs[1])
         edge = g.ramp(dp.outputs['Value'], 0.995, 0.9)
@@ -216,7 +226,7 @@ def battle(mname, chips=True, steel_frame=False):
     # --- bump: paint lip around chips, scratches, dents
     h = g.math('ADD', g.math('MULTIPLY', chip if chip is not None else 0.0, -0.4), g.math('MULTIPLY', scr, -0.25))
     h = g.math('ADD', h, g.math('MULTIPLY', dent, -1.0))
-    b1 = g.n('ShaderNodeBump', Strength=0.6, Distance=0.04, Height=h)
+    b1 = g.n('ShaderNodeBump', Strength=0.6, Distance=0.04 * WS, Height=h)
     nm = g.tex(obj, 'Metal046B', 'NormalGL', scale=0.35)
     nmap = g.n('ShaderNodeNormalMap', Color=nm.outputs['Color'], Strength=0.4)
     g.l(nmap.outputs['Normal'], b1.inputs['Normal'])

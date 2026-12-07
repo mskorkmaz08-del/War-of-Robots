@@ -45,6 +45,8 @@ namespace RobotArena
         {
             public string name;
             public float[] footOffset, bend;
+            /// <summary>Three-joint (bird) legs only: rest positions of hip, knee, hock and ankle in model space.</summary>
+            public float[] hip, knee, hock, ankle;
         }
 
         /// <summary>A part that keeps turning: radar dishes, cooling fans, sensor heads.</summary>
@@ -200,7 +202,7 @@ namespace RobotArena
             if (info2.frames != null) foreach (var f in info2.frames) f.o = S(f.o);
             if (info2.anchors != null) foreach (var a in info2.anchors) a.p = S(a.p);
             if (info2.rams != null) foreach (var r in info2.rams) { r.pa = S(r.pa); r.pb = S(r.pb); }
-            if (info2.legs != null) foreach (var l in info2.legs) l.footOffset = S(l.footOffset);
+            if (info2.legs != null) foreach (var l in info2.legs) { l.footOffset = S(l.footOffset); l.hip = S(l.hip); l.knee = S(l.knee); l.hock = S(l.hock); l.ankle = S(l.ankle); }
             c.info = info2;
             if (c.info.frames != null) foreach (var f in c.info.frames) c.frameByName[f.name] = f;
             if (c.info.anchors != null) foreach (var a in c.info.anchors) c.anchorByName[a.name] = a;
@@ -307,6 +309,8 @@ namespace RobotArena
                 made.TryGetValue("Knee" + sd, out var knee);
                 made.TryGetValue("Shin" + sd, out var shin);
                 made.TryGetValue("Foot" + sd, out var foot);
+                made.TryGetValue("Hock" + sd, out var hock);
+                made.TryGetValue("Meta" + sd, out var meta);
                 anchors.TryGetValue("Hip" + sd, out var hip);
                 if (hip == null) continue;
                 float side = hip.localPosition.x < 0f ? -1f : 1f;
@@ -314,7 +318,10 @@ namespace RobotArena
                 Vector3 bend = li.bend != null ? RobotModel.V(li.bend) : Vector3.zero;
                 // Forward-bending knees are the walker's default; only pass a hint when it differs.
                 if ((bend - Vector3.forward).sqrMagnitude < 1e-4f) bend = Vector3.zero;
-                legs.Add(new WalkerLocomotion.Leg { hip = hip, thigh = thigh, knee = knee, shin = shin, foot = foot, side = side, footOffset = off, bendHint = bend });
+                var leg = new WalkerLocomotion.Leg { hip = hip, thigh = thigh, knee = knee, shin = shin, foot = foot, side = side, footOffset = off, bendHint = bend };
+                if (meta != null && li.hip != null && li.knee != null && li.hock != null && li.ankle != null)
+                    leg.SetBirdLeg(hock, meta, RobotModel.V(li.hip), RobotModel.V(li.knee), RobotModel.V(li.hock), RobotModel.V(li.ankle));
+                legs.Add(leg);
             }
             return legs;
         }

@@ -190,6 +190,18 @@ namespace RobotArena
                         armScale = 0.75f, shoulderScale = 0.75f, backScale = 0.75f,
                         detach = new[] { "PauldronL", "FinR", "Antenna", "PauldronR", "FinL" }
                     };
+                case RobotType.Goliath:
+                    // 50 m in battle. Three-joint bird legs (see WalkerLocomotion.Leg.SetBirdLeg),
+                    // the torso turns on its waist ring, the gun pods pitch on trunnions.
+                    return new ModelSpec
+                    {
+                        mass = 220000f, health = 7000f, size = 6f,
+                        boxes = new[] { new Vector3(0f, 8.8f, -1.6f), new Vector3(19.6f, 14.3f, 18.3f), new Vector3(0f, -0.3f, -0.1f), new Vector3(8.3f, 4.5f, 6.4f),
+                                        new Vector3(0f, -5.5f, 0.6f), new Vector3(12.5f, 9f, 6f) },
+                        walker = w => { w.strideLength = 12f; w.bounce = 0.08f; w.stepDuration = 0.8f; w.stepHeight = 3.4f; w.walkSpeed = 8.5f; w.acceleration = 1.6f; w.turnRate = 0.4f; w.jetAccel = 6f; w.fuelDrain = 60f; },
+                        yawSpeed = 32f, pitchSpeed = 18f, maxYaw = 180f, maxPitch = 20f, maxDown = 10f, cone = 75f,
+                        armScale = 2.4f, shoulderScale = 2f, backScale = 2.4f
+                    };
                 case RobotType.Raptor:
                     return Wheeled(30000f, true, 2000f, 2f, 0.3f, new Vector3(0f, 2.85f, -0.6f), 0.85f, new Vector3(0f, 0.8f, 0.2f), new Vector3(5.4f, 2.0f, 10.4f),
                         new Vector3(0f, 0.3f, 0.2f), d => { d.extraAirGravity = 0.6f; d.wheelRadius = 1.4f; d.suspensionTravel = 1.1f; }, 90f, 45f, 150f);

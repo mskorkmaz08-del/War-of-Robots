@@ -291,7 +291,7 @@ namespace RobotArena
             yield return null;
 
             var map = CurrentMap;
-            MapBuilder.Build(map);
+            yield return MapBuilder.BuildSteps(map);
             Layout = MapBuilder.Layout(map);
             yield return null;
 

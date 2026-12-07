@@ -85,11 +85,21 @@ namespace RobotArena
         /// </summary>
         public static void BuildNew(MapId map, MapLayout layout)
         {
-            if (A == null) return;
+            var steps = BuildNewSteps(map, layout);
+            while (steps.MoveNext()) { }
+        }
+
+        /// <summary>BuildNew spread over several frames (see MapData.BuildSteps): yield it from a coroutine.</summary>
+        public static System.Collections.IEnumerator BuildNewSteps(MapId map, MapLayout layout)
+        {
+            if (A == null) yield break;
             RemoveOldEdge();
             BattleGround.Reset();
             var root = new GameObject("Arena").transform;
-            if (!MapData.Build(map, root))
+            bool built = false;
+            var steps = MapData.BuildSteps(map, root, ok => built = ok);
+            while (steps.MoveNext()) yield return steps.Current;
+            if (!built)
                 Prim(PrimitiveType.Cube, root, new Vector3(0f, -0.5f, 0f), 0f, new Vector3(2000f, 1f, 2000f), A.floorMat);
             Blockers(root);
             var cam = Camera.main;

@@ -512,7 +512,7 @@ def _cut_half(bm, p, n):
     bmesh.ops.recalc_face_normals(bm, faces=list(bm.faces))
 
 
-def dress(ob, part, seed=0, min_area=0.35, mats=('Primary', 'Secondary'), height=(0.035, 0.06), split_area=1.4, greeble=0.45, max_area=1e9):
+def dress(ob, part, seed=0, min_area=0.35, mats=('Primary', 'Secondary'), height=(0.035, 0.06), split_area=1.4, greeble=0.45, max_area=1e9, half=False):
     """Add appliqué plates, split panels, latches and small vents on the big faces of ob (world space)."""
     rng = random.Random(seed)
     me = ob.data
@@ -530,6 +530,12 @@ def dress(ob, part, seed=0, min_area=0.35, mats=('Primary', 'Secondary'), height
         mat = names[f.material_index]
         n, u, v = _face_axes(f)
         c = f.calc_center_median()
+        mid = False
+        if half:
+            # symmetric parts: dress the -x half only (mirrored later); faces on the centre line stay plain-symmetric
+            if c.x > 0.05:
+                continue
+            mid = abs(c.x) <= 0.05
         span = math.sqrt(a)
         margin = max(0.06, min(0.16, span * 0.09))
         h = rng.uniform(*height)
@@ -537,7 +543,7 @@ def dress(ob, part, seed=0, min_area=0.35, mats=('Primary', 'Secondary'), height
         if sb is None:
             continue
         pieces = [sb]
-        if a > split_area:
+        if a > split_area and not mid:
             # split into two plates with a gap, across the face's main direction
             gap = 0.035
             off = rng.uniform(-0.18, 0.18) * span
@@ -551,7 +557,7 @@ def dress(ob, part, seed=0, min_area=0.35, mats=('Primary', 'Secondary'), height
             out.append(o)
         top = c + n * h
         # greeble: a latch pair, a small vent, or a hatch with a grab handle
-        if rng.random() < greeble and span > 0.7:
+        if rng.random() < greeble and span > 0.7 and not mid:
             kind = rng.random()
             p0 = top + u * rng.uniform(-0.25, 0.25) * span + v * rng.uniform(-0.2, 0.2) * span
             Mf = face_matrix(p0, n, u)
@@ -576,7 +582,7 @@ def dress_part(part, names, seed=1, **kw):
         dress(o, part, seed=seed * 1000 + i, **kw)
 
 
-def dress_mech(ob, part, seed=0, min_area=0.25, max_items=6):
+def dress_mech(ob, part, seed=0, min_area=0.25, max_items=6, half=False, lines=True):
     """Fill big dark (structural) faces with visible mechanics: frame ribs and steel hydraulic lines."""
     rng = random.Random(seed)
     me = ob.data
@@ -588,6 +594,8 @@ def dress_mech(ob, part, seed=0, min_area=0.25, max_items=6):
     for f in faces[:max_items]:
         n, u, v = _face_axes(f)
         c = f.calc_center_median()
+        if half and c.x > -0.05:
+            continue
         pu = [(x.co - c).dot(u) for x in f.verts]; pv = [(x.co - c).dot(v) for x in f.verts]
         u0, u1, v0, v1 = min(pu), max(pu), min(pv), max(pv)
         lu, lv = u1 - u0, v1 - v0
@@ -603,12 +611,15 @@ def dress_mech(ob, part, seed=0, min_area=0.25, max_items=6):
             Mf = face_matrix(base + u * t * lu * 0.85, n, v)
             armour(part, 'Dark', boxpts((0.07, hgt * 2, lv * 0.8), ch=0.015), Mf, bevel=0.006, seams=False, groove=None, name='Rib')
         # steel hydraulic lines along the face, sitting on the ribs
-        nl = rng.choice((1, 2, 2, 3))
+        nl = rng.choice((1, 2, 2, 3)) if (lines and lu >= 1.2) else 0
         for j in range(nl):
             off = (j - (nl - 1) / 2) * 0.11 + rng.uniform(-0.15, 0.15) * lv
             p0 = base + v * off + n * (hgt + 0.04) - u * lu * 0.42
             p1 = base + v * off + n * (hgt + 0.04) + u * lu * 0.42
             tube(part, 'Metal', [p0, p1], 0.03, segs=7, name='Line')
+            # plumbed in: a flange block at each end so no line ends in the air
+            for q in (p0, p1):
+                armour(part, 'Dark', boxpts((0.12, 0.12, 0.1), ch=0.015), face_matrix(q - n * 0.02, n, v), bevel=0.005, seams=False, groove=None, name='Junction')
         if rng.random() < 0.5 and lv > 0.5:
             Mf = face_matrix(base + u * rng.uniform(-0.3, 0.3) * lu + v * rng.uniform(-0.2, 0.2) * lv, n, v)
             armour(part, 'Secondary', boxpts((0.34, 0.36, 0.26), ch=0.03), Mf, bevel=0.01, seams=False, groove=None, name='Junction')
@@ -619,3 +630,81 @@ def dress_mech_part(part, seed=1, **kw):
     obs = [o for o in ml.PARTS.get(part, []) if o.type == 'MESH' and o.name.split('.')[0] not in ('Rib', 'Line', 'Junction', 'Bolt', 'Applique')]
     for i, o in enumerate(obs):
         dress_mech(o, part, seed=seed * 977 + i, **kw)
+
+
+DETAIL_NAMES = ('Applique', 'Latch', 'VentFrame', 'VentSlat', 'Hatch', 'Rung', 'Rib', 'Line', 'Junction', 'Bolt')
+
+
+def _mirror_into(ob, part):
+    """Copy ob mirrored across x = 0 (baked into the mesh, normals fixed) into `part`."""
+    me = ob.data.copy()
+    me.transform(Matrix.Scale(-1, 4, (1, 0, 0)) @ ob.matrix_world)
+    me.flip_normals()
+    o2 = bpy.data.objects.new(ob.name + '_M', me)
+    bpy.context.scene.collection.objects.link(o2)
+    ml.PARTS.setdefault(part, []).append(o2)
+    return o2
+
+
+def dress_symmetric(names, seed=3, armour_kw=None, extra=None, mech=True):
+    """
+    Detail pass that keeps the robot mirror-symmetric: left-side parts are dressed and
+    their details are mirrored onto the matching right-side part; centre parts dress
+    their -x half and mirror it onto +x. extra = [(names, kw)] for more dress passes.
+    """
+    armour_kw = armour_kw or {}
+    passes = [(names, armour_kw)] + list(extra or [])
+    for k, part in enumerate(list(ml.PARTS.keys())):
+        if part.startswith('Ram'):
+            continue
+        sided = part[-1] in 'LR' and (part[:-1] + ('R' if part[-1] == 'L' else 'L')) in ml.PARTS
+        if sided and part[-1] == 'R':
+            continue
+        before = len(ml.PARTS[part])
+        for j, (nm, kw) in enumerate(passes):
+            dress_part(part, nm, seed=seed + k + 37 * j, half=not sided, **kw)
+        if mech:
+            for i, o in enumerate(list(ml.PARTS[part][:before])):
+                if o.type == 'MESH' and o.name.split('.')[0] not in DETAIL_NAMES:
+                    dress_mech(o, part, seed=(seed + k) * 977 + i, half=not sided, lines=not part.startswith(('Foot', 'Knee')))
+        new = ml.PARTS[part][before:]
+        target = part[:-1] + 'R' if sided else part
+        for o in new:
+            if not sided:
+                xs = [(o.matrix_world @ v.co).x for v in o.data.vertices]
+                if xs and max(xs) > 0.02:
+                    continue  # sits on the centre line: already symmetric
+            _mirror_into(o, target)
+
+
+def mirror_pairs(keep_own=('Text',)):
+    """Make every left part an exact mirror of its right part (objects named in keep_own, e.g. lettering, stay)."""
+    for part in list(ml.PARTS):
+        if part[-1] != 'L' or (part[:-1] + 'R') not in ml.PARTS:
+            continue
+        own = []
+        for o in ml.PARTS[part]:
+            if o.name.split('.')[0] in keep_own:
+                own.append(o)
+            else:
+                bpy.data.objects.remove(o, do_unlink=True)
+        ml.PARTS[part] = own
+        for o in list(ml.PARTS[part[:-1] + 'R']):
+            if o.name.split('.')[0] in keep_own:
+                continue
+            _mirror_into(o, part)
+
+
+def symmetrize(names, part=None):
+    """Rebuild centre-line pieces (by name) from their -x half so both sides match exactly."""
+    parts = [part] if part else list(ml.PARTS)
+    for p in parts:
+        for o in ml.PARTS[p]:
+            if o.type != 'MESH' or o.name.split('.')[0] not in names:
+                continue
+            me = o.data
+            me.transform(o.matrix_world); o.matrix_world = Matrix.Identity(4)
+            bm = bmesh.new(); bm.from_mesh(me)
+            bmesh.ops.symmetrize(bm, input=bm.verts[:] + bm.edges[:] + bm.faces[:], direction='-X', dist=1e-4)
+            bm.to_mesh(me); bm.free()
+            me.set_sharp_from_angle(angle=SMOOTH)

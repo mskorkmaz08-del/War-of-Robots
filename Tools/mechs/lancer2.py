@@ -442,12 +442,10 @@ for s in (-1, 1):
 # =====================================================================================
 ARMOUR = ('Cuisse', 'SidePlate', 'KneeGuard', 'Lame', 'CalfArmour', 'RearArmour', 'FootBody', 'Instep', 'Apron', 'RearCover', 'WaistCollar',
           'Prow', 'Belly', 'CollarGuard', 'Head', 'Pack', 'Cheek', 'ArmGuard', 'Gauntlet', 'Fin', 'Skirt', 'HipHousing')
-for k, part in enumerate(list(ml.PARTS.keys())):
-    if part.startswith(('Ram',)):
-        continue
-    dress_part(part, ARMOUR, seed=k + 3, min_area=0.22)
-    dress_part(part, ('Prow', 'Belly', 'Head', 'Pack'), seed=k + 40, min_area=0.08, max_area=0.22, height=(0.025, 0.04), greeble=0.3)
-    dress_mech_part(part, seed=k + 7)
+mirror_pairs()
+symmetrize(('Prow', 'Apron', 'Belly', 'Head', 'Pack', 'WaistCollar', 'RearCover'))
+dress_symmetric(ARMOUR, seed=3, armour_kw=dict(min_area=0.22),
+                extra=[(('Prow', 'Belly', 'Head', 'Pack'), dict(min_area=0.08, max_area=0.22, height=(0.025, 0.04), greeble=0.3))])
 
 R.extra.update({'thigh': THIGH, 'shin': SHIN, 'ankle': ANKLE_Z, 'footOut': FOOT_OUT, 'upper': list(U(UPPER)), 'arms': list(U(ARMS))})
 if __name__ == '__main__':

@@ -530,6 +530,8 @@ def dress(ob, part, seed=0, min_area=0.35, mats=('Primary', 'Secondary'), height
         mat = names[f.material_index]
         n, u, v = _face_axes(f)
         c = f.calc_center_median()
+        if n.z < -0.6 or c.z < 0.25:
+            continue  # never on undersides or ground contact faces
         mid = False
         if half:
             # symmetric parts: dress the -x half only (mirrored later); faces on the centre line stay plain-symmetric
@@ -594,6 +596,8 @@ def dress_mech(ob, part, seed=0, min_area=0.25, max_items=6, half=False, lines=T
     for f in faces[:max_items]:
         n, u, v = _face_axes(f)
         c = f.calc_center_median()
+        if n.z < -0.6 or c.z < 0.25:
+            continue  # never on undersides or ground contact faces
         if half and c.x > -0.05:
             continue
         pu = [(x.co - c).dot(u) for x in f.verts]; pv = [(x.co - c).dot(v) for x in f.verts]

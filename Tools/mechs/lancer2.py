@@ -167,10 +167,10 @@ def leg(s):
             shell(F, 'Secondary', [ts(-0.05, 0.36, 0.46), ts(0.7, 0.35, 0.42), ts(1.2, 0.3, 0.3), ts(1.42, 0.22, 0.27)], Mtoe, bevel=0.04, name='Toe',
                   cuts=[slot((0, 0.62, 0), (0, 1, 0.2))])
             shell(F, 'Primary', [ts(0.72, 0.3, 0.5), ts(1.15, 0.26, 0.37), ts(1.36, 0.19, 0.26)], Mtoe, bevel=0.03, name='ToeCap')
-            shell(F, 'Rubber', [ts(-0.05, 0.38, 0.11), ts(1.4, 0.26, 0.11)], Mtoe @ Mx((0, 0, -0.1)), bevel=0.02, segs=1, name='ToePad')
+            shell(F, 'Dark', [ts(-0.05, 0.38, 0.11), ts(1.4, 0.26, 0.11)], Mtoe @ Mx((0, 0, 0.016)), bevel=0.02, segs=1, name='ToePad')  # steel ground pad, bottom flush with the ground
             cyl(F, 'Dark', Mtoe @ Vector((0, 0.0, 0.3)), Mtoe.to_3x3() @ Vector((1, 0, 0)), 0.12, 0.8, ch=0.02, segs=14, name='ToePin')
         # heel: part of the foot body, not a separate digit
-        shell(F, 'Rubber', [fs(-1.48, 0.5, g + 0.26), fs(-1.15, 0.68, g + 0.26), fs(-0.6, 0.78, g + 0.26), fs(1.03, 0.8, g + 0.26)], Mx((0, 0, -0.12)), bevel=0.02, segs=1, name='Sole')
+        shell(F, 'Dark', [fs(-1.48, 0.5, g + 0.26), fs(-1.15, 0.68, g + 0.26), fs(-0.6, 0.78, g + 0.26), fs(1.03, 0.8, g + 0.26)], Mx((0, 0, 0.054)), bevel=0.02, segs=1, name='Sole')  # bottom exactly at ground level (was 17 cm under it)
         # bracket for the ankle ram
     foot()
     transform_new(F, 0, Matrix.Translation(ank))

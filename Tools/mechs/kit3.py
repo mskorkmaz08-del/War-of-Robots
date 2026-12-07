@@ -544,6 +544,8 @@ def dress(ob, part, seed=0, min_area=0.35, mats=('Primary', 'Secondary'), height
         sb = _slab_from_face(f, margin, h)
         if sb is None:
             continue
+        if max((x.co - c).length for x in sb.verts) > 1.2 * max((x.co - c).length for x in f.verts) + h + 0.05:
+            sb.free(); continue  # inset overshot on a thin or concave face: no plate rather than a spike
         pieces = [sb]
         if tile and a > tile * tile * 1.5:
             # very large faces (giant machines): a grid of armour plates about `tile` metres across

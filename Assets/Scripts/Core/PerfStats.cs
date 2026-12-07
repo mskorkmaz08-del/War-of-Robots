@@ -125,6 +125,8 @@ namespace RobotArena
             map += "  robot draws saved " + saved + " over " + robots + " robots, one-paint saved " + RobotPaint.Saved;
             int lights = 0;
             foreach (var l in FindObjectsByType<Light>(FindObjectsSortMode.None)) if (l.enabled && l.type != LightType.Directional) lights++;
+            var me = MatchManager.Instance != null ? MatchManager.Instance.Player : null;
+            if (me != null) map += "  player at " + me.transform.position.ToString("F0") + " trees down " + MapScatter.StatFallen + " climb-outs " + Unstuck.Count;
             map += "  point lights " + lights + "  renderers " + FindObjectsByType<MeshRenderer>(FindObjectsSortMode.None).Length;
             Debug.Log("[perf] " + Line + map + "  quality " + QualitySettings.GetQualityLevel() + " shadows " + QualitySettings.shadows + "/" + QualitySettings.shadowCascades + "/" + QualitySettings.shadowDistance + " lights " + QualitySettings.pixelLightCount + " phone " + Performance.IsPhone + " " + Screen.width + "x" + Screen.height);
             frames = 0; time = 0f; worst = 0f;

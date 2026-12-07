@@ -391,6 +391,15 @@ namespace RobotArena
 
         public Damageable SpawnPlayer(Vector3 pos)
         {
+            // Testing aid: "?tp=x,z" starts the player's robot at that spot of the map.
+            var tp = PerfStats.Param("tp");
+            if (!string.IsNullOrEmpty(tp))
+            {
+                var xz = tp.Split(',');
+                if (xz.Length == 2 && float.TryParse(xz[0], System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out float tx)
+                    && float.TryParse(xz[1], System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out float tz))
+                    pos = new Vector3(tx, 0f, tz);
+            }
             pos = OnGround(ClearSpot(pos));
             var type = PlayerType;
             var loadout = Loadout.ForPlayer(type);

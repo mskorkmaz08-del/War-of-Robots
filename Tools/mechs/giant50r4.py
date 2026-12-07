@@ -47,6 +47,8 @@ def bone(a, b, front):
 # =====================================================================================
 HIP = V((3.0, -0.3, 10.7)); KNEE = V((3.3, 2.5, 7.85)); HOCK = V((3.5, -1.8, 4.4)); ANK = V((3.6, 0.3, 1.35))
 LG = 'LegR'
+THICK = 1.2   # legs thickened on Mustafa's ask (2026-12-08): cross-sections 20 % larger, joints to match
+FAT = Matrix.Diagonal((THICK, THICK, 1, 1))
 s = S
 
 
@@ -76,10 +78,10 @@ def thigh():
     shell(LG, 'Secondary', [rb(1.2, 0.66, -0.85), rb(0.7, 0.74, -1.12), rb(-0.3, 0.7, -1.1), rb(-ht + 1.5, 0.62, -0.95)], bevel=0.04, name='RearArmour')
     shell(LG, 'Primary', [rb(0.5, 0.6, -1.22), rb(-0.2, 0.58, -1.2)], bevel=0.03, name='RearPad')
     bolts(LG, (-0.5, -1.13, 0.62), (0.5, -1.13, 0.62), None, (0, -1, 0), mat='Secondary')
-in_space(LG, Mt, thigh)
-drum3(LG, HIP, (1, 0, 0), 1.15, 1.7)
-lathe(LG, 'Secondary', HIP + V((0.85, 0, 0)), (1, 0, 0), [(1.1, 0), (1.1, 0.12), (0.95, 0.2), (0.4, 0.2), (0, 0.2)], segs=40, name='HipCap')
-bolt_ring(LG, HIP + V((1.06, 0, 0)), (1, 0, 0), 0.8, mat='Secondary')
+in_space(LG, Mt @ FAT, thigh)
+drum3(LG, HIP, (1, 0, 0), 1.32, 2.0)
+lathe(LG, 'Secondary', HIP + V((1.0, 0, 0)), (1, 0, 0), [(1.26, 0), (1.26, 0.12), (1.1, 0.2), (0.45, 0.2), (0, 0.2)], segs=40, name='HipCap')
+bolt_ring(LG, HIP + V((1.21, 0, 0)), (1, 0, 0), 0.92, mat='Secondary')
 
 # ---------------- knee: guard on the front, the bending side (rear) stays clear ----------------
 def ks(w, yf, yb, pk):
@@ -91,7 +93,7 @@ def kneef():
     light(LG, Mx((0, 1.565, 0.12), (6, 0, 0)), 0.34, 0.07)
     for xs in (-1, 1):
         bolts(LG, (xs * 0.66, 0.6, 0.6), (xs * 0.66, 0.74, -0.6), None, (xs, 0.4, 0), mat='Primary')
-in_space(LG, Mx(tuple(KNEE), (-22, 0, 0)), kneef)
+in_space(LG, Mx(tuple(KNEE), (-22, 0, 0)) @ Matrix.Scale(1.16, 4), kneef)
 
 # ---------------- shank: three overlapping lames on the front, closed calf behind ----------------
 Ms, hs = bone(KNEE, HOCK, (0, 0.7, -0.7))
@@ -120,7 +122,7 @@ def shank():
     chevrons(LG, face_matrix((0, -1.0, -1.45), (0, -1, -0.15)), 0.6, 0.14, n=4)
     louvres(LG, face_matrix((s * 0.735, -0.5, 0.2), (s, 0, 0)), 0.5, 0.7, n=6, depth=0.05)
     ladder(LG, (-s * 0.66, -0.35, -1.9), (-s * 0.66, -0.35, 1.2), 24, (0, 1, 0), (-s, 0, 0), w=0.2, d=0.08)
-in_space(LG, Ms, shank)
+in_space(LG, Ms @ FAT, shank)
 
 # ---------------- hock: guard on the rear, the bending side (front) stays clear ----------------
 def hockf():
@@ -129,7 +131,7 @@ def hockf():
         return [(x, -y) for x, y in ks(w, yf, yb, pk)]
     rings = [hr(0.8, hk_(0.5, 0.86, 0.45, 0.04)), hr(0.2, hk_(0.64, 1.08, 0.35, 0.22)), hr(-0.45, hk_(0.6, 1.0, 0.35, 0.14)), hr(-0.8, hk_(0.44, 0.84, 0.45, 0.02))]
     shell(LG, 'Secondary', rings, bevel=0.04, name='HockGuard')
-in_space(LG, Mx(tuple(HOCK), (0, 0, 0)), hockf)
+in_space(LG, Mx(tuple(HOCK), (0, 0, 0)) @ Matrix.Scale(1.16, 4), hockf)
 
 # ---------------- cannon bone ----------------
 Mm, hm = bone(HOCK, ANK, (0, 0.8, 0.6))
@@ -140,7 +142,7 @@ def meta():
     shell(LG, 'Secondary', [rb(hm - 0.8, 0.5, -0.66, -0.2), rb(0.2, 0.6, -0.88, -0.2), rb(-hm + 0.9, 0.52, -0.76, -0.2)], bevel=0.04, name='MetaRear')
     plate(LG, 'Secondary', [(-0.5, 0.9), (0.4, 0.9), (0.62, 0.3), (0.5, -0.9), (-0.3, -0.9), (-0.5, -0.3)], 0.08, Mx((s * 0.74, 0.1, -0.1), (0, 0, 90)), bevel=0.02, name='MetaPlate')
     bolts(LG, (s * 0.79, 0.4, 0.75), (s * 0.79, 0.5, -0.75), None, (s, 0, 0), mat='Secondary')
-in_space(LG, Mm, meta)
+in_space(LG, Mm @ FAT, meta)
 
 # ---------------- foot: wedge body, three toes with caps, steel pads flush on the ground ----------------
 def foot():
@@ -166,7 +168,7 @@ def foot():
         shell(LG, 'Dark', [[(x, y, z) for x, z in sym([(0, 0.14), (w, 0.14), (w, 0.0), (0, 0.0)])] for y, w in ((-0.05, 0.38), (1.78, 0.26))], Mtoe, bevel=0.0, name='ToePad')
         cyl(LG, 'Dark', Mtoe @ Vector((0, 0.0, 0.36)), Mtoe.to_3x3() @ Vector((1, 0, 0)), 0.15, 0.9, ch=0.02, segs=14, name='ToePin')
     shell(LG, 'Dark', [fs(-1.88, 0.66, g + 0.3, g), fs(-1.45, 0.9, g + 0.3, g), fs(-0.7, 1.04, g + 0.3, g), fs(1.33, 1.04, g + 0.3, g)], bevel=0.0, name='Sole')
-in_space(LG, Mx(tuple(ANK)), foot)
+in_space(LG, Mx(tuple(ANK)) @ Matrix.Diagonal((1.14, 1.06, 1, 1)), foot)
 
 # =====================================================================================
 # PELVIS AND WAIST (centre)

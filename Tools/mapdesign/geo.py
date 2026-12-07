@@ -41,10 +41,13 @@ def rim_d(X, Z):
 
 
 def lava_field(X, Z):
-    """Pressure ridges and tumuli on the floor: ridged noise kept to sharp crests, 0-9 m."""
+    """Pressure ridges and tumuli on the floor, 0-9 m: steep-sided, round-shouldered crests
+    split along the top by a cooling crack (ridged noise, rounded with a root)."""
     r = 1 - np.abs(noise(X, Z, 0.011, 6.1, 3))
     r2 = 1 - np.abs(noise(X, Z, 0.027, 8.3, 2))
-    return 9.0 * smooth(0.9, 0.985, r) * smooth(-0.2, 0.15, noise(X, Z, 0.006, 3.9)) + 3.5 * smooth(0.93, 0.99, r2)
+    big = 9.0 * smooth(0.88, 0.975, r) ** 0.55 - 1.6 * smooth(0.99, 0.999, r)
+    small = 3.2 * smooth(0.92, 0.985, r2) ** 0.55 - 0.7 * smooth(0.993, 0.9995, r2)
+    return big * smooth(-0.2, 0.15, noise(X, Z, 0.006, 3.9)) + small
 
 
 def ground(X, Z):

@@ -11,6 +11,7 @@ three-toed foot), a cast pelvis with a toothed waist ring, a faceted torso with 
 window band under its brow, a reactor pack on the back, and the weapons carried in two
 gun pods on trunnions at the sides of the torso (no arms, no hands). Two missile boxes
 ride on the pack. Designed in units of 2.5 m and scaled at the end: 20 units = 50 m.
+Paint (2026-12-08, Mustafa: red, not blue): PAINT="0.22,0.03,0.025;0.1,0.1,0.105;0.75,0.42,0.06".
 """
 import sys, os, math
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -277,7 +278,15 @@ bolt_ring(PD, (PC.x, -3.5, 15.3), (0, -1, 0), 0.45, mat='Secondary')
 # MIRROR, DETAIL PASS, SCALE TO 50 m
 # =====================================================================================
 # proportions: legs a little shorter, the whole upper body 22 % larger, so the torso carries the design
-DROP, UP, WZ = -0.9, 1.22, 12.7
+# 2026-12-08: Mustafa: "for its size the legs are too small". The whole leg is scaled up by LEGS about the
+# hip's x line on the ground (the hip stays on the pelvis side, the soles stay on the ground) and the
+# pelvis and upper body ride up with the hip. The total is still rescaled to 50 m below.
+LEGS = float(os.environ.get('LEGS', '1.15'))
+LT = Matrix.Translation((HIP.x, 0, 0)) @ Matrix.Diagonal((LEGS, LEGS, LEGS, 1)) @ Matrix.Translation((-HIP.x, 0, 0))
+for o in ml.PARTS[LG]:
+    if o.type == 'MESH':
+        o.data.transform(LT @ o.matrix_world); o.matrix_world = Matrix.Identity(4)
+DROP, UP, WZ = -0.9 + HIP.z * (LEGS - 1), 1.22, 12.7
 T1 = Matrix.Translation((0, 0, DROP))
 T2 = T1 @ Matrix.Translation((0, 0, WZ)) @ Matrix.Scale(UP, 4) @ Matrix.Translation((0, 0, -WZ))
 for i, o in enumerate(ml.PARTS[P]):

@@ -15,6 +15,16 @@ import os, bpy
 TEX = os.environ.get('TEXDIR', '/home/user/scratchpad/tex')
 _imgs = {}
 
+# Wear profile. 'kept' (default, Mustafa 2026-12-07): a cared-for battle robot, battle marks
+# (dents, chips, scratches) but no rust, soot or mud. 'field' = the heavy, dirty first version.
+PROFILES = {
+    'kept':  dict(RUST=0.0, SOOT=0.0, DUST=0.25, DUST_Z=1.2, SCORCH_R=1.9, SCORCH=0.55, PATCH=0.62, SMALL_CHIPS=0.53,
+                  PRIMER=(0.15, 0.16, 0.16, 1), FILM=0.93, STEEL=(0.72, 0.72, 0.73, 1), AO=0.6),
+    'field': dict(RUST=0.75, SOOT=0.8, DUST=0.85, DUST_Z=4.2, SCORCH_R=3.2, SCORCH=0.85, PATCH=0.8, SMALL_CHIPS=0.56,
+                  PRIMER=(0.2, 0.075, 0.05, 1), FILM=0.7, STEEL=(0.45, 0.45, 0.46, 1), AO=0.85),
+}
+globals().update(PROFILES[os.environ.get('WEAR_PROFILE', 'kept')])
+
 
 def _img(name, kind, colour=False):
     key = (name, kind)
@@ -124,15 +134,15 @@ def battle(mname, chips=True, steel_frame=False):
     where = g.ramp(g.noise(wpos, 0.35, 2), 0.46, 0.6)
     rust_m = g.math('MULTIPLY', rust_m, where)
     rust_c = g.tex(obj, 'Rust004', 'Color', colour=True, scale=0.5).outputs['Color']
-    paint = g.mix(g.math('MULTIPLY', rust_m, 0.75), paint, rust_c)
+    paint = g.mix(g.math('MULTIPLY', rust_m, RUST), paint, rust_c)
 
     # --- soot blotches from fire and blasts
-    soot = g.ramp(g.noise(wpos, 0.45, 6, 0.6), 0.49, 0.66, 0.0, 0.8)
+    soot = g.ramp(g.noise(wpos, 0.45, 6, 0.6), 0.49, 0.66, 0.0, SOOT)
 
     # --- dust and dried mud on the lower legs (world height)
     sepz = g.n('ShaderNodeSeparateXYZ', Vector=wpos)
-    dust = g.math('MULTIPLY', g.ramp(sepz.outputs['Z'], 4.2, 0.3), g.ramp(g.noise(wpos, 1.6, 6, 0.65), 0.35, 0.65))
-    dust = g.math('MULTIPLY', dust, 0.85)
+    dust = g.math('MULTIPLY', g.ramp(sepz.outputs['Z'], DUST_Z, 0.1), g.ramp(g.noise(wpos, 1.6, 6, 0.65), 0.35, 0.65))
+    dust = g.math('MULTIPLY', dust, DUST)
 
     # --- impacts: sparse dents with a scorched ring and bare metal at the centre
     vor = g.n('ShaderNodeTexVoronoi', Vector=wpos, Scale=0.9)
@@ -142,12 +152,12 @@ def battle(mname, chips=True, steel_frame=False):
     rad = g.ramp(sepv.outputs['Green'], 0, 1, 0.08, 0.2)  # 11-28 cm craters at battle scale
     d = vor.outputs['Distance']
     dent = g.math('MULTIPLY', live, g.ramp(g.math('DIVIDE', d, rad), 1.0, 0.0))            # 1 at the centre
-    ring = g.math('MULTIPLY', live, g.ramp(g.math('DIVIDE', d, rad), 3.2, 1.0))            # scorch out to 3x radius
+    ring = g.math('MULTIPLY', live, g.ramp(g.math('DIVIDE', d, rad), SCORCH_R, 1.0))       # scorch ring around the dent
     core = g.math('MULTIPLY', live, g.ramp(g.math('DIVIDE', d, rad), 0.55, 0.4))           # bare torn metal
 
     # --- chips: worn edges + patchy chips from a real chipped-paint pattern
     steel = g.tex(obj, 'Metal032', 'Color', colour=True, scale=0.5).outputs['Color']
-    steel = g.mix(1.0, steel, (0.45, 0.45, 0.46, 1), 'MULTIPLY')
+    steel = g.mix(1.0, steel, STEEL, 'MULTIPLY')
     chip = None
     if chips:
         bev = g.n('ShaderNodeBevel', Radius=0.07); bev.samples = 8
@@ -159,16 +169,16 @@ def battle(mname, chips=True, steel_frame=False):
         patt = g.ramp(g.math('SUBTRACT', sp.outputs['Red'], sp.outputs['Green']), -0.05, 0.25)   # rust areas of the pattern
         n3 = g.noise(wpos, 9, 10, 0.7)
         chipv = g.math('ADD', g.math('MULTIPLY', edge, g.math('ADD', n3, 0.15)),
-                       g.math('MULTIPLY', patt, g.ramp(g.noise(wpos, 0.5, 2), 0.4, 0.56, 0.0, 0.8)))
+                       g.math('MULTIPLY', patt, g.ramp(g.noise(wpos, 0.5, 2), 0.4, 0.56, 0.0, PATCH)))
         chipv = g.math('ADD', chipv, g.math('MULTIPLY', ring, 0.35))
         # small stone and shrapnel chips everywhere (2-6 cm), so no panel is factory clean
         pm2 = g.tex(obj, 'PaintedMetal009', 'Color', colour=True, scale=3.2)
         sp2 = g.n('ShaderNodeSeparateColor', Color=pm2.outputs['Color'])
-        chipv = g.math('MAXIMUM', chipv, g.ramp(g.math('SUBTRACT', sp2.outputs['Red'], sp2.outputs['Green']), 0.12, 0.3, 0.0, 0.56))
+        chipv = g.math('MAXIMUM', chipv, g.ramp(g.math('SUBTRACT', sp2.outputs['Red'], sp2.outputs['Green']), 0.12, 0.3, 0.0, SMALL_CHIPS))
         primer = g.ramp(chipv, 0.42, 0.46)
         chip = g.ramp(chipv, 0.5, 0.54)
         chip = g.math('MAXIMUM', chip, core)
-        paint = g.mix(primer, paint, (0.2, 0.075, 0.05, 1))
+        paint = g.mix(primer, paint, PRIMER)
         paint = g.mix(chip, paint, steel)
     else:
         chip = core
@@ -180,16 +190,16 @@ def battle(mname, chips=True, steel_frame=False):
     paint = g.mix(g.math('MULTIPLY', scr, 0.8), paint, g.mix(0.5, steel, paint))
 
     # --- scorch, soot and dust over everything
-    paint = g.mix(g.math('MAXIMUM', g.math('MULTIPLY', ring, 0.85), soot), paint, (0.018, 0.016, 0.015, 1))
+    paint = g.mix(g.math('MAXIMUM', g.math('MULTIPLY', ring, SCORCH), soot), paint, (0.018, 0.016, 0.015, 1))
     paint = g.mix(dust, paint, (0.3, 0.255, 0.2, 1))
 
     # --- a film of dirt and smears over every panel
     sm0 = g.tex(obj, 'Smear004', 'Color', scale=0.25)
-    film = g.ramp(sm0.outputs['Color'], 0.0, 0.6, 1.0, 0.7)
+    film = g.ramp(sm0.outputs['Color'], 0.0, 0.6, 1.0, FILM)
     paint = g.mix(1.0, paint, g.n('ShaderNodeCombineColor', Red=film, Green=film, Blue=film).outputs['Color'], 'MULTIPLY')
     # --- grime in recesses
     ao = g.n('ShaderNodeAmbientOcclusion', Distance=0.5); ao.samples = 8
-    paint = g.mix(0.85, paint, ao.outputs['Color'], 'MULTIPLY')
+    paint = g.mix(AO, paint, ao.outputs['Color'], 'MULTIPLY')
     g.l(paint, bsdf.inputs['Base Color'])
 
     # --- roughness and metal
@@ -197,7 +207,7 @@ def battle(mname, chips=True, steel_frame=False):
     r = g.ramp(sm.outputs['Color'], 0.0, 0.5, 0.5, 0.66)
     r = g.fmix(chip, r, 0.32)
     r = g.fmix(g.math('MAXIMUM', soot, dust), r, 0.85)
-    r = g.fmix(g.math('MULTIPLY', rust_m, 0.75), r, 0.9)
+    r = g.fmix(g.math('MULTIPLY', rust_m, RUST), r, 0.9)
     g.l(r, bsdf.inputs['Roughness'])
     g.l(g.math('MULTIPLY', chip, g.math('SUBTRACT', 1.0, dust)), bsdf.inputs['Metallic'])
     bsdf.inputs['Specular IOR Level'].default_value = 0.4

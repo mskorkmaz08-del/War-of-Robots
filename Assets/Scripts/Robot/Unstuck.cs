@@ -166,9 +166,9 @@ namespace RobotArena
                     var col = hits[h].collider;
                     if (Ignore(col)) continue;
                     if (hits[h].distance > 0f) return false;
-                    // Already overlapping it: fine only if the way out of it is the way we're going.
+                    // Already overlapping it: fine as long as we don't go deeper into it.
                     if (Physics.ComputePenetration(bx, c, rot, col, col.transform.position, col.transform.rotation, out Vector3 sep, out _)
-                        && Vector3.Dot(sep, dir) < 0.2f) return false;
+                        && Vector3.Dot(sep, dir) < -0.2f) return false;
                 }
             }
             return true;
@@ -176,7 +176,11 @@ namespace RobotArena
 
         bool Overhead(Vector3 p)
         {
+            // From inside a building only the backs of its roof faces are overhead: count those too.
+            bool back = Physics.queriesHitBackfaces;
+            Physics.queriesHitBackfaces = true;
             int n = Physics.RaycastNonAlloc(p, Vector3.up, hits, 25f, Mask & ~(1 << 2), QueryTriggerInteraction.Ignore);
+            Physics.queriesHitBackfaces = back;
             for (int h = 0; h < n; h++)
                 if (!Ignore(hits[h].collider)) return true;
             return false;

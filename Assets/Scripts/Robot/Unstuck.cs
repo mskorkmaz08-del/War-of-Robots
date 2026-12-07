@@ -24,7 +24,11 @@ namespace RobotArena
         float width;         // the hull's widest side
 
         float lastContact = -10f;
-        float stuck, windowT, cooldown;
+        string lastContactName = "";
+        float nextDiag;
+        // Why the last search found nowhere to go (testing readout).
+        int failUp, failAcross, failFit, failRoof, failGround;
+        float stuck, windowT, cooldown, lastTouchWindow = -10f;
         Vector3 windowStart;
 
         bool hopping;
@@ -69,6 +73,7 @@ namespace RobotArena
             var other = c.rigidbody;
             if (other != null && !other.isKinematic) return;
             lastContact = Time.time;
+            if (PerfStats.On) lastContactName = c.gameObject.name;
         }
 
         void OnDisable()
@@ -87,22 +92,39 @@ namespace RobotArena
             want.y = 0f;
             bool pressing = want.magnitude > 0.35f && (loco == null || loco.moveScale > 0.5f);
             bool touching = Time.time - lastContact < 0.4f;
+            bool grounded = loco == null || loco.IsGrounded;
+            // A walker turning round on the spot isn't stuck: only once its hips face the way it wants to go.
+            Vector3 fwd = transform.forward;
+            fwd.y = 0f;
+            bool facing = !(loco is WalkerLocomotion) || !pressing || Vector3.Dot(fwd.normalized, want.normalized) > 0.6f;
             windowT += dt;
             if (windowT >= 0.3f)
             {
                 Vector3 moved = rb.position - windowStart;
                 moved.y = 0f;
                 float along = pressing ? Vector3.Dot(moved, want.normalized) : 0f;
-                // Under half a metre in 0.3 s while pushing into the scenery: wedged.
-                if (pressing && touching && along < 0.5f) stuck += windowT;
+                // Under half a metre in 0.3 s while pushing into the scenery, or standing on it
+                // (roofs with gaps between them) and getting nowhere: wedged.
+                if (pressing && facing && (touching || grounded) && along < 0.5f) stuck += windowT;
                 else stuck = Mathf.Max(0f, stuck - windowT * 2f);
                 windowT = 0f;
                 windowStart = rb.position;
+                if (touching) lastTouchWindow = Time.time;
             }
-            if (stuck >= 1.0f && cooldown <= 0f)
+            // Pressed against something: a second. Just not getting anywhere: a little longer.
+            float need = Time.time - lastTouchWindow < 0.5f ? 1.0f : 1.6f;
+            if (stuck >= need && cooldown <= 0f)
             {
                 cooldown = 0.8f;
                 if (TryEscape(want.normalized)) stuck = 0f;
+                else if (PerfStats.On) Debug.Log("[unstuck] " + name + " found no way out: blocked going up " + failUp + ", across " + failAcross + ", no room " + failFit + ", under a roof " + failRoof + ", no ground " + failGround);
+            }
+            if (PerfStats.On && Time.time >= nextDiag && MatchManager.Instance != null && MatchManager.Instance.Player == dmg)
+            {
+                nextDiag = Time.time + 1f;
+                Vector3 v = Compat.GetVelocity(rb);
+                Debug.Log("[unstuck] player want " + want.magnitude.ToString("F2") + " pressing " + pressing + " touching " + touching + " (" + lastContactName + ") stuck " + stuck.ToString("F1")
+                    + " grounded " + (loco != null && loco.IsGrounded) + " speed " + new Vector2(v.x, v.z).magnitude.ToString("F1") + " at " + rb.position.ToString("F1"));
             }
         }
 
@@ -127,6 +149,7 @@ namespace RobotArena
             }
             System.Array.Sort(cost, order);
             Vector3 p0 = rb.position;
+            failUp = failAcross = failFit = failRoof = failGround = 0;
             for (int c = 0; c < total; c++)
             {
                 int i = order[c];
@@ -134,14 +157,14 @@ namespace RobotArena
                 float lift = maxLift * l / (NL - 1);
                 float dist = (2f + d * 2.5f) * k;
                 Vector3 dir = Quaternion.Euler(0f, Angles[a], 0f) * want;
-                if (!Clear(p0, Vector3.up, lift)) continue;
+                if (!Clear(p0, Vector3.up, lift)) { failUp++; continue; }
                 Vector3 p1 = p0 + Vector3.up * lift;
-                if (!Clear(p1, dir, dist)) continue;
+                if (!Clear(p1, dir, dist)) { failAcross++; continue; }
                 Vector3 p2 = p1 + dir * dist;
-                if (!Fits(p2)) continue;
+                if (!Fits(p2)) { failFit++; continue; }
                 // Not inside a building: nothing overhead, and ground (or a roof) below.
-                if (Overhead(p2)) continue;
-                if (!GroundProbe.Cast(p2, Vector3.down, feet + lift + 30f, rb, out _, true)) continue;
+                if (Overhead(p2)) { failRoof++; continue; }
+                if (!GroundProbe.Cast(p2, Vector3.down, feet + lift + 30f, rb, out _, true)) { failGround++; continue; }
                 StartHop(dir, lift, dist);
                 return true;
             }

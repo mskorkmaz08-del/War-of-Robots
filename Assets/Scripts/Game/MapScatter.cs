@@ -26,8 +26,9 @@ namespace RobotArena
             public float far;
             public bool tree;
             public Vector3 centre, size;
-            public Mesh farMesh;
-            public float farErr;
+            /// <summary>Lighter copies, closest to the full mesh first, and how far each is off (m).</summary>
+            public Mesh[] lods;
+            public float[] lodErr;
             public readonly Dictionary<int, Matrix4x4[]> cells = new Dictionary<int, Matrix4x4[]>();
             public readonly Dictionary<int, float[]> scale2 = new Dictionary<int, float[]>();
             /// <summary>Trees that can be knocked over (wood and leaves of a variant share one).</summary>
@@ -35,9 +36,18 @@ namespace RobotArena
         }
 
         readonly List<Kind> kinds = new List<Kind>();
-        readonly Matrix4x4[] batch = new Matrix4x4[1023];
-        readonly Matrix4x4[] farBatch = new Matrix4x4[1023];
-        readonly Matrix4x4[] shadowBatch = new Matrix4x4[1023];
+        const int MaxLevels = 6;
+        readonly Matrix4x4[][] batch = NewBatches();
+        readonly Matrix4x4[][] shadowBatch = NewBatches();
+        readonly int[] count = new int[MaxLevels], shadowCount = new int[MaxLevels];
+        readonly float[] lodD2 = new float[MaxLevels];
+
+        static Matrix4x4[][] NewBatches()
+        {
+            var b = new Matrix4x4[MaxLevels][];
+            for (int i = 0; i < MaxLevels; i++) b[i] = new Matrix4x4[1023];
+            return b;
+        }
         readonly Plane[] planes = new Plane[6];
         bool instancing;
 
@@ -53,10 +63,15 @@ namespace RobotArena
             instancing = SystemInfo.supportsInstancing;
         }
 
-        public void Add(Mesh mesh, Material[] mats, Matrix4x4[] inst, float far, bool tree, Vector3 centre, Vector3 size, Mesh farMesh = null, float farErr = 0f,
+        public void Add(Mesh mesh, Material[] mats, Matrix4x4[] inst, float far, bool tree, Vector3 centre, Vector3 size, Mesh[] lods = null, float[] lodErr = null,
             string fellGroup = null, Color32[] palette = null, bool leaves = false)
         {
-            var k = new Kind { mesh = mesh, mats = mats, far = far, tree = tree, centre = centre, size = size, farMesh = farMesh, farErr = farErr };
+            if (lods != null && lods.Length > MaxLevels - 1)
+            {
+                System.Array.Resize(ref lods, MaxLevels - 1);
+                System.Array.Resize(ref lodErr, MaxLevels - 1);
+            }
+            var k = new Kind { mesh = mesh, mats = mats, far = far, tree = tree, centre = centre, size = size, lods = lods, lodErr = lodErr };
             var lists = new Dictionary<int, List<Matrix4x4>>();
             var index = fellGroup != null ? new Dictionary<int, List<int>>() : null;
             for (int q = 0; q < inst.Length; q++)
@@ -113,14 +128,18 @@ namespace RobotArena
             {
                 float far = (k.tree ? TreeFar : k.far) * (k.far > 500f ? 1f : q);
                 float far2 = far * far;
-                bool lod = k.farMesh != null;
-                float lodD = Mathf.Max(k.farErr * focal / MapLod.PixelTolerance, MapLod.MinDistance);
-                float lod2 = lodD * lodD;
+                // A lighter copy is drawn from where it is off by under MapLod.PixelTolerance.
+                int levels = k.lods != null ? k.lods.Length : 0;
+                for (int l = 0; l < levels; l++)
+                {
+                    float d = Mathf.Max(k.lodErr[l] * focal / MapLod.PixelTolerance, MapLod.MinDistance);
+                    lodD2[l + 1] = d * d;
+                }
                 int ci0 = Mathf.Clamp(Mathf.FloorToInt((cp.x - far - Origin) / Cell), 0, Grid - 1);
                 int ci1 = Mathf.Clamp(Mathf.FloorToInt((cp.x + far - Origin) / Cell), 0, Grid - 1);
                 int cj0 = Mathf.Clamp(Mathf.FloorToInt((cp.z - far - Origin) / Cell), 0, Grid - 1);
                 int cj1 = Mathf.Clamp(Mathf.FloorToInt((cp.z + far - Origin) / Cell), 0, Grid - 1);
-                int count = 0, farCount = 0, shadowCount = 0;
+                for (int l = 0; l <= levels; l++) count[l] = shadowCount[l] = 0;
                 // Only things inside the shadow range go into the shadow map: an instanced batch
                 // can't be culled thing by thing there, so a batch that casts shadows draws every
                 // rock in it into the shadow map, even ones hundreds of metres away.
@@ -135,7 +154,7 @@ namespace RobotArena
                     if (!k.cells.TryGetValue(key, out var list)) continue;
                     var b = new Bounds(new Vector3(Origin + (i + 0.5f) * Cell, cp.y, Origin + (j + 0.5f) * Cell), new Vector3(Cell + pad, 2000f, Cell + pad));
                     if (!GeometryUtility.TestPlanesAABB(planes, b)) continue;
-                    float[] s2 = lod ? k.scale2[key] : null;
+                    float[] s2 = levels > 0 ? k.scale2[key] : null;
                     // Trees knocked over are drawn by the fall animation instead.
                     bool[] down = null;
                     if (k.group != null) k.group.down.TryGetValue(key, out down);
@@ -145,29 +164,32 @@ namespace RobotArena
                         float dx = list[n].m03 - cp.x, dz = list[n].m23 - cp.z;
                         float d2 = dx * dx + dz * dz;
                         if (d2 > far2) continue;
+                        int l = 0;
+                        for (int t = levels; t >= 1; t--)
+                            if (d2 > lodD2[t] * s2[n]) { l = t; break; }
                         if (d2 <= sr2)
                         {
-                            shadowBatch[shadowCount++] = list[n];
-                            if (shadowCount == shadowBatch.Length) { Draw(k, k.mesh, shadowBatch, shadowCount, true); shadowCount = 0; }
-                        }
-                        else if (lod && d2 > lod2 * s2[n])
-                        {
-                            farBatch[farCount++] = list[n];
-                            if (farCount == farBatch.Length) { Draw(k, k.farMesh, farBatch, farCount, false); farCount = 0; }
+                            shadowBatch[l][shadowCount[l]++] = list[n];
+                            if (shadowCount[l] == 1023) { Draw(k, l, shadowBatch[l], 1023, true); shadowCount[l] = 0; }
                         }
                         else
                         {
-                            batch[count++] = list[n];
-                            if (count == batch.Length) { Draw(k, k.mesh, batch, count, false); count = 0; }
+                            batch[l][count[l]++] = list[n];
+                            if (count[l] == 1023) { Draw(k, l, batch[l], 1023, false); count[l] = 0; }
                         }
                     }
                 }
-                if (count > 0) Draw(k, k.mesh, batch, count, false);
-                if (farCount > 0) Draw(k, k.farMesh, farBatch, farCount, false);
-                if (shadowCount > 0) Draw(k, k.mesh, shadowBatch, shadowCount, true);
+                for (int l = 0; l <= levels; l++)
+                {
+                    if (count[l] > 0) Draw(k, l, batch[l], count[l], false);
+                    if (shadowCount[l] > 0) Draw(k, l, shadowBatch[l], shadowCount[l], true);
+                }
             }
             DrawFallen(cp, shadowsOn, shadowRange);
         }
+
+        void Draw(Kind k, int level, Matrix4x4[] list, int count, bool shadows) =>
+            Draw(k, level == 0 ? k.mesh : k.lods[level - 1], list, count, shadows);
 
         void Draw(Kind k, Mesh mesh, Matrix4x4[] list, int count, bool shadows)
         {

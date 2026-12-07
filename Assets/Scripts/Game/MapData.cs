@@ -181,7 +181,7 @@ namespace RobotArena
             yield return null; frames++;
             var tiles = BuildTiles(j.tiles, root);
             while (tiles.MoveNext()) { yield return null; frames++; }
-            var scatter = BuildScatter(j.scatter, root);
+            var scatter = BuildScatter(j.scatter, root, file);
             while (scatter.MoveNext()) { yield return null; frames++; }
             CliffGuard.Build(map, root);
             Debug.Log("[MapData] built " + file + " in " + (Time.realtimeSinceStartup - t0).ToString("0.00") + " s over " + frames + " frames, " + lod.Count + " with distance levels");
@@ -953,9 +953,10 @@ namespace RobotArena
         }
 
         /// <summary>Builds the scattered things; each step of the enumerator asks for a frame break.</summary>
-        static IEnumerator BuildScatter(ScatterJ[] list, Transform root)
+        static IEnumerator BuildScatter(ScatterJ[] list, Transform root, string file)
         {
             if (list == null || list.Length == 0) yield break;
+            var lods = LoadLods(file);
             var trees = new Dictionary<string, (Vector3 lo, Vector3 hi, Matrix4x4[] inst)>();
             var go = new GameObject("MapScatter");
             go.transform.SetParent(root, false);
@@ -992,12 +993,20 @@ namespace RobotArena
                     float size = Mathf.Max(hi.x - lo.x, Mathf.Max(hi.y - lo.y, hi.z - lo.z));
                     farMesh = MapLod.Cluster(vs, DecodeIdx(s.mesh), s.mesh.subs, size / 10f, 0f, s.name + "Far", out farErr, 0.25f);
                 }
+                // Shape-keeping lighter copies made offline (Tools/maplod), for the middle distances.
+                var levels = new List<(Mesh mesh, float err)>();
+                if (lods != null && lods.TryGetValue(s.name, out var lv) && lv.vc == s.mesh.vc && lv.ic == s.mesh.ic)
+                    foreach (var (err, idx) in lv.levels)
+                        levels.Add((FromIndices(vs, idx, s.name + "Lod" + levels.Count), err));
+                if (farMesh != null) levels.Add((farMesh, farErr));
+                var lodMeshes = Levels(levels, s.mesh.ic / 3, out var lodErrs);
                 // Trees go over when a robot walks into them (MapScatterTrees): wood and leaves
                 // of a variant fall together.
                 bool leaves = s.name.EndsWith("_l") || s.name.StartsWith("hedge");
                 bool fells = (s.tree || IsTreeName(s.name)) && (s.name.EndsWith("_w") || s.name.EndsWith("_l"));
                 string fellGroup = fells ? s.name.Substring(0, s.name.Length - 2) : null;
-                sc.Add(DrawOnly(mesh), MatsFor(s.mesh), mats, s.far, s.tree, (lo + hi) * 0.5f, hi - lo, DrawOnly(farMesh), farErr,
+                for (int q = 0; q < lodMeshes.Length; q++) DrawOnly(lodMeshes[q]);
+                sc.Add(DrawOnly(mesh), MatsFor(s.mesh), mats, s.far, s.tree, (lo + hi) * 0.5f, hi - lo, lodMeshes, lodErrs,
                     fellGroup, fells ? Palette(vs) : null, leaves);
                 if (s.tree && s.name.Length > 2)
                 {
@@ -1035,6 +1044,97 @@ namespace RobotArena
             sc.FinishTrees();
             // Splinters and leaves thrown by falling trees.
             Rubble.Create(WorldDetail.PropMaterial());
+        }
+
+        class LodSet { public int vc, ic; public List<(float err, int[] idx)> levels = new List<(float, int[])>(); }
+
+        /// <summary>Resources/MapLods/&lt;map&gt;.bytes (Tools/maplod/make_lods.py): per scatter kind, lighter index lists.</summary>
+        static Dictionary<string, LodSet> LoadLods(string file)
+        {
+            var ta = Resources.Load<TextAsset>("MapLods/" + file);
+            if (ta == null) return null;
+            var b = ta.bytes;
+            var d = new Dictionary<string, LodSet>();
+            try
+            {
+                if (b.Length < 12 || b[0] != 'W' || b[1] != 'L' || b[2] != 'O' || b[3] != 'D') return null;
+                int o = 8;
+                int kinds = BitConverter.ToInt32(b, o); o += 4;
+                for (int k = 0; k < kinds; k++)
+                {
+                    int nl = b[o++];
+                    string name = System.Text.Encoding.UTF8.GetString(b, o, nl); o += nl;
+                    var set = new LodSet { vc = BitConverter.ToInt32(b, o), ic = BitConverter.ToInt32(b, o + 4) };
+                    o += 8;
+                    int levels = b[o++];
+                    for (int l = 0; l < levels; l++)
+                    {
+                        float err = BitConverter.ToSingle(b, o);
+                        int cnt = BitConverter.ToInt32(b, o + 4);
+                        o += 8;
+                        var idx = new int[cnt];
+                        if (set.vc <= 65535) { for (int i = 0; i < cnt; i++) idx[i] = b[o + i * 2] | (b[o + i * 2 + 1] << 8); o += cnt * 2; }
+                        else { for (int i = 0; i < cnt; i++) idx[i] = BitConverter.ToInt32(b, o + i * 4); o += cnt * 4; }
+                        set.levels.Add((err, idx));
+                    }
+                    d[name] = set;
+                }
+            }
+            catch (Exception e) { Debug.LogWarning("[MapData] bad LOD file " + file + ": " + e.Message); return null; }
+            finally { Resources.UnloadAsset(ta); }
+            return d;
+        }
+
+        /// <summary>A one-part mesh from some of a decoded mesh's vertices.</summary>
+        static Mesh FromIndices(Vtx[] vs, int[] idx, string name)
+        {
+            var map = new Dictionary<int, int>(idx.Length);
+            var outV = new List<Vtx>(idx.Length / 2);
+            var outI = new int[idx.Length];
+            for (int i = 0; i < idx.Length; i++)
+            {
+                int v = idx[i];
+                if (v < 0 || v >= vs.Length) return null;
+                if (!map.TryGetValue(v, out int n)) { n = outV.Count; map[v] = n; outV.Add(vs[v]); }
+                outI[i] = n;
+            }
+            var mesh = new Mesh { name = name };
+            mesh.SetVertexBufferParams(outV.Count, Layout);
+            mesh.SetVertexBufferData(outV, 0, 0, outV.Count, 0, Quiet);
+            var fmt = outV.Count > 65535 ? IndexFormat.UInt32 : IndexFormat.UInt16;
+            mesh.SetIndexBufferParams(outI.Length, fmt);
+            if (fmt == IndexFormat.UInt16)
+            {
+                var sh = new ushort[outI.Length];
+                for (int i = 0; i < outI.Length; i++) sh[i] = (ushort)outI[i];
+                mesh.SetIndexBufferData(sh, 0, 0, sh.Length, Quiet);
+            }
+            else mesh.SetIndexBufferData(outI, 0, 0, outI.Length, Quiet);
+            mesh.subMeshCount = 1;
+            mesh.SetSubMesh(0, new SubMeshDescriptor(0, outI.Length), SubFlags);
+            mesh.RecalculateBounds();
+            return mesh;
+        }
+
+        /// <summary>The lighter copies worth having, from closest to the full mesh to lightest: each must
+        /// be off by more than the one before and have fewer triangles, or it is never the better choice.</summary>
+        static Mesh[] Levels(List<(Mesh mesh, float err)> all, int fullTris, out float[] errs)
+        {
+            all.RemoveAll(l => l.mesh == null);
+            all.Sort((a, b) => a.err.CompareTo(b.err));
+            var keep = new List<(Mesh mesh, float err)>();
+            int tris = fullTris;
+            foreach (var l in all)
+            {
+                int t = 0;
+                for (int q = 0; q < l.mesh.subMeshCount; q++) t += (int)l.mesh.GetIndexCount(q) / 3;
+                if (t < tris * 0.85f) { keep.Add(l); tris = t; }
+                else UnityEngine.Object.Destroy(l.mesh);
+            }
+            errs = new float[keep.Count];
+            var meshes = new Mesh[keep.Count];
+            for (int q = 0; q < keep.Count; q++) { meshes[q] = keep[q].mesh; errs[q] = keep[q].err; }
+            return meshes;
         }
 
         static bool IsTreeName(string n) =>

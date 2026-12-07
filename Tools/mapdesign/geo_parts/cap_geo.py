@@ -13,10 +13,10 @@ SH = [
     ('drill', 'West: drilling rig', 'The 45 m derrick on its pad on the 16 m lava plateau, mud tanks, pipe racks, rig camp and containers'),
     ('cones', 'West: scoria cones', 'Red-brown cinder cones with summit craters standing on the plateau (big cover, high ground)'),
     ('lake', 'East: crater lake', 'Warm milky-blue water, waist-deep for a robot, steam drifting off it, silica terraces round the shore'),
-    ('bathhouse', 'East: bath house', 'Timber bath house with a boardwalk into the lake; fumaroles with sulphur crusts nearby'),
+    ('bathhouse', 'East: bath house', 'Stone bath house on the sinter shore, a timber boardwalk out into the steaming water'),
     ('fissure', 'East: spatter fissure', 'Broken lava walls 6-10 m high along an old eruptive fissure, with gaps to shoot through'),
     ('lavafield', 'Open lava field', 'Pressure ridges with cracked crests, moss, dwarf birch and boulders: cover in the no man\'s land'),
-    ('base', 'Your base', 'Spawn on the ash flat at the south end; base kit, containers and fuel tanks, the caldera wall behind'),
+    ('base', 'Your base', 'Spawn on the ash flat at the south end; base kit, containers and fuel tanks, in the caldera wall's evening shadow'),
 ]
 thumbs = []
 for i, (k, t, d) in enumerate(SH, 1):

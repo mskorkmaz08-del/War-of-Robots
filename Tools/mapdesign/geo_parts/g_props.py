@@ -10,6 +10,14 @@ GREENT = wmat('transformer', (0.12, 0.2, 0.14), 0.5, metal=0.3, var=0.4)
 STEAMS = []
 
 
+def foot_min(x, z, r):
+    """Lowest ground under a rock's footprint, so nothing overhangs a slope in mid-air."""
+    a_ = np.linspace(0, 2 * np.pi, 9)[:-1]
+    return float(min(gh(x, z), np.min(R.ground(x + r * np.cos(a_), z + r * np.sin(a_)))))
+
+
+
+
 def steam_mat(name, dens):
     m, N, L, b = node_mat(name)
     N.remove(b)
@@ -463,7 +471,8 @@ for k, (kind, x, z, rot, s) in enumerate(R.covers()):
         containers(x, z, rot, 2, sd)
     elif kind == 'boulders':
         for j in range(5):
-            place_tree(ROCKC[rr.randrange(6)], x + rr.uniform(-9, 9), z + rr.uniform(-9, 9), rr.uniform(1.6, 2.6), rr.uniform(0, 6.28), (rr.uniform(-0.2, 0.2), rr.uniform(-0.2, 0.2)), sink=0.6)
+            bx_, bz_, bs_ = x + rr.uniform(-9, 9), z + rr.uniform(-9, 9), rr.uniform(1.4, 2.2)
+            place_tree(ROCKC[rr.randrange(6)], bx_, bz_, bs_, rr.uniform(0, 6.28), (rr.uniform(-0.1, 0.1), rr.uniform(-0.1, 0.1)), sink=0.8 * bs_, base=foot_min(bx_, bz_, 2.2 * bs_))
 ally, enemy, ra, re = R.bases()
 for sg, pts in ((-1, ally), (1, enemy)):
     containers(-52.0, sg * 548.0, 90 if sg < 0 else -90, 2, 41 + (sg > 0))
@@ -479,6 +488,8 @@ t0 = time.time()
 MOSSB = [tree_objects('mossb%d' % k, lambda k=k: TR.bush(860 + k, s=1.2 + 0.2 * k, tint=(0.36, 0.4, 0.26))) for k in range(3)]
 BIRCH = [tree_objects('birch%d' % k, lambda k=k: TR.bush(880 + k, s=2.0 + 0.3 * k, tint=(0.3, 0.38, 0.16))) for k in range(3)]
 lr = np.random.default_rng(17)
+
+
 pts = lr.uniform(-640, 640, (26000 if not LITE else 6000, 2))
 px, pz = pts[:, 0], pts[:, 1]
 hh = R.ground(px, pz)
@@ -495,11 +506,13 @@ for i in range(len(px)):
     if near_road(x, z, 6):
         continue
     u = lr.random()
-    if sl_[i] > 0.5 and u < 0.35:
-        place_tree(ROCKC[int(lr.integers(6))], x, z, float(lr.uniform(0.7, 2.0)), float(lr.uniform(0, 6.28)), (float(lr.uniform(-0.4, 0.4)), float(lr.uniform(-0.4, 0.4))), sink=0.6)
+    if 0.5 < sl_[i] < 1.1 and u < 0.2:
+        sc_ = float(lr.uniform(0.45, 1.05))
+        place_tree(ROCKC[int(lr.integers(6))], x, z, sc_, float(lr.uniform(0, 6.28)), (float(lr.uniform(-0.15, 0.15)), float(lr.uniform(-0.15, 0.15))), sink=0.9 * sc_, base=foot_min(x, z, 2.2 * sc_))
         nb_ += 1
-    elif u < 0.08:
-        place_tree(ROCKW[int(lr.integers(6))], x, z, float(lr.uniform(0.4, 1.4)), float(lr.uniform(0, 6.28)), (float(lr.uniform(-0.3, 0.3)), 0.0), sink=0.3)
+    elif u < 0.05:
+        sc_ = float(lr.uniform(0.35, 0.9))
+        place_tree(ROCKW[int(lr.integers(6))], x, z, sc_, float(lr.uniform(0, 6.28)), (float(lr.uniform(-0.15, 0.15)), 0.0), sink=0.4 * sc_, base=foot_min(x, z, 1.2 * sc_))
         nb_ += 1
     elif u < 0.16 and x > R.flow_front(z) + 5:
         place_tree(MOSSB[int(lr.integers(3))], x, z, float(lr.uniform(0.5, 1.0)), float(lr.uniform(0, 6.28)), sink=0.35)

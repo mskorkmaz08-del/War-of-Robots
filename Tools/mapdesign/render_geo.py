@@ -804,7 +804,7 @@ def rock_mat():
     c = mixc(N, L, t, vc.outputs['Color'], 1.0, 'MULTIPLY')
     sp = N.new('ShaderNodeSeparateXYZ')
     L.new(tc.outputs['Object'], sp.inputs[0])
-    c = _weather(N, L, mixc(N, L, c, t, 0.12), tc, sp, streak=False, lichen=0.5, damp=False)
+    c = _weather(N, L, mixc(N, L, c, t, 0.12), tc, sp, streak=False, lichen=0.08, damp=False)
     L.new(c, b.inputs['Base Color'])
     b.inputs['Roughness'].default_value = 0.85
     bump = N.new('ShaderNodeBump')
@@ -1763,6 +1763,14 @@ GREENT = wmat('transformer', (0.12, 0.2, 0.14), 0.5, metal=0.3, var=0.4)
 STEAMS = []
 
 
+def foot_min(x, z, r):
+    """Lowest ground under a rock's footprint, so nothing overhangs a slope in mid-air."""
+    a_ = np.linspace(0, 2 * np.pi, 9)[:-1]
+    return float(min(gh(x, z), np.min(R.ground(x + r * np.cos(a_), z + r * np.sin(a_)))))
+
+
+
+
 def steam_mat(name, dens):
     m, N, L, b = node_mat(name)
     N.remove(b)
@@ -2216,7 +2224,8 @@ for k, (kind, x, z, rot, s) in enumerate(R.covers()):
         containers(x, z, rot, 2, sd)
     elif kind == 'boulders':
         for j in range(5):
-            place_tree(ROCKC[rr.randrange(6)], x + rr.uniform(-9, 9), z + rr.uniform(-9, 9), rr.uniform(1.6, 2.6), rr.uniform(0, 6.28), (rr.uniform(-0.2, 0.2), rr.uniform(-0.2, 0.2)), sink=0.6)
+            bx_, bz_, bs_ = x + rr.uniform(-9, 9), z + rr.uniform(-9, 9), rr.uniform(1.4, 2.2)
+            place_tree(ROCKC[rr.randrange(6)], bx_, bz_, bs_, rr.uniform(0, 6.28), (rr.uniform(-0.1, 0.1), rr.uniform(-0.1, 0.1)), sink=0.8 * bs_, base=foot_min(bx_, bz_, 2.2 * bs_))
 ally, enemy, ra, re = R.bases()
 for sg, pts in ((-1, ally), (1, enemy)):
     containers(-52.0, sg * 548.0, 90 if sg < 0 else -90, 2, 41 + (sg > 0))
@@ -2232,6 +2241,8 @@ t0 = time.time()
 MOSSB = [tree_objects('mossb%d' % k, lambda k=k: TR.bush(860 + k, s=1.2 + 0.2 * k, tint=(0.36, 0.4, 0.26))) for k in range(3)]
 BIRCH = [tree_objects('birch%d' % k, lambda k=k: TR.bush(880 + k, s=2.0 + 0.3 * k, tint=(0.3, 0.38, 0.16))) for k in range(3)]
 lr = np.random.default_rng(17)
+
+
 pts = lr.uniform(-640, 640, (26000 if not LITE else 6000, 2))
 px, pz = pts[:, 0], pts[:, 1]
 hh = R.ground(px, pz)
@@ -2248,11 +2259,13 @@ for i in range(len(px)):
     if near_road(x, z, 6):
         continue
     u = lr.random()
-    if sl_[i] > 0.5 and u < 0.35:
-        place_tree(ROCKC[int(lr.integers(6))], x, z, float(lr.uniform(0.7, 2.0)), float(lr.uniform(0, 6.28)), (float(lr.uniform(-0.4, 0.4)), float(lr.uniform(-0.4, 0.4))), sink=0.6)
+    if 0.5 < sl_[i] < 1.1 and u < 0.2:
+        sc_ = float(lr.uniform(0.45, 1.05))
+        place_tree(ROCKC[int(lr.integers(6))], x, z, sc_, float(lr.uniform(0, 6.28)), (float(lr.uniform(-0.15, 0.15)), float(lr.uniform(-0.15, 0.15))), sink=0.9 * sc_, base=foot_min(x, z, 2.2 * sc_))
         nb_ += 1
-    elif u < 0.08:
-        place_tree(ROCKW[int(lr.integers(6))], x, z, float(lr.uniform(0.4, 1.4)), float(lr.uniform(0, 6.28)), (float(lr.uniform(-0.3, 0.3)), 0.0), sink=0.3)
+    elif u < 0.05:
+        sc_ = float(lr.uniform(0.35, 0.9))
+        place_tree(ROCKW[int(lr.integers(6))], x, z, sc_, float(lr.uniform(0, 6.28)), (float(lr.uniform(-0.15, 0.15)), 0.0), sink=0.4 * sc_, base=foot_min(x, z, 1.2 * sc_))
         nb_ += 1
     elif u < 0.16 and x > R.flow_front(z) + 5:
         place_tree(MOSSB[int(lr.integers(3))], x, z, float(lr.uniform(0.5, 1.0)), float(lr.uniform(0, 6.28)), sink=0.35)
@@ -2425,12 +2438,12 @@ CAMS = {
     'aerial': ((560, -760, 330), (-20, -40, 0), 26, []),
     'aerial2': ((-560, 700, 380), (40, 20, 0), 24, []),
     'plant': ((-78, -150, '6'), (16, 6, '14'), 24, [(R0, -40, -112, 20)]),
-    'cooling': ((128, -86, '4'), (60, 0, '14'), 24, [(R1, 104, -48, 200)]),
+    'cooling': ((128, -86, '4'), (60, 0, '14'), 24, [(R1, 116, -24, 230)]),
     'pipes': ((-150, -330, '4'), (-130, -240, '10'), 24, [(R0, -150, -265, 40)]),
-    'drill': ((-268, -74, '4'), (-300, 0, '26'), 24, [(R1, -246, -36, 200)]),
-    'cones': ((-300, -560, '6'), (-380, -390, '30'), 24, [(R0, -330, -480, 160)]),
+    'drill': ((-262, -82, '9'), (-300, 0, '24'), 24, [(R1, -322, -44, 150)]),
+    'cones': ((-300, -560, '6'), (-380, -390, '30'), 24, [(R0, -318, -505, 160)]),
     'lake': ((222, -58, '4'), (345, 20, '2'), 24, [(R0, 318, -36, 210)]),
-    'bathhouse': ((196, -42, '4'), (250, 6, '6'), 24, [(R1, 222, -22, 230)]),
+    'bathhouse': ((196, -42, '4'), (250, 6, '6'), 24, [(R1, 270, 30, 250)]),
     'fissure': ((118, -196, '4'), (226, -250, '6'), 24, [(R1, 205, -238, 120)]),
     'lavafield': ((-120, -430, '3'), (60, -250, '4'), 24, [(R0, -40, -340, 30), (R1, 30, -300, 10)]),
     'base': ((-40, -605, '10'), (0, -300, '4'), 26, [(R0, -10, -520, 0), (R1, 34, -526, 0)]),

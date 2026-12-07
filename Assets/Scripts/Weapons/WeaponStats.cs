@@ -116,6 +116,7 @@ namespace RobotArena
         {
             switch (type)
             {
+                case RobotType.Goliath: return 7000f;    // the 50 m gun walker, biggest of all
                 case RobotType.Colossus: return 4600f;   // the super-heavy
                 case RobotType.Titan: return 4000f;
                 case RobotType.Mammoth: return 3700f;

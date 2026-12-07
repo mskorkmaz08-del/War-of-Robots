@@ -219,6 +219,20 @@ namespace RobotArena
             },
             new RobotInfo
             {
+                type = RobotType.Goliath,
+                name = "GOLIATH",
+                role = "50 M GUN WALKER",
+                description = "A 50-metre walking gun platform on bird legs. Twin gun pods at its sides and missile boxes on its back. Slow, huge and very hard to stop.",
+                primary = "Twin heavy cannons",
+                special = "Missile swarm",
+                mobility = "Long strides",
+                armour = 1f, speed = 0.3f, firepower = 1f, range = 0.9f,
+                previewDistance = 52f, previewHeight = 9f,
+                camDistance = 78f, camHeight = -4f, camPivot = 9f,
+                aiPreferredRange = 110f, aiFireRange = 260f, aiSpecialRange = 220f, aiAggression = 0.5f
+            },
+            new RobotInfo
+            {
                 type = RobotType.Zephyr,
                 name = "ZEPHYR",
                 role = "HOVER GUNSHIP",

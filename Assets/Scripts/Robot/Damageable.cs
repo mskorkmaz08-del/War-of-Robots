@@ -315,7 +315,7 @@ namespace RobotArena
             if (walker != null)
                 foreach (var leg in walker.legs)
                 {
-                    pinned.Add(leg.hip); pinned.Add(leg.thigh); pinned.Add(leg.knee); pinned.Add(leg.shin); pinned.Add(leg.foot);
+                    pinned.Add(leg.hip); pinned.Add(leg.thigh); pinned.Add(leg.knee); pinned.Add(leg.shin); pinned.Add(leg.foot); pinned.Add(leg.hock); pinned.Add(leg.meta);
                 }
             foreach (var ram in GetComponentsInChildren<HydraulicRam>())
             {

@@ -51,6 +51,27 @@ namespace RobotArena
             [System.NonSerialized] public Vector3 groundNormal = Vector3.up;   // slope under the planted foot
             [System.NonSerialized] public Vector3 stepNormal = Vector3.up;     // slope where the swinging foot will land
             [System.NonSerialized] public float stance01;                      // 0 just planted .. 1 about to lift
+
+            // ---- Three-joint bird leg (Goliath): thigh, shank (the shin), cannon bone (meta), foot ----
+            // The cannon bone stays at a fixed angle to the thigh (a pantograph, as in a bird's leg),
+            // so thigh + cannon bone act as one virtual bone and the usual two-bone IK solves the leg.
+            public Transform hock;
+            public Transform meta;
+            [System.NonSerialized] public float birdThigh, birdMeta, birdThighAngle, birdMetaAngle;
+
+            /// <summary>Sets up a bird leg from its rest pose (model space). Returns the virtual bone length.</summary>
+            public float SetBirdLeg(Transform hockT, Transform metaT, Vector3 h, Vector3 k, Vector3 hk, Vector3 a)
+            {
+                hock = hockT; meta = metaT;
+                Vector3 t = k - h, m = a - hk, v = t + m;
+                Vector3 q = h + v;
+                Vector3 ax = Vector3.Cross(v, a - q).normalized;
+                birdThigh = t.magnitude;
+                birdMeta = m.magnitude;
+                birdThighAngle = Vector3.SignedAngle(v, t, ax);
+                birdMetaAngle = Vector3.SignedAngle(v, m, ax);
+                return v.magnitude;
+            }
         }
 
         public Leg[] legs = new Leg[0];
@@ -1196,10 +1217,28 @@ namespace RobotArena
             leg.lastBend = bend;
             Vector3 knee = hip + dir * a + bend * h;
 
-            PlaceSegment(leg.thigh, hip, knee);
-            PlaceSegment(leg.shin, knee, foot);
-            if (leg.knee != null) leg.knee.position = knee;
-            if (leg.knee != null) leg.knee.rotation = transform.rotation;
+            if (leg.meta != null)
+            {
+                // Bird leg: "knee" above is the end of the virtual bone (thigh + cannon bone).
+                Vector3 v = knee - hip;
+                Vector3 ax = Vector3.Cross(v, foot - knee);
+                ax = ax.sqrMagnitude > 1e-6f ? ax.normalized : transform.right;
+                Vector3 vd = v.normalized;
+                Vector3 realKnee = hip + Quaternion.AngleAxis(leg.birdThighAngle, ax) * vd * leg.birdThigh;
+                Vector3 hock = foot - Quaternion.AngleAxis(leg.birdMetaAngle, ax) * vd * leg.birdMeta;
+                PlaceSegment(leg.thigh, hip, realKnee);
+                PlaceSegment(leg.shin, realKnee, hock);
+                PlaceSegment(leg.meta, hock, foot);
+                if (leg.knee != null) { leg.knee.position = realKnee; leg.knee.rotation = transform.rotation; }
+                if (leg.hock != null) { leg.hock.position = hock; leg.hock.rotation = transform.rotation; }
+            }
+            else
+            {
+                PlaceSegment(leg.thigh, hip, knee);
+                PlaceSegment(leg.shin, knee, foot);
+                if (leg.knee != null) leg.knee.position = knee;
+                if (leg.knee != null) leg.knee.rotation = transform.rotation;
+            }
 
             if (leg.foot != null)
             {

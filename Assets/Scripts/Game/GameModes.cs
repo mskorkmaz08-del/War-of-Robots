@@ -623,7 +623,7 @@ namespace RobotArena
 
         static readonly RobotType[] Light = { RobotType.Hornet, RobotType.Raptor, RobotType.Arachne, RobotType.Strider };
         static readonly RobotType[] Medium = { RobotType.Titan, RobotType.Lancer, RobotType.Raptor, RobotType.Arachne, RobotType.Hornet, RobotType.Vanguard, RobotType.Strider, RobotType.Zephyr };
-        static readonly RobotType[] Heavy = { RobotType.Juggernaut, RobotType.Bastion, RobotType.Titan, RobotType.Mammoth, RobotType.Colossus, RobotType.Scarab, RobotType.Warden };
+        static readonly RobotType[] Heavy = { RobotType.Juggernaut, RobotType.Bastion, RobotType.Titan, RobotType.Mammoth, RobotType.Colossus, RobotType.Scarab, RobotType.Warden, RobotType.Goliath };
 
         void StartWave()
         {

@@ -105,7 +105,9 @@ namespace RobotArena
                 float along = pressing ? Vector3.Dot(moved, want.normalized) : 0f;
                 // Under half a metre in 0.3 s while pushing into the scenery, or standing on it
                 // (roofs with gaps between them) and getting nowhere: wedged.
-                if (pressing && facing && (touching || grounded) && along < 0.5f) stuck += windowT;
+                // Or held up in the air by something (resting on an edge it can't feel with its feet).
+                bool hanging = !grounded && Mathf.Abs(rb.position.y - windowStart.y) < 0.15f;
+                if (pressing && facing && (touching || grounded || hanging) && along < 0.5f) stuck += windowT;
                 else stuck = Mathf.Max(0f, stuck - windowT * 2f);
                 windowT = 0f;
                 windowStart = rb.position;

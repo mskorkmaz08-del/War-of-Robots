@@ -3,7 +3,7 @@ Turns one of the approved map scenes into the game's map file.
 
 Runs the map's own render script (render_mine.py, render_flood.py, render_valley.py)
 with no camera shots, so the game gets exactly the scene that was approved, then
-writes Assets/Resources/Maps/<Name>.bytes (format WMP1, read by Game/MapData.cs):
+writes Assets/StreamingAssets/Maps/<Name>.bytes (format WMP1, read by Game/MapData.cs):
 
   "WMP1", u32 json length, json, then binary blobs the json points at (offset, length).
 
@@ -30,7 +30,7 @@ import numpy as np
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
-OUT_DIR = os.path.join(HERE, '..', '..', 'Assets', 'Resources', 'Maps')
+OUT_DIR = os.path.join(HERE, '..', '..', 'Assets', 'StreamingAssets', 'Maps')
 TILE = 160.0
 FINE_HALF = 640.0
 FINE_STEP = 2.0

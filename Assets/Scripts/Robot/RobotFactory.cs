@@ -3,7 +3,7 @@ using UnityEngine;
 
 namespace RobotArena
 {
-    public enum RobotType { Titan, Raptor, Arachne, Hornet, Juggernaut, Lancer, Bastion, Vanguard, Mammoth, Strider, Colossus, Scarab, Warden, Zephyr }
+    public enum RobotType { Titan, Raptor, Arachne, Hornet, Juggernaut, Lancer, Bastion, Vanguard, Mammoth, Strider, Colossus, Scarab, Warden, Zephyr, Goliath }
 
     /// <summary>Paint scheme for a robot.</summary>
     public struct Livery
@@ -61,6 +61,7 @@ namespace RobotArena
                 case RobotType.Scarab: p = new Color(0.5f, 0.34f, 0.21f); s = new Color(0.18f, 0.16f, 0.15f); a = new Color(0.2f, 0.6f, 0.56f); break;
                 case RobotType.Warden: p = new Color(0.74f, 0.72f, 0.66f); s = new Color(0.44f, 0.45f, 0.47f); a = new Color(0.12f, 0.46f, 0.6f); break;
                 case RobotType.Zephyr: p = new Color(0.78f, 0.8f, 0.82f); s = new Color(0.25f, 0.27f, 0.3f); a = new Color(0.95f, 0.45f, 0.1f); break;
+                case RobotType.Goliath: p = new Color(0.5f, 0.13f, 0.11f); s = new Color(0.33f, 0.33f, 0.35f); a = new Color(0.9f, 0.62f, 0.14f); break;
                 default: return team;
             }
             return new Livery { primary = p, secondary = s, accent = a, glow = team.glow };

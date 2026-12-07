@@ -229,6 +229,7 @@ namespace RobotArena
                 case RobotType.Scarab: p = go.AddComponent<NanoRepair>(); break;
                 case RobotType.Warden: p = go.AddComponent<ShieldBrace>(); break;
                 case RobotType.Zephyr: p = go.AddComponent<Skylift>(); break;
+                case RobotType.Goliath: p = go.AddComponent<SiegeBarrage>(); break;
                 default: p = go.AddComponent<FortressMode>(); break;
             }
             return p;
@@ -253,6 +254,7 @@ namespace RobotArena
                 case RobotType.Scarab: return "NANO REPAIR: a swarm of nanites rebuilds a third of its armour";
                 case RobotType.Warden: return "BRACE: rebuilds its shield and throws an energy wall across its front";
                 case RobotType.Zephyr: return "SKYLIFT: the fans roar and it climbs high to fire over cover, then glides back down";
+                case RobotType.Goliath: return "SIEGE BARRAGE: both missile boxes empty onto the target area in a walking carpet of blasts";
             }
             return "";
         }
@@ -873,6 +875,60 @@ namespace RobotArena
         }
 
         public override bool AiWants(Damageable target, float dist) => target != null && dist < 180f;
+    }
+
+    // ======================================================================
+    // GOLIATH: the 50 m gun walker empties its missile boxes onto an area.
+    // ======================================================================
+    public class SiegeBarrage : Superpower
+    {
+        const int Shells = 12;
+        Vector3 centre, across;
+        int fired;
+        float nextShell;
+
+        protected override void Awake()
+        {
+            base.Awake();
+            title = "SIEGE BARRAGE"; button = "BARRAGE"; cooldown = 26f; duration = 3.4f;
+        }
+
+        protected override void Begin()
+        {
+            // Where it is looking: the aim point, or 120 m ahead of the guns.
+            Vector3 aim = turret != null ? turret.AimPoint : Vector3.zero;
+            Vector3 from = transform.position;
+            if (turret == null || aim == Vector3.zero || (aim - from).sqrMagnitude > 400f * 400f)
+                aim = from + Flat(turret != null ? turret.GunForward : transform.forward).normalized * 120f;
+            centre = aim;
+            across = Vector3.Cross(Vector3.up, Flat(aim - from).normalized);
+            fired = 0;
+            nextShell = Time.time + 0.6f;
+            GameAudio.Play(Sfx.RailCharge, transform.position, 1f, 0.45f);
+            Fx.EnergyBurst(self.Center + Vector3.up * 4f * Size, new Color(1f, 0.55f, 0.2f), 1.2f * Size);
+        }
+
+        protected override void Tick(float dt)
+        {
+            if (fired >= Shells || Time.time < nextShell) return;
+            nextShell = Time.time + 0.22f;
+            // A carpet that walks across the target: two rows, left to right.
+            float u = (fired % 6) / 5f - 0.5f;
+            float row = fired < 6 ? -1f : 1f;
+            Vector3 fwd = Vector3.Cross(across, Vector3.up);
+            Vector3 p = centre + across * u * 46f + fwd * row * 9f + Random.insideUnitSphere * 4f;
+            if (Physics.Raycast(p + Vector3.up * 200f, Vector3.down, out var hit, 400f, ~0, QueryTriggerInteraction.Ignore)) p = hit.point;
+            Explosions.Detonate(p, 16f, 260f, 9f, self, 2.2f);
+            fired++;
+        }
+
+        protected override void End()
+        {
+            // Anything not yet fired lands at once.
+            while (fired < Shells) { nextShell = 0f; Tick(0f); }
+        }
+
+        public override bool AiWants(Damageable target, float dist) => target != null && dist > 40f && dist < 260f;
     }
 
     // ======================================================================

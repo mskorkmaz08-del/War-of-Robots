@@ -159,7 +159,7 @@ nt.links.new(sky.outputs['Color'], bg.inputs['Color'])
 bg.inputs['Strength'].default_value = float(os.environ.get('SKY', '0.32'))
 
 # Concrete apron with expansion joints
-bpy.ops.mesh.primitive_plane_add(size=600, location=(0, 0, 0))
+bpy.ops.mesh.primitive_plane_add(size=float(os.environ.get('GROUND', '600')), location=(0, 0, 0))
 g = bpy.context.object
 gm = bpy.data.materials.new('Ground'); gm.use_nodes = True
 gn = gm.node_tree

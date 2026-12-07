@@ -512,7 +512,7 @@ def _cut_half(bm, p, n):
     bmesh.ops.recalc_face_normals(bm, faces=list(bm.faces))
 
 
-def dress(ob, part, seed=0, min_area=0.35, mats=('Primary', 'Secondary'), height=(0.035, 0.06), split_area=1.4, greeble=0.45, max_area=1e9, half=False):
+def dress(ob, part, seed=0, min_area=0.35, mats=('Primary', 'Secondary'), height=(0.035, 0.06), split_area=1.4, greeble=0.45, max_area=1e9, half=False, tile=None):
     """Add appliqué plates, split panels, latches and small vents on the big faces of ob (world space)."""
     rng = random.Random(seed)
     me = ob.data
@@ -545,7 +545,29 @@ def dress(ob, part, seed=0, min_area=0.35, mats=('Primary', 'Secondary'), height
         if sb is None:
             continue
         pieces = [sb]
-        if a > split_area and not mid:
+        if tile and a > tile * tile * 1.5:
+            # very large faces (giant machines): a grid of armour plates about `tile` metres across
+            pu = [(x.co - c).dot(u) for x in f.verts]; pv = [(x.co - c).dot(v) for x in f.verts]
+            nu = max(1, min(10, round((max(pu) - min(pu)) / tile))); nv = max(1, min(10, round((max(pv) - min(pv)) / tile)))
+            du = (max(pu) - min(pu)) / nu; dv = (max(pv) - min(pv)) / nv
+            gap = 0.04
+            pieces = []
+            for i in range(nu):
+                for j in range(nv):
+                    cc = c + u * (min(pu) + (i + 0.5) * du) + v * (min(pv) + (j + 0.5) * dv)
+                    if half and mid and cc.x > 0.05:
+                        continue  # the +x cells of a centre-line face come from mirroring
+                    cb = sb.copy()
+                    if i > 0: _cut_half(cb, c + u * (min(pu) + i * du + gap), -u)
+                    if i < nu - 1: _cut_half(cb, c + u * (min(pu) + (i + 1) * du - gap), u)
+                    if j > 0: _cut_half(cb, c + v * (min(pv) + j * dv + gap), -v)
+                    if j < nv - 1: _cut_half(cb, c + v * (min(pv) + (j + 1) * dv - gap), v)
+                    if len(cb.faces) >= 4:
+                        pieces.append(cb)
+                    else:
+                        cb.free()
+            sb.free()
+        elif a > split_area and not mid:
             # split into two plates with a gap, across the face's main direction
             gap = 0.035
             off = rng.uniform(-0.18, 0.18) * span

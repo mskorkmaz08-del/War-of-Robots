@@ -24,6 +24,7 @@ PROFILES = {
                   PRIMER=(0.2, 0.075, 0.05, 1), FILM=0.7, STEEL=(0.45, 0.45, 0.46, 1), AO=0.85),
 }
 globals().update(PROFILES[os.environ.get('WEAR_PROFILE', 'kept')])
+HITS = 1.0 - float(os.environ.get('WEAR_HITS', '0.5'))   # share of ~1 m cells that carry a shell hit
 
 
 def _img(name, kind, colour=False):
@@ -148,7 +149,7 @@ def battle(mname, chips=True, steel_frame=False):
     vor = g.n('ShaderNodeTexVoronoi', Vector=wpos, Scale=0.9)
     vor.feature = 'F1'
     sepv = g.n('ShaderNodeSeparateColor', Color=vor.outputs['Color'])
-    live = g.ramp(sepv.outputs['Red'], 0.5, 0.51)  # ~50% of cells (about 1 m across) carry a hit
+    live = g.ramp(sepv.outputs['Red'], HITS, HITS + 0.01)  # ~50% of cells (about 1 m across) carry a hit
     rad = g.ramp(sepv.outputs['Green'], 0, 1, 0.08, 0.2)  # 11-28 cm craters at battle scale
     d = vor.outputs['Distance']
     dent = g.math('MULTIPLY', live, g.ramp(g.math('DIVIDE', d, rad), 1.0, 0.0))            # 1 at the centre

@@ -10,6 +10,7 @@ Shader "RobotArena/TreeCards"
         _Cutoff ("Alpha cutoff", Range(0,1)) = 0.5
         _Near ("Fade in from (m)", Float) = 120
         _Band ("Fade band (m)", Float) = 12
+        _Grade ("Colour grade: saturation, brightness", Vector) = (1, 1, 0, 0)
     }
     SubShader
     {
@@ -23,6 +24,8 @@ Shader "RobotArena/TreeCards"
 
         sampler2D _MainTex;
         half _Cutoff, _Near, _Band;
+        half4 _Grade;
+        half3 GradeCol(half3 c) { half l = dot(c, half3(0.2126, 0.7152, 0.0722)); return lerp(half3(l, l, l), c, _Grade.x) * _Grade.y; }
 
         struct Input
         {
@@ -45,8 +48,8 @@ Shader "RobotArena/TreeCards"
             float dither = frac(dot(floor(sp) , float2(0.75, 0.5625)) + frac(floor(sp.y) * 0.5) * 0.5);
             float fade = saturate((d - _Near) / max(_Band, 0.01));
             clip(min(t.a - _Cutoff, fade - dither * 0.999));
-            o.Albedo = t.rgb;
-            o.Emission = t.rgb * 0.12 * unity_AmbientSky.rgb;
+            o.Albedo = GradeCol(t.rgb);
+            o.Emission = o.Albedo * 0.12 * unity_AmbientSky.rgb;
             o.Alpha = 1;
         }
         ENDCG

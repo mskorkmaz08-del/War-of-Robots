@@ -4,13 +4,14 @@ using System.Collections.Generic;
 using System.Runtime.InteropServices;
 using Unity.Collections;
 using UnityEngine;
+using UnityEngine.Networking;
 using UnityEngine.Rendering;
 
 namespace RobotArena
 {
     /// <summary>
     /// The new maps (December 2026 redesign): each is the approved Blender scene, turned
-    /// into one file by Tools/mapdesign/export_map.py (Resources/Maps/&lt;Name&gt;.bytes,
+    /// into one file by Tools/mapdesign/export_map.py (StreamingAssets/Maps/&lt;Name&gt;.bytes,
     /// format WMP1): the sculpted ground with its paint, every building, machine and rock
     /// merged into 160 m tiles, repeated things (rocks, berms, shrubs, trees) as instances,
     /// and the water. This builds them in the scene.
@@ -47,9 +48,12 @@ namespace RobotArena
         /// <summary>Flood water level (the flooded city stands in water up to y = 0).</summary>
         public const float FloodLevel = 0f;
 
-        // The map file, read in place from the loaded asset (no managed copy: a 40 MB
-        // byte[] would stay in the phone's memory for good, the web heap never shrinks).
-        static NativeArray<byte> data;
+        // The map file, read in place from the download (no managed copy: a 40 MB byte[]
+        // would stay in the phone's memory for good, the web heap never shrinks). The files
+        // live in StreamingAssets, not Resources: everything in Resources sits in the web
+        // page's memory for the whole session (all four maps, about 100 MB), while a
+        // StreamingAssets file is only fetched for the match that needs it.
+        static NativeArray<byte>.ReadOnly data;
         static int blobBase;
 
         // ---- vertex layout of the merged meshes ----
@@ -78,6 +82,22 @@ namespace RobotArena
 
         public static Material SurfMat, FacadeMat, LeafMat, GroundMat, GroundFarMat, WaterMat;
 
+        /// <summary>Colour grade of the ground and trees (saturation, brightness) for the map being built.</summary>
+        public static Vector4 Grade = new Vector4(1f, 1f, 0f, 0f);
+
+        /// <summary>
+        /// The harbour's grass and trees came out a bright lime green under the game's sun
+        /// (Blender's renders tone them down): calmer, slightly darker there. Others unchanged.
+        /// A testing switch ?lit=sun,ambient,sky,saturation,brightness overrides it (Frontier.DevLight).
+        /// </summary>
+        static Vector4 GradeFor(MapId map)
+        {
+            var g = map == MapId.Coast ? new Vector4(0.72f, 0.92f, 0f, 0f) : new Vector4(1f, 1f, 0f, 0f);
+            var dev = Frontier.DevLight();
+            if (dev != null) { if (dev[3] > 0f) g.x = dev[3]; if (dev[4] > 0f) g.y = dev[4]; }
+            return g;
+        }
+
         /// <summary>Test switch (?fac=...): drawn in place of the facade material when set.</summary>
         static Material DebugFacade;
 
@@ -85,15 +105,6 @@ namespace RobotArena
         static MapLod lod;
 
         // =====================================================================
-
-        /// <summary>Builds the map under root in one go. Returns false when the file is missing.</summary>
-        public static bool Build(MapId map, Transform root)
-        {
-            bool ok = false;
-            var steps = BuildSteps(map, root, r => ok = r);
-            while (steps.MoveNext()) { }
-            return ok;
-        }
 
         // On the web the garbage collector only runs between frames, so everything a map
         // build throws away (decoded vertices, the distance copies' work lists) used to pile
@@ -116,18 +127,41 @@ namespace RobotArena
         public static IEnumerator BuildSteps(MapId map, Transform root, Action<bool> done)
         {
             string file = FileFor(map);
-            var ta = file != null ? Resources.Load<TextAsset>("Maps/" + file) : null;
-            if (ta == null) { Debug.LogWarning("[MapData] no map file for " + map); done?.Invoke(false); yield break; }
-            data = ta.GetData<byte>();
-            if (data.Length < 8 || data[0] != 'W' || data[1] != 'M' || data[2] != 'P' || data[3] != '1')
+            if (file == null) { done?.Invoke(false); yield break; }
+            string url = System.IO.Path.Combine(Application.streamingAssetsPath, "Maps", file + ".bytes");
+            if (!url.Contains("://")) url = "file://" + url;
+            using (var req = UnityWebRequest.Get(url))
             {
+                // Cached by the page's offline cache (sw.js) after the first download.
+                var op = req.SendWebRequest();
+                while (!op.isDone) yield return null;
+                if (req.result != UnityWebRequest.Result.Success)
+                {
+                    Debug.LogWarning("[MapData] could not load " + url + ": " + req.error);
+                    done?.Invoke(false);
+                    yield break;
+                }
+                data = req.downloadHandler.nativeData;
+                if (data.Length < 8 || data[0] != 'W' || data[1] != 'M' || data[2] != 'P' || data[3] != '1')
+                {
+                    data = default;
+                    done?.Invoke(false);
+                    yield break;
+                }
+                var steps = BuildFrom(map, file, root);
+                while (steps.MoveNext()) yield return steps.Current;
                 data = default;
-                Resources.UnloadAsset(ta);
-                done?.Invoke(false);
-                yield break;
             }
+            done?.Invoke(true);
+        }
+
+        static IEnumerator BuildFrom(MapId map, string file, Transform root)
+        {
             int jl = I32(4);
-            string json = System.Text.Encoding.UTF8.GetString(data.GetSubArray(8, jl).ToArray());
+            var jb = new byte[jl];
+            for (int k = 0; k < jl; k++) jb[k] = data[8 + k];
+            string json = System.Text.Encoding.UTF8.GetString(jb);
+            jb = null;
             blobBase = 8 + jl;
             blobBase += (4 - blobBase % 4) % 4;
             var j = JsonUtility.FromJson<MapJ>(json);
@@ -152,9 +186,16 @@ namespace RobotArena
             CliffGuard.Build(map, root);
             Debug.Log("[MapData] built " + file + " in " + (Time.realtimeSinceStartup - t0).ToString("0.00") + " s over " + frames + " frames, " + lod.Count + " with distance levels");
             lod = null;
-            data = default;
-            Resources.UnloadAsset(ta);
-            done?.Invoke(true);
+        }
+
+        /// <summary>
+        /// Drops the main-memory copy of a mesh that is only drawn (the graphics card keeps
+        /// its own): about 40 % of a map's vertex data. Collision meshes keep theirs.
+        /// </summary>
+        static Mesh DrawOnly(Mesh m)
+        {
+            if (m != null) m.UploadMeshData(true);
+            return m;
         }
 
         static int I32(int off) => data[off] | (data[off + 1] << 8) | (data[off + 2] << 16) | (data[off + 3] << 24);
@@ -259,6 +300,8 @@ namespace RobotArena
             LeafMat.name = "MapFoliage";
             LeafMat.enableInstancing = true;
             if (map == MapId.Valley) LeafMat.SetFloat("_Wind", 0.08f);
+            Grade = GradeFor(map);
+            LeafMat.SetVector("_Grade", Grade);
 
             // Ground: photo-scanned layers taken from the terrain materials the scene builder made.
             GroundMat = FromTemplate(a.mapGroundMat, "RobotArena/MapGround");
@@ -305,6 +348,7 @@ namespace RobotArena
             }
 
             // The far land keeps its paint on the vertices; the battlefield ground switches to paint textures (BuildFineGround).
+            GroundMat.SetVector("_Grade", Grade);
             GroundFarMat = new Material(GroundMat) { name = "MapGroundFar" };
             GroundFarMat.DisableKeyword("PAINT_TEX");
 
@@ -411,7 +455,7 @@ namespace RobotArena
                 // Named BattleGround: the AI grid and the clearance checks treat it as walkable ground.
                 var go = new GameObject(fine ? "BattleGround" : "FarLand");
                 go.transform.SetParent(parent, false);
-                go.AddComponent<MeshFilter>().sharedMesh = mesh;
+                go.AddComponent<MeshFilter>().sharedMesh = fine ? mesh : DrawOnly(mesh);
                 var r = go.AddComponent<MeshRenderer>();
                 r.sharedMaterial = GroundFarMat;
                 r.shadowCastingMode = fine ? ShadowCastingMode.On : ShadowCastingMode.Off;
@@ -578,7 +622,7 @@ namespace RobotArena
                     var mesh = Make(ci, cj, 1 << l, true, "MapGround" + l);
                     var lgo = l == 0 ? go : new GameObject("GroundLod" + l);
                     if (l > 0) lgo.transform.SetParent(go.transform, false);
-                    lgo.AddComponent<MeshFilter>().sharedMesh = mesh;
+                    lgo.AddComponent<MeshFilter>().sharedMesh = DrawOnly(mesh);
                     var r = lgo.AddComponent<MeshRenderer>();
                     r.sharedMaterial = GroundMat;
                     r.shadowCastingMode = ShadowCastingMode.On;
@@ -790,7 +834,7 @@ namespace RobotArena
                 {
                     var go = new GameObject("MapTile");
                     go.transform.SetParent(parent, false);
-                    go.AddComponent<MeshFilter>().sharedMesh = mesh;
+                    go.AddComponent<MeshFilter>().sharedMesh = DrawOnly(mesh);
                     var r0 = go.AddComponent<MeshRenderer>();
                     r0.sharedMaterials = MatsFor(t.mesh);
                     // A lighter copy for the distance (vertices merged in 0.5 m cells, specks left out).
@@ -799,7 +843,7 @@ namespace RobotArena
                     {
                         var fgo = new GameObject("MapTileFar");
                         fgo.transform.SetParent(go.transform, false);
-                        fgo.AddComponent<MeshFilter>().sharedMesh = far;
+                        fgo.AddComponent<MeshFilter>().sharedMesh = DrawOnly(far);
                         var r1 = fgo.AddComponent<MeshRenderer>();
                         r1.sharedMaterials = r0.sharedMaterials;
                         lod.Add(r0.bounds, new Renderer[] { r0, r1 }, new[] { 0f, e });
@@ -837,6 +881,7 @@ namespace RobotArena
             mat.name = "TreeCards";
             mat.SetFloat("_Near", MapScatter.TreeFar - 12f);
             mat.SetFloat("_Band", 12f);
+            mat.SetVector("_Grade", Grade);
             var tiles = new Dictionary<int, (List<Vector3> v, List<Vector3> n, List<Vector2> uv, List<int> t)>();
             float cellW = 1f / CardOrder.Length;
             foreach (var kv in trees)
@@ -885,7 +930,7 @@ namespace RobotArena
                 mesh.RecalculateBounds();
                 var go = new GameObject("TreeCards");
                 go.transform.SetParent(parent, false);
-                go.AddComponent<MeshFilter>().sharedMesh = mesh;
+                go.AddComponent<MeshFilter>().sharedMesh = DrawOnly(mesh);
                 var r = go.AddComponent<MeshRenderer>();
                 r.sharedMaterial = mat;
                 r.shadowCastingMode = ShadowCastingMode.Off;
@@ -932,7 +977,7 @@ namespace RobotArena
                     float size = Mathf.Max(hi.x - lo.x, Mathf.Max(hi.y - lo.y, hi.z - lo.z));
                     farMesh = MapLod.Cluster(vs, DecodeIdx(s.mesh), s.mesh.subs, size / 10f, 0f, s.name + "Far", out farErr, 0.25f);
                 }
-                sc.Add(mesh, MatsFor(s.mesh), mats, s.far, s.tree, (lo + hi) * 0.5f, hi - lo, farMesh, farErr);
+                sc.Add(DrawOnly(mesh), MatsFor(s.mesh), mats, s.far, s.tree, (lo + hi) * 0.5f, hi - lo, DrawOnly(farMesh), farErr);
                 if (s.tree && s.name.Length > 2)
                 {
                     // Wood (_w) and leaves (_l) of a variant share their instances: one card set.

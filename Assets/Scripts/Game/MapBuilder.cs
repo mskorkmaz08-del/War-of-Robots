@@ -39,16 +39,8 @@ namespace RobotArena
             if (A == null) return;
             NavGrid.Reset();
             Fx.FootDust = map == MapId.DrySea ? 1.6f : map == MapId.Mine ? 1.4f : 1f;
-            if (MapData.IsNew(map))
-            {
-                foreach (var name in new[] { "Arena", "Containers", "BuildingDetails" })
-                {
-                    var old = GameObject.Find(name);
-                    if (old != null) { old.SetActive(false); Object.Destroy(old); }
-                }
-                Frontier.BuildNew(map, Layout(map));
-                return;
-            }
+            // The new maps load their file over several frames: they go through BuildSteps.
+            if (MapData.IsNew(map)) { Debug.LogWarning("[MapBuilder] " + map + " must be built with BuildSteps"); return; }
             if (map == MapId.Foundry)
             {
                 Frontier.Build(map, Layout(map));

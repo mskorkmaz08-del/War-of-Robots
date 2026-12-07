@@ -83,13 +83,7 @@ namespace RobotArena
         /// from the approved Blender scene (MapData); here only the invisible edge, the
         /// light, the haze and the sky are set to match the renders.
         /// </summary>
-        public static void BuildNew(MapId map, MapLayout layout)
-        {
-            var steps = BuildNewSteps(map, layout);
-            while (steps.MoveNext()) { }
-        }
-
-        /// <summary>BuildNew spread over several frames (see MapData.BuildSteps): yield it from a coroutine.</summary>
+        /// <summary>Builds a new map over several frames (see MapData.BuildSteps): yield it from a coroutine.</summary>
         public static System.Collections.IEnumerator BuildNewSteps(MapId map, MapLayout layout)
         {
             if (A == null) yield break;
@@ -126,10 +120,12 @@ namespace RobotArena
                     break;
                 case MapId.Coast:
                     // Clear morning: the sun low over the sea in the east-south-east, sea haze.
-                    Light(new Color(1f, 0.9f, 0.76f), 1.15f, 30f, 120f);
-                    Ambient(new Color(0.58f, 0.66f, 0.78f), new Color(0.56f, 0.58f, 0.6f), new Color(0.3f, 0.3f, 0.26f));
-                    Haze(new Color(0.7f, 0.76f, 0.82f), 180f, 1700f);
-                    Sky(sky, new Color(0.58f, 0.66f, 0.76f), 1.1f);
+                    // Softer than first set (sun 1.15, sky 1.1): the grass glowed lime and the
+                    // sky went deep cyan; the renders are a calm, hazy morning.
+                    Light(new Color(1f, 0.92f, 0.8f), 1.0f, 30f, 120f);
+                    Ambient(new Color(0.5f, 0.56f, 0.64f), new Color(0.5f, 0.52f, 0.53f), new Color(0.27f, 0.27f, 0.24f));
+                    Haze(new Color(0.72f, 0.75f, 0.78f), 180f, 1700f);
+                    Sky(sky, new Color(0.6f, 0.64f, 0.69f), 0.95f);
                     Fx.DustTint = new Color(0.5f, 0.46f, 0.38f);
                     break;
                 default:
@@ -144,7 +140,39 @@ namespace RobotArena
                     break;
             }
             Frost.Apply(map == MapId.Valley);
+
+            // Testing switch: ?lit=sun,ambient,sky (0 keeps the map's own value).
+            var dev = DevLight();
+            if (dev != null)
+            {
+                if (dev[0] > 0f && mapSun != null) mapSun.intensity = dev[0];
+                if (dev[1] > 0f)
+                {
+                    RenderSettings.ambientSkyColor *= dev[1];
+                    RenderSettings.ambientEquatorColor *= dev[1];
+                    RenderSettings.ambientGroundColor *= dev[1];
+                }
+                if (dev[2] > 0f && skyCopy != null && skyCopy.HasProperty("_Exposure")) skyCopy.SetFloat("_Exposure", dev[2]);
+                Debug.Log("[Frontier] lit override " + string.Join(",", dev));
+            }
         }
+
+        /// <summary>The ?lit=sun,ambient,sky,saturation,brightness testing switch (5 numbers, 0 = unchanged), or null.</summary>
+        public static float[] DevLight()
+        {
+            string url = Application.absoluteURL;
+            if (string.IsNullOrEmpty(url)) return null;
+            int i = url.IndexOf("lit=");
+            if (i < 0) return null;
+            int j = url.IndexOf('&', i);
+            var parts = url.Substring(i + 4, (j < 0 ? url.Length : j) - i - 4).Split(',');
+            var v = new float[5];
+            for (int k = 0; k < 5 && k < parts.Length; k++)
+                float.TryParse(parts[k], System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out v[k]);
+            return v;
+        }
+
+        static Light mapSun;
 
         /// <summary>Sun colour, strength, elevation and compass bearing it shines from.</summary>
         static void Light(Color c, float intensity, float elevation, float bearing)
@@ -154,6 +182,7 @@ namespace RobotArena
                 foreach (var l in Object.FindObjectsByType<Light>(FindObjectsSortMode.None))
                     if (l.type == LightType.Directional) { sun = l; break; }
             if (sun == null) return;
+            mapSun = sun;
             sun.color = c;
             sun.intensity = intensity;
             sun.transform.rotation = Quaternion.Euler(elevation, bearing + 180f, 0f);

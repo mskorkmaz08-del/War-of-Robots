@@ -23,6 +23,7 @@ Shader "RobotArena/MapGround"
         _IceTiling ("Ice metres", Float) = 8
         _GroundMode ("Recipe", Float) = 1
         _BumpScale ("Normal strength", Float) = 0.8
+        _Grade ("Colour grade: saturation, brightness", Vector) = (1, 1, 0, 0)
     }
     SubShader
     {
@@ -41,6 +42,8 @@ Shader "RobotArena/MapGround"
         sampler2D _BaseTex, _BaseN, _PatchTex, _RockTex, _Rock2Tex, _RoadTex, _ChurnTex, _IceTex;
         sampler2D _PaintCol, _PaintMask;
         float4 _PaintRect;   // x0, z0, 1 / (step * n), 0.5 / n
+        half4 _Grade;
+        half3 GradeCol(half3 c) { half l = dot(c, half3(0.2126, 0.7152, 0.0722)); return lerp(half3(l, l, l), c, _Grade.x) * _Grade.y; }
         half _BaseTiling, _PatchTiling, _RockTiling, _Rock2Tiling, _RoadTiling, _ChurnTiling, _IceTiling, _GroundMode, _BumpScale;
 
         struct Input
@@ -148,7 +151,7 @@ Shader "RobotArena/MapGround"
             tn.xy = (nt.xy * 2 - 1) * _BumpScale * (1 - rock * 0.6);
             tn.z = sqrt(saturate(1 - dot(tn.xy, tn.xy)));
             o.Normal = tn;
-            o.Albedo = FromLin(c);
+            o.Albedo = FromLin(GradeCol(c));
             o.Metallic = 0;
             o.Smoothness = smooth;
             o.Alpha = 1;

@@ -13,6 +13,7 @@ Shader "RobotArena/Foliage"
         _Cutoff ("Alpha cutoff", Range(0,1)) = 0.5
         _Wind ("Wind sway (m)", Float) = 0.12
         _Translucency ("Back light through leaves", Range(0,1)) = 0.35
+        _Grade ("Colour grade: saturation, brightness", Vector) = (1, 1, 0, 0)
     }
     SubShader
     {
@@ -27,6 +28,8 @@ Shader "RobotArena/Foliage"
 
         sampler2D _MainTex;
         half _Wind, _Translucency;
+        half4 _Grade;
+        half3 GradeCol(half3 c) { half l = dot(c, half3(0.2126, 0.7152, 0.0722)); return lerp(half3(l, l, l), c, _Grade.x) * _Grade.y; }
 
         struct Input
         {
@@ -50,7 +53,7 @@ Shader "RobotArena/Foliage"
         void surf(Input IN, inout SurfaceOutput o)
         {
             fixed4 t = tex2D(_MainTex, IN.uv_MainTex);
-            half3 leaf = t.rgb * IN.color.rgb * 2.0;
+            half3 leaf = GradeCol(t.rgb * IN.color.rgb * 2.0);
             half lum = dot(t.rgb, half3(0.3, 0.59, 0.11));
             half3 snow = half3(0.86, 0.89, 0.93) * (0.82 + 0.3 * lum);
             o.Albedo = lerp(leaf, snow, IN.snow);

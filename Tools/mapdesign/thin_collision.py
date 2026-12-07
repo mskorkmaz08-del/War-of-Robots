@@ -7,7 +7,7 @@ It is thin when its surface area divided by its longest side is under THIN metre
 (a 75 m sagging cable is ~0.2, a lamp post ~1.2, a 10 m x 3 m wall ~6) and it is a line,
 not a sheet: its second principal spread is under SPREAD metres.
 
-usage: python thin_collision.py Assets/Resources/Maps/Flood.bytes [...]
+usage: python thin_collision.py Assets/StreamingAssets/Maps/Flood.bytes [...]
 """
 import json, struct, sys
 import numpy as np

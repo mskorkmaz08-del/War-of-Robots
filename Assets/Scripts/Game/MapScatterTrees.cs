@@ -183,6 +183,16 @@ namespace RobotArena
             foreach (var c in cols) b.Encapsulate(c.bounds);
             Vector3 p = d.Body.position;
             float r = Mathf.Max(3f, Mathf.Max(b.extents.x, b.extents.z) * 0.9f);
+            // Arms and weapon pods reach beyond the hull box: trees give way before they'd pass through them.
+            var rs = d.GetComponentsInChildren<Renderer>();
+            if (rs.Length > 0)
+            {
+                Bounds vb = rs[0].bounds;
+                foreach (var rr in rs) if (!(rr is ParticleSystemRenderer)) vb.Encapsulate(rr.bounds);
+                float vx = Mathf.Max(Mathf.Abs(vb.min.x - p.x), Mathf.Abs(vb.max.x - p.x));
+                float vz = Mathf.Max(Mathf.Abs(vb.min.z - p.z), Mathf.Abs(vb.max.z - p.z));
+                r = Mathf.Max(r, Mathf.Min(Mathf.Max(vx, vz) * 0.75f, r * 2f));
+            }
             // Walkers' hull boxes stop above the knees: the feet are a few metres lower still.
             float feet = b.min.y - p.y - 3f;
             var walker = d.GetComponent<WalkerLocomotion>();

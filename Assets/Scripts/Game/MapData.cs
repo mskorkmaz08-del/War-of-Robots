@@ -999,7 +999,7 @@ namespace RobotArena
                     foreach (var (err, idx) in lv.levels)
                         levels.Add((FromIndices(vs, idx, s.name + "Lod" + levels.Count), err));
                 if (farMesh != null) levels.Add((farMesh, farErr));
-                var lodMeshes = Levels(levels, s.mesh.ic / 3, out var lodErrs);
+                var lodMeshes = Levels(levels, s.mesh.ic / 3, s.tree ? MapScatter.TreeFar : s.far, out var lodErrs);
                 // Trees go over when a robot walks into them (MapScatterTrees): wood and leaves
                 // of a variant fall together.
                 bool leaves = s.name.EndsWith("_l") || s.name.StartsWith("hedge");
@@ -1116,25 +1116,31 @@ namespace RobotArena
             return mesh;
         }
 
-        /// <summary>The lighter copies worth having, from closest to the full mesh to lightest: each must
-        /// be off by more than the one before and have fewer triangles, or it is never the better choice.</summary>
-        static Mesh[] Levels(List<(Mesh mesh, float err)> all, int fullTris, out float[] errs)
+        /// <summary>
+        /// The one lighter copy worth having. Every extra level costs its own draw calls (each
+        /// instanced batch is drawn for the shadow map and the light passes too), so a kind gets a
+        /// single one: the copy that saves the most triangles over the distances it would be used
+        /// at (from where it is off by under a pixel, guessed for a phone screen, to the kind's draw
+        /// distance).
+        /// </summary>
+        static Mesh[] Levels(List<(Mesh mesh, float err)> all, int fullTris, float drawDist, out float[] errs)
         {
             all.RemoveAll(l => l.mesh == null);
-            all.Sort((a, b) => a.err.CompareTo(b.err));
-            var keep = new List<(Mesh mesh, float err)>();
-            int tris = fullTris;
-            foreach (var l in all)
+            int best = -1;
+            float bestGain = 0f;
+            for (int q = 0; q < all.Count; q++)
             {
                 int t = 0;
-                for (int q = 0; q < l.mesh.subMeshCount; q++) t += (int)l.mesh.GetIndexCount(q) / 3;
-                if (t < tris * 0.85f) { keep.Add(l); tris = t; }
-                else UnityEngine.Object.Destroy(l.mesh);
+                for (int m = 0; m < all[q].mesh.subMeshCount; m++) t += (int)all[q].mesh.GetIndexCount(m) / 3;
+                float from = Mathf.Max(all[q].err * 900f, MapLod.MinDistance);
+                float share = Mathf.Max(0f, 1f - from * from / (drawDist * drawDist));
+                float gain = (fullTris - t) * share;
+                if (gain > bestGain) { bestGain = gain; best = q; }
             }
-            errs = new float[keep.Count];
-            var meshes = new Mesh[keep.Count];
-            for (int q = 0; q < keep.Count; q++) { meshes[q] = keep[q].mesh; errs[q] = keep[q].err; }
-            return meshes;
+            for (int q = 0; q < all.Count; q++) if (q != best) UnityEngine.Object.Destroy(all[q].mesh);
+            if (best < 0) { errs = new float[0]; return new Mesh[0]; }
+            errs = new[] { all[best].err };
+            return new[] { all[best].mesh };
         }
 
         static bool IsTreeName(string n) =>

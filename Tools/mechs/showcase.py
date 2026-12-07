@@ -10,7 +10,7 @@ views = [tuple(float(x) for x in v.split(',')) for v in (sys.argv[3] if len(sys.
 wheeled = robot in ('Raptor', 'Hornet', 'Juggernaut', 'Bastion')
 tmp = tempfile.mkdtemp()
 sys.argv = ['x'] + ([robot] if wheeled else []) + ['--', tmp]
-ns = runpy.run_path(os.path.join(HERE, 'wheeled.py' if wheeled else robot + '.py'))
+ns = runpy.run_path(os.path.join(HERE, 'wheeled.py' if wheeled else os.environ.get('SCRIPT', robot + '.py')))
 R = ns['R']
 import bpy
 import mechlib as ml

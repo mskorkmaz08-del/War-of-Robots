@@ -125,9 +125,15 @@ def weather(mname, chips=True):
 
 
 bpy.data.materials['Dark'].node_tree.nodes.get('Principled BSDF').inputs['Base Color'].default_value = (0.075, 0.078, 0.085, 1)
-for mname in ('Primary', 'Secondary', 'Accent'):
-    weather(mname, chips=True)
-weather('Dark', chips=False)
+if os.environ.get('WEAR', 'battle') == 'battle':
+    import battleworn
+    for mname in ('Primary', 'Secondary', 'Accent'):
+        battleworn.battle(mname, chips=True)
+    battleworn.battle('Dark', chips=False)
+else:
+    for mname in ('Primary', 'Secondary', 'Accent'):
+        weather(mname, chips=True)
+    weather('Dark', chips=False)
 
 sc.render.engine = 'CYCLES'
 sc.cycles.device = 'CPU'

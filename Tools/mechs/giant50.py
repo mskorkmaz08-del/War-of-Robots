@@ -203,7 +203,7 @@ def foot(c, L=14.0, W=9.0, H=3.2, yaw=0.0, pads=3):
     # ankle: trunnion drum between two cheeks
     joint(M @ Vector((0, 0, c.z)), M.to_3x3() @ Vector((1, 0, 0)), 2.1, W * 0.5)
     for s_ in (-1, 1):
-        shell(P, 'Dark', [[(s_ * W * 0.29 + x, y, z) for y, z in [(-2.6, H * 0.6), (2.6, H * 0.6), (2.2, c.z + 1.6), (0, c.z + 2.5), (-2.2, c.z + 1.6)]] for x in (-0.5, 0.5)], M, bevel=0.1, name='AnkleCheek')
+        shell(P, 'Dark', [[(s_ * W * 0.29 + x, y, z) for y, z in [(-2.0, H * 0.6), (2.0, H * 0.6), (1.7, c.z + 0.9), (0, c.z + 1.7), (-1.7, c.z + 0.9)]] for x in (-0.5, 0.5)], M, bevel=0.1, name='AnkleCheek')
     # toe pads at the front, heel pad at the back: each a steel shoe on its own pivot
     xs = [(i - (pads - 1) / 2) * (W / pads) for i in range(pads)]
     for x in xs:

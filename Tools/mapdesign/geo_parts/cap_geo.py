@@ -16,7 +16,7 @@ SH = [
     ('bathhouse', 'East: bath house', 'Stone bath house on the sinter shore, a timber boardwalk out into the steaming water'),
     ('fissure', 'East: spatter fissure', 'Broken lava walls 6-10 m high along an old eruptive fissure, with gaps to shoot through'),
     ('lavafield', 'Open lava field', 'Pressure ridges with cracked crests, moss, dwarf birch and boulders: cover in the no man\'s land'),
-    ('base', 'Your base', 'Spawn on the ash flat at the south end; base kit, containers and fuel tanks, in the caldera wall's evening shadow'),
+    ('base', 'Your base', 'Spawn on the ash flat at the south end; base kit, containers and fuel tanks, in the shadow of the caldera wall late in the day'),
 ]
 thumbs = []
 for i, (k, t, d) in enumerate(SH, 1):

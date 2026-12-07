@@ -48,7 +48,6 @@ shell(P, 'Secondary', [cs(-15.5, 5.3, 35.2, 28.2), cs(-7.0, 6.1, 36.0, 27.0)], b
 vents((0, -15.78, 33.0), (0, -1, 0), 7.0, 2.6, rows=9)
 catwalk((-4.6, -15.6, 29.6), (4.6, -15.6, 29.6), (0, -1, 0))
 door((0, -15.72, 29.7), (0, -1, 0))
-windows((0, 14.8, 30.5), (0, 1, 0), 5.0, h=0.45)
 # belly: keel box with service hatches, so the underside is not a bare plate
 bx('Dark', (5.0, 16.0, 1.2), (0, 0.0, 26.2), ch=0.5, name='Keel')
 for y in (-5.0, 0.0, 5.0):

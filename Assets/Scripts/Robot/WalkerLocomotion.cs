@@ -252,6 +252,8 @@ namespace RobotArena
         float LegLength => thighLength + shinLength;
 
         public override bool IsGrounded => grounded;
+        /// <summary>Testing readout (?perf): the stance state.</summary>
+        public string DebugState => "landHold " + landHold.ToString("F2") + " air " + airTime.ToString("F2") + " unsupported " + unsupported.ToString("F2") + " knock " + knock + " stand " + standHeight.ToString("F1") + " ground " + groundY.ToString("F1");
 
         void Start()
         {
@@ -385,7 +387,9 @@ namespace RobotArena
                 rb.AddForce(Vector3.up * accel, ForceMode.Acceleration);
             }
 
-            if (!wasGrounded && grounded) Land(-lastFallSpeed);
+            // A blip off the ground (a foot over the gap between two roofs, a kerb) is not a landing:
+            // only a real drop or a jump makes it stop on bent knees.
+            if (!wasGrounded && grounded && (airTime > 0.3f || -lastFallSpeed > 3f || airJetted)) Land(-lastFallSpeed);
             lastFallSpeed = velocity.y;
             airTime = grounded ? 0f : airTime + dt;
 

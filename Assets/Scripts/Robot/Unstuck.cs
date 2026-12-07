@@ -124,7 +124,7 @@ namespace RobotArena
                 nextDiag = Time.time + 1f;
                 Vector3 v = Compat.GetVelocity(rb);
                 Debug.Log("[unstuck] player want " + want.magnitude.ToString("F2") + " pressing " + pressing + " touching " + touching + " (" + lastContactName + ") stuck " + stuck.ToString("F1")
-                    + " grounded " + (loco != null && loco.IsGrounded) + " speed " + new Vector2(v.x, v.z).magnitude.ToString("F1") + " at " + rb.position.ToString("F1"));
+                     + " grounded " + (loco != null && loco.IsGrounded) + " kinematic " + rb.isKinematic + " asleep " + rb.IsSleeping() + " " + ((loco as WalkerLocomotion)?.DebugState ?? "") + " speed " + new Vector2(v.x, v.z).magnitude.ToString("F1") + " at " + rb.position.ToString("F1"));
             }
         }
 

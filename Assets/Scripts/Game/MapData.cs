@@ -956,7 +956,8 @@ namespace RobotArena
         static IEnumerator BuildScatter(ScatterJ[] list, Transform root, string file)
         {
             if (list == null || list.Length == 0) yield break;
-            var lods = LoadLods(file);
+            // "?slod=0" leaves the offline lighter copies out (A/B test).
+            var lods = PerfStats.Param("slod") == "0" ? null : LoadLods(file);
             var trees = new Dictionary<string, (Vector3 lo, Vector3 hi, Matrix4x4[] inst)>();
             var go = new GameObject("MapScatter");
             go.transform.SetParent(root, false);

@@ -58,7 +58,9 @@ self.addEventListener("fetch", function (event) {
   // Game files (Build/, TemplateData/, StreamingAssets/): from this build's cache,
   // otherwise download once and keep.
   event.respondWith(caches.open(CACHE).then(function (cache) {
-    return cache.match(request, { ignoreSearch: true }).then(function (hit) {
+    // Exact match: the page asks for "?v=<build>", so a file saved by another
+    // build never answers for this one.
+    return cache.match(request).then(function (hit) {
       return hit || fromNetwork(request, cache);
     });
   }));

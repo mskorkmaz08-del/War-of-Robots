@@ -90,7 +90,8 @@ jobs:
       - name: Stamp the offline cache with this build
         run: |
           id="${GITHUB_SHA::12}-${GITHUB_RUN_NUMBER}"
-          sudo sed -i "s/__WOR_BUILD__/$id/" build/WebGL/WarOfRobots/sw.js
+          sudo sed -i "s/__WOR_BUILD__/$id/" build/WebGL/WarOfRobots/sw.js build/WebGL/WarOfRobots/index.html
+          grep -n "var buildId" build/WebGL/WarOfRobots/index.html
           grep -n "var BUILD" build/WebGL/WarOfRobots/sw.js
 
       - uses: actions/upload-pages-artifact@v3

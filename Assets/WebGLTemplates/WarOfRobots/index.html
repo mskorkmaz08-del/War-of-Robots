@@ -83,20 +83,25 @@
       var pixelRatio = Math.min(window.devicePixelRatio || 1, wanted);
 
       var buildUrl = "Build";
+      // Every deploy stamps its id here (GitHub Actions, same id as sw.js). The game
+      // files are asked for as ".../WarOfRobots.wasm?v=<id>", so one start always
+      // uses the files of one build, never a saved older file next to a newer one.
+      var buildId = "__WOR_BUILD__";
+      var v = buildId.indexOf("__") === 0 ? "" : "?v=" + buildId;
       var config = {
-        dataUrl: buildUrl + "/{{{ DATA_FILENAME }}}",
-        frameworkUrl: buildUrl + "/{{{ FRAMEWORK_FILENAME }}}",
+        dataUrl: buildUrl + "/{{{ DATA_FILENAME }}}" + v,
+        frameworkUrl: buildUrl + "/{{{ FRAMEWORK_FILENAME }}}" + v,
 #if USE_THREADS
-        workerUrl: buildUrl + "/{{{ WORKER_FILENAME }}}",
+        workerUrl: buildUrl + "/{{{ WORKER_FILENAME }}}" + v,
 #endif
 #if USE_WASM
-        codeUrl: buildUrl + "/{{{ CODE_FILENAME }}}",
+        codeUrl: buildUrl + "/{{{ CODE_FILENAME }}}" + v,
 #endif
 #if MEMORY_FILENAME
-        memoryUrl: buildUrl + "/{{{ MEMORY_FILENAME }}}",
+        memoryUrl: buildUrl + "/{{{ MEMORY_FILENAME }}}" + v,
 #endif
 #if SYMBOLS_FILENAME
-        symbolsUrl: buildUrl + "/{{{ SYMBOLS_FILENAME }}}",
+        symbolsUrl: buildUrl + "/{{{ SYMBOLS_FILENAME }}}" + v,
 #endif
         streamingAssetsUrl: "StreamingAssets",
         companyName: {{{ JSON.stringify(COMPANY_NAME) }}},
@@ -105,7 +110,11 @@
         devicePixelRatio: pixelRatio,
         matchWebGLToCanvasSize: true,
         showBanner: function (msg, type) {
-          if (type === "error") document.querySelector("#msg").textContent = msg;
+          if (type !== "error") return;
+          document.querySelector("#msg").textContent = msg;
+          // An error while still on the loading page means the start failed, even
+          // when Unity's loader never reports it (it can just stop).
+          if (!started) setTimeout(function () { if (!started) failed(msg); }, 1500);
         }
       };
 
@@ -192,38 +201,77 @@
       nextTip();
       var tipTimer = setInterval(nextTip, 5000);
 
+      var started = false, gaveUp = false, lastP = -1, lastChange = Date.now();
       function setProgress(p) {
+        if (p !== lastP) { lastP = p; lastChange = Date.now(); }
         var lit = Math.round(p * segList.length);
         for (var i = 0; i < segList.length; i++) segList[i].className = i < lit ? "on" : "";
         document.querySelector("#pct").textContent = Math.round(p * 100) + "%";
         document.querySelector("#stage").textContent = p < 0.9 ? "DOWNLOADING" : "STARTING ENGINES";
       }
 
-      // A dropped mobile connection makes the download fail. Try once more by
-      // itself, then show a RETRY button instead of a wall of error text.
+      // Throw away the saved (offline) copy of the game files, so the next start
+      // downloads them fresh. A saved copy that is broken, or half from an older
+      // build, would otherwise fail the same way on every start.
+      function clearSaved() {
+        var work = Promise.resolve();
+        try {
+          if (window.caches) work = caches.keys().then(function (keys) {
+            return Promise.all(keys.map(function (k) { if (k.indexOf("wor-") === 0) return caches.delete(k); }));
+          });
+        } catch (e) {}
+        // Never let a stuck cache call keep the page from reloading.
+        return Promise.race([work.catch(function () {}), new Promise(function (r) { setTimeout(r, 2500); })]);
+      }
+      function freshReload() {
+        clearSaved().then(function () { location.reload(); });
+      }
+
+      // A failed start (dropped mobile connection, broken saved files): try once
+      // more by itself with fresh files, then show a RETRY button instead of a
+      // wall of error text.
       function failed(message) {
+        if (gaveUp || started) return;
+        gaveUp = true;
         clearInterval(tipTimer);
         var text = String(message);
         document.querySelector("#msg").textContent = text;
-        var network = /fetch|network|download|wasm|load/i.test(text);
+        var network = /fetch|network|download|load/i.test(text);
         var tries = 0;
         try { tries = parseInt(sessionStorage.getItem("wor_tries") || "0", 10); } catch (e) {}
-        if (network && tries < 1) {
+        if (tries < 1) {
           try { sessionStorage.setItem("wor_tries", String(tries + 1)); } catch (e) {}
           document.querySelector("#stage").textContent = "RECONNECTING";
-          setTimeout(function () { location.reload(); }, 1500);
+          setTimeout(freshReload, 1000);
           return;
         }
         if (!network) {
           document.querySelector(".err .head").textContent = "COULD NOT START";
-          document.querySelector("#errmsg").textContent = "Something went wrong while starting the game. Try again, and if it keeps happening, restart the browser.";
+          document.querySelector("#errmsg").textContent = "Something went wrong while starting the game. Tap RETRY to download a fresh copy, and if it keeps happening, restart the browser.";
         }
         document.querySelector("#loading").classList.add("failed");
       }
       document.querySelector("#retry").addEventListener("click", function () {
         try { sessionStorage.removeItem("wor_tries"); } catch (e) {}
-        location.reload();
+        document.querySelector("#retry").textContent = "...";
+        freshReload();
       });
+
+      // A start that just stops without any error: after a long wait with no
+      // progress, offer RETRY (fresh files). The game keeps loading meanwhile, and
+      // if it does get there the loading page goes away as usual.
+      var watchdog = setInterval(function () {
+        if (started || gaveUp) { clearInterval(watchdog); return; }
+        var quiet = (Date.now() - lastChange) / 1000;
+        if (quiet > (lastP >= 1 ? 75 : 120)) {
+          clearInterval(watchdog);
+          clearInterval(tipTimer);
+          document.querySelector(".err .head").textContent = "TAKING TOO LONG";
+          document.querySelector("#errmsg").textContent = "The game has stopped loading. Tap RETRY to download a fresh copy.";
+          if (!document.querySelector("#msg").textContent) document.querySelector("#msg").textContent = "No progress for " + Math.round(quiet) + " s at " + Math.round(lastP * 100) + "%.";
+          document.querySelector("#loading").classList.add("failed");
+        }
+      }, 5000);
 
       // Very old browsers can't run the game at all: say so plainly.
       var gl2 = false;
@@ -238,10 +286,11 @@
         document.querySelector("#loading").classList.add("failed");
       } else {
       var script = document.createElement("script");
-      script.src = buildUrl + "/{{{ LOADER_FILENAME }}}";
+      script.src = buildUrl + "/{{{ LOADER_FILENAME }}}" + v;
       script.onerror = function () { failed("Could not download the loader (network)."); };
       script.onload = function () {
         createUnityInstance(canvas, config, setProgress).then(function () {
+          started = true;
           try { sessionStorage.removeItem("wor_tries"); } catch (e) {}
           clearInterval(tipTimer);
           setProgress(1);

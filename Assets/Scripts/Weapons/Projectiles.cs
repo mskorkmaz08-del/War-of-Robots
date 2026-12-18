@@ -120,12 +120,12 @@ namespace RobotArena
                     Fx.Flash(hit.point, new Color(1f, 0.85f, 0.5f), 10f, 2f, 0.08f);
                     GameAudio.Play(Sfx.MetalHit, hit.point, 1f, Random.Range(1.5f, 1.8f));
                     if (d.Body != null && !d.Body.isKinematic)
-                        d.Body.AddForceAtPosition(dir * 0.05f, Vector3.Lerp(hit.point, d.Body.worldCenterOfMass, 0.6f), ForceMode.VelocityChange);
+                        d.Body.AddForceAtPosition(dir * 0.05f * Explosions.RobotPush(d.Body), Vector3.Lerp(hit.point, d.Body.worldCenterOfMass, 0.6f), ForceMode.VelocityChange);
                     return;
                 }
                 Fx.Sparks(hit.point, hit.normal, 18, 22f, 70f);
                 if (d.Body != null && !d.Body.isKinematic)
-                    d.Body.AddForceAtPosition(dir * Mathf.Min(0.4f, damage / 1500f), Vector3.Lerp(hit.point, d.Body.worldCenterOfMass, 0.6f), ForceMode.VelocityChange);
+                    d.Body.AddForceAtPosition(dir * Mathf.Min(0.4f, damage / 1500f) * Explosions.RobotPush(d.Body), Vector3.Lerp(hit.point, d.Body.worldCenterOfMass, 0.6f), ForceMode.VelocityChange);
                 Explode(hit.point, d);
                 return;
             }
@@ -183,6 +183,13 @@ namespace RobotArena
         public float launchTime = 0.4f;
         /// <summary>With no target, fly to this point (where the player aimed).</summary>
         public Vector3? aimPoint;
+        /// <summary>
+        /// Heavy warhead (Hellfire): a hit on a robot goes through its armour like a shell (the
+        /// thin roof takes more, the front plates less) and only the bystanders get the blast.
+        /// </summary>
+        public bool armourHit;
+        /// <summary>Share of the damage the blast does to robots around a direct armour hit.</summary>
+        public const float ArmourHitSplash = 0.5f;
 
         Rigidbody rb;
         ParticleSystem smoke;
@@ -279,16 +286,34 @@ namespace RobotArena
 
         void OnCollisionEnter(Collision collision)
         {
-            Explode(collision.contactCount > 0 ? collision.GetContact(0).point : transform.position);
+            Vector3 p = collision.contactCount > 0 ? collision.GetContact(0).point : transform.position;
+            Damageable direct = null;
+            if (armourHit && !exploded && collision.collider != null)
+            {
+                var d = collision.collider.GetComponentInParent<Damageable>();
+                if (d != null && !d.IsDead && (owner == null || d.team != owner.team))
+                {
+                    // Find the exact face it struck: a short ray along its flight onto that collider.
+                    Vector3 dir = transform.forward;
+                    if (collision.collider.Raycast(new Ray(p - dir * 4f, dir), out RaycastHit hit, 8f))
+                    {
+                        // A shaped-charge warhead: the face it strikes decides (thin roof, thick
+                        // front), not the angle, and it never bounces off (Kind.Energy rules).
+                        Gunnery.Hit(owner, d, hit, dir, damage, Gunnery.Kind.Energy, damage >= 100f);
+                        direct = d;
+                    }
+                }
+            }
+            Explode(p, direct);
         }
 
-        void Explode(Vector3 p)
+        void Explode(Vector3 p, Damageable direct = null)
         {
             if (exploded) return;
             exploded = true;
             Fx.Detach(smoke, 2.5f);
             Fx.Detach(flame, 0.5f);
-            Explosions.Detonate(p, radius, damage, 6f, owner, 1f);
+            Explosions.Detonate(p, radius, direct != null ? damage * ArmourHitSplash : damage, 6f, owner, direct != null ? 1.4f : 1f, direct);
             Destroy(gameObject);
         }
     }

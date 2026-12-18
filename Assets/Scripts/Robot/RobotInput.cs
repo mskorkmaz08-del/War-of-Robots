@@ -139,7 +139,10 @@ namespace RobotArena
             if (touch != null && touch.isActiveAndEnabled)
             {
                 if (touch.MoveActive) move += touch.Move;
-                look += touch.ConsumeLook() * touchSensitivity;
+                // Slow drags aim finer, flicks turn as before (FollowCamera.TouchLookCurve, ?lookcurve=0 = off).
+                Vector2 drag = touch.ConsumeLook();
+                if (FollowCamera.Main != null) drag = FollowCamera.Main.TouchLookCurve(drag, Time.unscaledDeltaTime);
+                look += drag * touchSensitivity;
                 fire |= touch.Held(TouchControls.Act.Fire) || touch.Held(TouchControls.Act.Fire2);
                 special |= touch.Held(TouchControls.Act.Special);
                 boost |= touch.Held(TouchControls.Act.Power);

@@ -100,9 +100,13 @@ namespace RobotArena
             if (fightPanel.activeSelf && Input.GetKeyDown(KeyCode.Escape)) Pause(true);
             else if (pausePanel.activeSelf && Input.GetKeyDown(KeyCode.Escape)) Pause(false);
 #endif
+        }
 
-            if (!fightPanel.activeSelf) return;
-            UpdateFight();
+        void LateUpdate()
+        {
+            // After the camera has moved this frame (FollowCamera runs its LateUpdate first), so
+            // the gun reticle, lock marker and name tags sit on this frame's view, not last one's.
+            if (fightPanel != null && fightPanel.activeSelf) UpdateFight();
         }
 
         void UpdateFps()

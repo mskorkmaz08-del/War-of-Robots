@@ -26,6 +26,7 @@ namespace RobotArena
             GameAudio.Play(Sfx.Cannon, muzzle.position, 1f, Random.Range(0.9f, 1.05f));
             FollowCamera.Shake(IsPlayer ? 0.28f : 0.1f, muzzle.position, 80f);
             Recoil(dir, muzzle.position, recoil);
+            ShotWeight(muzzle, 1.2f, 0.2f, 0.35f, 55f);
             KickBarrel(muzzle);
         }
 
@@ -175,7 +176,7 @@ namespace RobotArena
                 if (d != null)
                 {
                     Gunnery.Hit(owner, d, hit, dir, damage, Gunnery.Kind.Energy, true);
-                    if (d.Body != null) d.Body.AddForceAtPosition((dir * knockback + Vector3.up * 2f) * 0.5f, Vector3.Lerp(hit.point, d.Body.worldCenterOfMass, 0.5f), ForceMode.VelocityChange);
+                    if (d.Body != null) d.Body.AddForceAtPosition((dir * knockback + Vector3.up * 2f) * 0.5f * Explosions.RobotPush(d.Body), Vector3.Lerp(hit.point, d.Body.worldCenterOfMass, 0.5f), ForceMode.VelocityChange);
                 }
                 Explosions.Detonate(hit.point, 10f, 70f, 16f, owner, 2f, d);
             }
@@ -186,8 +187,11 @@ namespace RobotArena
             Fx.MuzzleFlash(from, dir, 2.5f);
             GameAudio.Play(Sfx.RailFire, from, 1f, 1f);
             FollowCamera.Shake(IsPlayer ? 0.75f : 0.3f, from, 150f);
-            if (body != null) body.AddForce(-dir * 0.8f, ForceMode.VelocityChange);
+            if (body != null) body.AddForce(-dir * 0.8f * Explosions.RobotPush(body), ForceMode.VelocityChange);
+            ShotWeight(muzzle, 1.6f, 0f, 0.5f, 22f);
         }
+
+        protected override void CancelCharge() { charging = false; }
 
         void OnDisable()
         {

@@ -52,6 +52,8 @@
   </head>
   <body>
     <canvas id="unity-canvas" tabindex="-1"></canvas>
+    <!-- Safe-area probe: its box is the screen minus the notch / home bar; the game reads it (WorSafeInset). -->
+    <div id="wor-safe" style="position:fixed;left:env(safe-area-inset-left);right:env(safe-area-inset-right);top:env(safe-area-inset-top);bottom:env(safe-area-inset-bottom);visibility:hidden;pointer-events:none;z-index:-1"></div>
     <div id="loading">
       <div class="brand">
         <img src="TemplateData/logo-badge.png" alt="">
@@ -190,11 +192,12 @@
       var segs = document.querySelector("#segs"), segList = [];
       for (var i = 0; i < 24; i++) { var seg = document.createElement("i"); segs.appendChild(seg); segList.push(seg); }
       var tips = [
-        "Walkers can boost-jump over cover. Keep an eye on the fuel gauge.",
-        "Capture points win team battles faster than kills.",
-        "Every robot carries a special weapon. Fire it when it is charged.",
-        "Swap main and special weapons for each robot in the hangar.",
-        "Heavy robots are slow but hit hard. Fast ones should keep moving."
+        "Armour is thinnest at the back. Get behind a heavy robot before you fire.",
+        "The aiming circle shrinks when you stand still. Let it close, then shoot.",
+        "Shells drop over distance. Aim a little high at long range.",
+        "Change guns for each robot in the WORKSHOP.",
+        "The sky is closed: air defence keeps aircraft away. Machines fight the ground war.",
+        "Every war machine started as a work machine: mine, harbour, forest, dam."
       ];
       var tipEl = document.querySelector("#tip"), tipIndex = Math.floor(Math.random() * tips.length);
       function nextTip() { tipEl.textContent = tips[tipIndex++ % tips.length]; }

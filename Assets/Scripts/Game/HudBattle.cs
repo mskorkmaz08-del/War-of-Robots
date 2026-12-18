@@ -283,7 +283,10 @@ namespace RobotArena
             touchControls = root.gameObject;
             UiKit.OwnCanvas(root, true);
             // One clear layer takes every touch; TouchControls sorts out stick, aim and buttons.
-            UiKit.Image(root, null, new Color(0f, 0f, 0f, 0f), ShowTouch);
+            // It reaches past the safe area, so a thumb in the notch strip still moves or aims.
+            var catcher = UiKit.Fill("Catch", root);
+            UiKit.Stretch(catcher, -400f);
+            UiKit.Image(catcher, null, new Color(0f, 0f, 0f, 0f), ShowTouch);
             touch = touchControls.AddComponent<TouchControls>();
             touch.Setup(root);
             touch.enabled = ShowTouch;

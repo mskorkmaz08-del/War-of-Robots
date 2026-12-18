@@ -165,7 +165,12 @@ namespace RobotArena
         {
             Ray ray = aimCamera.AimRay;
             Damageable under = null;
-            if (Gunnery.Cast(ray.origin, ray.direction, 1500f, self != null ? self.Body : null, out RaycastHit hit))
+            // The camera sits a robot-length behind: a lamp post or tree between it and the robot
+            // must not become the aim point (the guns would swing round backwards). Start the
+            // cast level with the robot (a little short of it).
+            float skip = 0f;
+            if (self != null) skip = Mathf.Max(0f, Vector3.Dot(self.Center - ray.origin, ray.direction) - 4f);
+            if (Gunnery.Cast(ray.origin + ray.direction * skip, ray.direction, 1500f - skip, self != null ? self.Body : null, out RaycastHit hit))
             {
                 AimPoint = hit.point;
                 under = hit.collider.GetComponentInParent<Damageable>();

@@ -57,7 +57,11 @@ namespace RobotArena
         public static Vector3 Scatter(Vector3 dir, float radiusDegrees)
         {
             if (radiusDegrees <= 0f) return dir;
-            float r = radiusDegrees * Mathf.Min(1f, Mathf.Abs(Gauss()) * 0.5f);
+            // A truncated normal: draws past the edge are drawn again (clamping them would
+            // pile about 5% of all shots exactly on the rim of the circle).
+            float g = Mathf.Abs(Gauss());
+            for (int i = 0; i < 4 && g > 2f; i++) g = Mathf.Abs(Gauss());
+            float r = radiusDegrees * Mathf.Min(1f, g * 0.5f);
             float a = Random.value * Mathf.PI * 2f;
             Vector3 side = Vector3.Cross(dir, Vector3.up);
             if (side.sqrMagnitude < 0.001f) side = Vector3.right;
@@ -85,13 +89,16 @@ namespace RobotArena
         public static bool Cast(Vector3 from, Vector3 dir, float distance, Rigidbody ignore, out RaycastHit best)
         {
             best = default;
-            int n = Physics.RaycastNonAlloc(from, dir, Hits, distance, ShotMask, QueryTriggerInteraction.Ignore);
+            // Triggers are tested so shots can strike walkers' legs (trigger capsules on their
+            // own layer, see LegHitboxes); any other trigger is looked through as before.
+            int n = Physics.RaycastNonAlloc(from, dir, Hits, distance, ShotMask, QueryTriggerInteraction.Collide);
             float bestDist = float.MaxValue;
             bool found = false;
             for (int i = 0; i < n; i++)
             {
                 var h = Hits[i];
                 if (ignore != null && h.rigidbody == ignore) continue;
+                if (h.collider.isTrigger && h.collider.gameObject.layer != LegHitboxes.Layer) continue;
                 if (h.distance < bestDist) { bestDist = h.distance; best = h; found = true; }
             }
             return found;
@@ -127,7 +134,7 @@ namespace RobotArena
         // Armour
         // =====================================================================
 
-        public enum Face { None, Front, Side, Rear, Top, Bottom, Part }
+        public enum Face { None, Front, Side, Rear, Top, Bottom, Part, Leg }
         public enum Kind { Kinetic, Energy }
 
         public struct Result
@@ -137,6 +144,9 @@ namespace RobotArena
             public bool ricochet;
             public float angle;     // degrees from square-on
         }
+
+        /// <summary>Share of the damage a hit on a walker's thigh or shin does.</summary>
+        public const float LegMult = 0.6f;
 
         /// <summary>Glancing hits steeper than this bounce off.</summary>
         public const float RicochetAngle = 70f;
@@ -152,12 +162,24 @@ namespace RobotArena
             var r = new Result { face = Face.Part, mult = 1f };
             if (d == null) return r;
             r.angle = Vector3.Angle(-dir, normal);
+            if (col != null && col.gameObject.layer == LegHitboxes.Layer)
+            {
+                // Thigh or shin: heavy structure, not the hull. It takes a reduced share and,
+                // being round, never deflects a shell.
+                r.face = Face.Leg;
+                r.mult = LegMult;
+                return r;
+            }
             if (col == null || col.transform != d.transform)
             {
                 // A shield or another separate part: it takes the hit as it is.
                 return r;
             }
-            Vector3 n = d.transform.InverseTransformDirection(normal);
+            // A walker's upper body turns on its hips: shots on the torso box count against the
+            // way the torso faces (its chest is its front even while it walks backwards).
+            Transform frame = d.transform;
+            if (col == d.TorsoBox && d.Turret != null && d.Turret.yawPivot != null) frame = d.Turret.yawPivot;
+            Vector3 n = frame.InverseTransformDirection(normal);
             if (n.z > 0.6f) { r.face = Face.Front; r.mult = 0.75f; }
             else if (n.z < -0.6f) { r.face = Face.Rear; r.mult = 1.5f; }
             else if (n.y > 0.6f) { r.face = Face.Top; r.mult = 1.35f; }
@@ -178,8 +200,9 @@ namespace RobotArena
             if (target == null || target.IsDead) return r;
             if (owner != null && target.team == owner.team && target != owner) return r;
             float dealt = damage * r.mult;
-            if (dealt > 0f) target.TakeDamage(dealt, hit.point, owner);
-            Report(owner, target, dealt, r, big);
+            // Report what really came off (after spawn shield, fortress, shields, overdrive).
+            float applied = dealt > 0f ? target.TakeDamage(dealt, hit.point, owner) : 0f;
+            Report(owner, target, applied, r, big);
             return r;
         }
 
@@ -209,6 +232,7 @@ namespace RobotArena
                 case Face.Rear: return "REAR ARMOUR";
                 case Face.Top: return "ROOF ARMOUR";
                 case Face.Bottom: return "BELLY ARMOUR";
+                case Face.Leg: return "LEG";
                 default: return "HIT";
             }
         }

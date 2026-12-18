@@ -452,6 +452,7 @@ namespace RobotArena
             d.Died += OnRobotDied;
             Shield(d);
             types[d] = type;
+            if (team != 0) WatchForAssist(d);
             BattleStats.Register(d, info.name, false);
             (team == 0 ? Allies : Enemies).Add(d);
             net.Register(d, NetMatch.AiOwner, type, team == 0 ? 1 : livery.Equals(Livery.Enemy2) ? 3 : 2, loadout.Pack());
@@ -468,6 +469,60 @@ namespace RobotArena
 
         /// <summary>Kills by the player's own robot this match (for credits).</summary>
         public int PlayerKills { get; private set; }
+        /// <summary>Enemy robots the player damaged that someone else finished.</summary>
+        public int PlayerAssists { get; private set; }
+        /// <summary>Capture points taken with the player inside the ring.</summary>
+        public int PlayerCaptures { get; private set; }
+        /// <summary>Mission objectives (tanks, cores) the player did at least a quarter of the damage to.</summary>
+        public int PlayerObjectives { get; private set; }
+        /// <summary>One line for the results screen: how the credits were made up.</summary>
+        public string EarnedLine { get; private set; } = "";
+
+        // Pay for play, not only last hits. "?pay=old" restores kills + result only.
+        static readonly bool OldPay = PerfStats.Param("pay") == "old";
+        public const float PayPerDamage = 0.08f;
+        public const int PayPerKill = 100, PayPerAssist = 40, PayPerCapture = 25, PayPerObjective = 150;
+        static int KillPay => OldPay ? Upgrades.PerKill : PayPerKill;
+
+        readonly HashSet<Damageable> hitByPlayer = new HashSet<Damageable>();
+        readonly Dictionary<Damageable, float> objectiveShare = new Dictionary<Damageable, float>();
+
+        /// <summary>Remembers enemy robots the player has hit, for assists.</summary>
+        void WatchForAssist(Damageable d)
+        {
+            d.Damaged += (amt, at) => { if (Player != null && d.LastAttacker == Player) hitByPlayer.Add(d); };
+        }
+
+        /// <summary>A mission building: destroying it pays when the player did at least 25% of its damage.</summary>
+        public void WatchObjective(Damageable d)
+        {
+            if (d == null) return;
+            d.Damaged += (amt, at) =>
+            {
+                if (Player == null || d.LastAttacker != Player) return;
+                objectiveShare.TryGetValue(d, out float f);
+                objectiveShare[d] = f + amt;
+            };
+            d.Died += _ =>
+            {
+                if (Current != State.Fighting) return;
+                objectiveShare.TryGetValue(d, out float f);
+                if (f >= d.maxHealth * 0.25f)
+                {
+                    PlayerObjectives++;
+                    if (!OldPay) ShowAnnouncement("+" + PayPerObjective + " CREDITS", UiKit.Yellow);
+                }
+            };
+        }
+
+        /// <summary>A capture point changed hands: pays the player when they were in it.</summary>
+        public void CreditCapture(CaptureZone z, int team)
+        {
+            if (z == null || team != 0 || Player == null || Player.IsDead || Current != State.Fighting) return;
+            Vector3 off = Player.transform.position - z.transform.position;
+            off.y = 0f;
+            if (off.magnitude <= z.radius + 4f) PlayerCaptures++;
+        }
         /// <summary>Credits paid out at the end of the last match.</summary>
         public int LastEarned { get; private set; }
 
@@ -570,8 +625,10 @@ namespace RobotArena
             if (d.team != 0 && Player != null && d.LastAttacker == Player)
             {
                 PlayerKills++;
-                ShowAnnouncement("+" + Upgrades.PerKill + " CREDITS", UiKit.Yellow);
+                ShowAnnouncement("+" + KillPay + " CREDITS", UiKit.Yellow);
             }
+            else if (d.team != 0 && hitByPlayer.Contains(d)) PlayerAssists++;
+            hitByPlayer.Remove(d);
             Rules?.RobotDied(d);
             // Old enemy wrecks are cleared away so long fights don't fill up with scrap.
             if (d.team == 1) StartCoroutine(ClearWreck(d, 25f));
@@ -588,7 +645,27 @@ namespace RobotArena
         {
             if (Current != State.Fighting) return;
             Current = won ? State.Won : State.Lost;
-            LastEarned = PlayerKills * Upgrades.PerKill + (won ? Upgrades.PerWin : Upgrades.PerLoss);
+            int result = won ? Upgrades.PerWin : Upgrades.PerLoss;
+            if (OldPay)
+            {
+                LastEarned = PlayerKills * Upgrades.PerKill + result;
+                EarnedLine = (won ? "VICTORY " : "BATTLE ") + result + "   ·   KILLS " + PlayerKills + " × " + Upgrades.PerKill;
+            }
+            else
+            {
+                var row = BattleStats.Rows.Find(r => r.player);
+                int dmg = Mathf.RoundToInt((row != null ? row.damage : 0f) * PayPerDamage);
+                int kills = PlayerKills * PayPerKill, assists = PlayerAssists * PayPerAssist;
+                int caps = PlayerCaptures * PayPerCapture, objs = PlayerObjectives * PayPerObjective;
+                LastEarned = result + dmg + kills + assists + caps + objs;
+                var sb = new System.Text.StringBuilder();
+                sb.Append(won ? "WIN " : "BATTLE ").Append(result);
+                sb.Append("   ·   DMG ").Append(dmg);
+                if (kills > 0) sb.Append("   ·   KILLS ").Append(kills);
+                if (assists > 0) sb.Append("   ·   ASSISTS ").Append(assists);
+                if (caps + objs > 0) sb.Append("   ·   OBJ ").Append(caps + objs);
+                EarnedLine = sb.ToString();
+            }
             Upgrades.Credits += LastEarned;
             net.End(won, title, (string.IsNullOrEmpty(sub) ? "" : sub + "\n") + "+" + LastEarned + " CREDITS  (" + PlayerKills + " KILLS)");
             StartCoroutine(ShowEndAfter(won ? 2.2f : 2.5f, won, title, sub));

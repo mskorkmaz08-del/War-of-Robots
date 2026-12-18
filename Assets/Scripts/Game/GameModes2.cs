@@ -130,6 +130,7 @@ namespace RobotArena
             for (int i = 0; i < L.zones.Length && i < 3; i++)
             {
                 var z = CaptureZone.Create(L.zones[i], L.zoneRadius, letters[i]);
+                z.Captured += M.CreditCapture;
                 z.Captured += (zone, team) => M.Announce((team == 0 ? "POINT " : "ENEMY TOOK ") + zone.label, team == 0 ? UiKit.Cyan : UiKit.Red);
                 zones.Add(z);
                 var mk = new WorldMarker { label = letters[i], position = z.transform.position, height = 16f };
@@ -283,6 +284,7 @@ namespace RobotArena
             Vector3 p = NavGrid.OpenSpot(sites[site % sites.Count], 2);
             hill = CaptureZone.Create(p, L.zoneRadius * 1.15f, "HILL");
             hill.captureTime = 4f;
+            hill.Captured += M.CreditCapture;
             hill.Captured += (z, team) => M.Announce(team == 0 ? "HILL TAKEN" : "ENEMY HOLDS THE HILL", team == 0 ? UiKit.Cyan : UiKit.Red);
             if (marker == null)
             {
@@ -396,6 +398,7 @@ namespace RobotArena
                     Vector3 p = NavGrid.OpenSpot(want, 2);
                     var core = Structures.PowerCore(p, team, Quaternion.LookRotation(fwd).eulerAngles.y);
                     (team == 0 ? ourCores : theirCores).Add(core);
+                    if (team == 1) M.WatchObjective(core);
                     int t = team;
                     core.Died += _ => CoreDestroyed(t);
                     core.Damaged += (amt, at) => CoreHit(core);

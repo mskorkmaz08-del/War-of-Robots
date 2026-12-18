@@ -359,8 +359,7 @@ namespace RobotArena
             endTileNote[2].text = "";
 
             endEarned.text = "+ " + Thousands(match.LastEarned) + " CREDITS";
-            endEarnedLine.text = (won ? "VICTORY " + Upgrades.PerWin : "BATTLE " + Upgrades.PerLoss) + "   ·   KILLS " + match.PlayerKills + " × " + Upgrades.PerKill
-                + "   ·   BALANCE " + Thousands(Upgrades.Credits);
+            endEarnedLine.text = match.EarnedLine + "   ·   BALANCE " + Thousands(Upgrades.Credits);
 
             endNext = nextMission;
             endAgainText.text = nextMission ? "NEXT MISSION" : "BATTLE AGAIN";

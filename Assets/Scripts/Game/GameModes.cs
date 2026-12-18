@@ -380,6 +380,7 @@ namespace RobotArena
                     {
                         var dep = Structures.FuelDepot(L.depots[i], i * 35f - 35f);
                         depots.Add(dep);
+                        M.WatchObjective(dep);
                         // Depots aren't robots, so listen for their destruction directly.
                         dep.Died += DepotDestroyed;
                         var depRef = dep;
@@ -403,6 +404,7 @@ namespace RobotArena
                     {
                         var core = Structures.PowerCore(NavGrid.OpenSpot(eb + fwd * 110f + side * s * 85f, 2), 1, Quaternion.LookRotation(fwd).eulerAngles.y);
                         cores.Add(core);
+                        M.WatchObjective(core);
                         var coreRef = core;
                         core.Died += _ => CoreDestroyed();
                         core.Damaged += (amt, at) => AlertGuards(coreRef);
@@ -418,6 +420,7 @@ namespace RobotArena
                 case MissionGoal.HoldUplink:
                     uplink = CaptureZone.Create(L.zones[1], 22f, "UPLINK");
                     uplink.captureTime = 6f;
+                    uplink.Captured += M.CreditCapture;
                     uplinkMarker = new WorldMarker { label = "UPLINK", position = uplink.transform.position, height = 18f };
                     Markers.Add(uplinkMarker);
                     break;

@@ -31,6 +31,7 @@ namespace RobotArena
             { "low_hp", new[] { "Your armour is failing. Get to cover." } },
             { "point_ours", new[] { "Point is ours. Hold it." } },
             { "point_lost", new[] { "We lost a point. Take it back." } },
+            { "point_taken", new[] { "Enemy has taken a point. Push them off it." } },
             { "hill_move", new[] { "The hill is moving. Reposition now." } },
             { "core_lost", new[] { "We lost a core. Protect the other one." } },
             { "core_hit", new[] { "Their core is down. Keep pushing." } },
@@ -129,7 +130,8 @@ namespace RobotArena
         {
             Clear();
             if (Off) return;
-            var rt = UiKit.Rect("Radio", fightPanel, new Vector2(0f, 1f), new Vector2(37f + 230f, -376f), new Vector2(460f, 52f));
+            var rt = UiKit.Rect("Radio", fightPanel, new Vector2(0f, 1f), new Vector2(37f + 230f, -390f), new Vector2(460f, 52f));
+            // The objective plate (Hud2) spans y -275..-359; this line (-364..-416) sits clear below it.
             var t = UiKit.Body(rt, "", 21, UiKit.TextDim, TextAnchor.UpperLeft);
             t.supportRichText = true;
             t.horizontalOverflow = HorizontalWrapMode.Wrap;

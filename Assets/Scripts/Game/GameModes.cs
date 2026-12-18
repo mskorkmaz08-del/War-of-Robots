@@ -174,13 +174,14 @@ namespace RobotArena
         /// </summary>
         protected Vector3 Ambush(Vector3 focus, int team = 1, float rMin = 230f, float rMax = 330f)
         {
-            if (PerfStats.Param("ambush") == "0") return SafeSpawn(team);
+            if (!AmbushOn) return SafeSpawn(team);
             Vector3 eye = MatchManager.OnGround(new Vector3(focus.x, 0f, focus.z)) + Vector3.up * 12f;
             Vector3 home = L.Base(team) - focus;
             home.y = 0f;
             float a0 = Random.value * 360f;
             Vector3 fallback = Vector3.zero;
             bool haveFallback = false;
+            int routeChecks = 0;
             for (int k = 0; k < 16; k++)
             {
                 float a = (a0 + k * 22.5f) * Mathf.Deg2Rad;
@@ -195,11 +196,20 @@ namespace RobotArena
                 Vector3 dir = ce - eye;
                 if (!Blocked(eye, dir)) continue;
                 bool enemySide = Vector3.Dot(c - focus, home) > 0f;
+                if (!enemySide && haveFallback) continue;
+                // Reachable: an isolated shelf (mine bench, roof, dam) would leave the robot
+                // stranded and a Survival wave could never end. A few A* searches at most.
+                if (routeChecks >= 6) break;
+                routeChecks++;
+                if (!NavGrid.Route(c, focus, 2, ambushRoute)) continue;
                 if (enemySide) return c;
-                if (!haveFallback) { fallback = c; haveFallback = true; }
+                fallback = c; haveFallback = true;
             }
             return haveFallback ? fallback : SafeSpawn(team);
         }
+
+        static readonly bool AmbushOn = PerfStats.Param("ambush") != "0";
+        static readonly List<Vector3> ambushRoute = new List<Vector3>();
 
         static readonly RaycastHit[] losHits = new RaycastHit[8];
 
@@ -263,10 +273,13 @@ namespace RobotArena
         const float StallAfter = 40f;
         float stallTimer, lastDamageSum;
         readonly HashSet<Damageable> revealed = new HashSet<Damageable>();
+        static readonly bool StallOn = PerfStats.Param("stall") != "0";
+        static readonly System.Predicate<WorldMarker> DeadEnemyMarker =
+            mk => mk.label == "ENEMY" && !ReferenceEquals(mk.target, null) && (mk.target == null || mk.target.IsDead);
 
         protected void TickStall(float dt)
         {
-            if (PerfStats.Param("stall") == "0") return;
+            if (!StallOn) return;
             float sum = 0f;
             foreach (var r in BattleStats.Rows) sum += r.damage;
             if (sum > lastDamageSum + 1f) { lastDamageSum = sum; stallTimer = 0f; return; }
@@ -274,11 +287,12 @@ namespace RobotArena
             // Before the first shot, allow for the walk to first contact.
             if (stallTimer < (lastDamageSum <= 0f ? StallAfter * 2.25f : StallAfter)) return;
             stallTimer = 0f;
-            bool any = false;
+            bool any = false, pruned = false;
             foreach (var e in M.Enemies)
             {
                 if (e == null || e.IsDead) continue;
                 any = true;
+                if (!pruned) { Markers.RemoveAll(DeadEnemyMarker); pruned = true; }
                 if (revealed.Add(e) && !Markers.Exists(mk => mk.target == e)) Markers.Add(new WorldMarker { label = "ENEMY", color = UiKit.Red, target = e, height = 9f });
             }
             if (!any) return;
@@ -566,7 +580,11 @@ namespace RobotArena
                 clock -= dt;
                 if (clock <= 0f)
                 {
-                    if (Strength(0) >= Strength(1)) Win(IsMission ? "MISSION COMPLETE" : "VICTORY", "Time is up. Our side has more armour left.");
+                    // Only a plain elimination is decided on armour; a commander or an ace who
+                    // is still alive at the bell means the objective was not met.
+                    if (goal == MissionGoal.KillCommander) Lose("MISSION FAILED", "Time is up. WARLORD got away.");
+                    else if (goal == MissionGoal.Duel) Lose("MISSION FAILED", "Time is up. Their ace got away.");
+                    else if (Strength(0) >= Strength(1)) Win(IsMission ? "MISSION COMPLETE" : "VICTORY", "Time is up. Our side has more armour left.");
                     else Lose(IsMission ? "MISSION FAILED" : "DEFEAT", "Time is up. They have more armour left.");
                     return;
                 }

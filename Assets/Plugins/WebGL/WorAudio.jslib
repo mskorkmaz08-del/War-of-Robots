@@ -3,6 +3,10 @@
 // apps, and Unity does not always resume it: the game would stay silent until reload.
 // Separate from WorBridge.jslib on purpose. Called once from GameAudio.Init.
 mergeInto(LibraryManager.library, {
+  // Unity's audio library (Audio.js: LibraryAudioWebGL, autoAddDeps '$WEBAudio') owns the
+  // context. Declaring the dependency keeps the symbol from being renamed or stripped in
+  // minified builds; ctx() below still checks typeof, so a missing object is a no-op.
+  WorAudioKeepAlive__deps: ['$WEBAudio'],
   WorAudioKeepAlive: function () {
     if (typeof window === 'undefined' || window.__worAudioKeepAlive) return;
     window.__worAudioKeepAlive = true;

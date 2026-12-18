@@ -102,7 +102,9 @@ namespace RobotArena
             esc = Input.GetKeyDown(KeyCode.Escape);
 #endif
             if (fightPanel.activeSelf && (esc || PadInput.PausePressed)) Pause(true);
-            else if (pausePanel.activeSelf && (esc || PadInput.PausePressed)) Pause(false);
+            // Not in the moment after an auto-pause: a browser may deliver the Esc that released
+            // the mouse a frame after pointerlockchange, and that must not resume the fight.
+            else if (pausePanel.activeSelf && (esc || PadInput.PausePressed)) { if (Time.unscaledTime - autoPausedAt > 0.3f) Pause(false); }
             else if (PadInput.BackPressed) PadBack();
             if (PadInput.AnyUsed) PadSelect();
 
@@ -124,6 +126,7 @@ namespace RobotArena
         static readonly bool AutoPauseOn = PerfStats.Param("autopause") != "0";
         float lastRealtime = -1f;
         bool wasLocked, fightWasActive;
+        float autoPausedAt = -10f, fightShownAt = -10f;
 
         /// <summary>
         /// A notification, Control Centre, a call, another app or tab, turning the phone
@@ -134,6 +137,7 @@ namespace RobotArena
         {
             if (!AutoPauseOn || match == null || NetSession.Online) return;
             if (match.Current != MatchManager.State.Fighting || !fightPanel.activeSelf) return;
+            autoPausedAt = Time.unscaledTime;
             Pause(true);
         }
 
@@ -153,7 +157,9 @@ namespace RobotArena
             // (3 s, so a shader-compile hitch never pauses; only counted while the fight was already showing.)
             float now = Time.realtimeSinceStartup;
             bool fight = fightPanel.activeSelf;
-            bool gap = fight && fightWasActive && lastRealtime >= 0f && now - lastRealtime > 3f;
+            if (fight && !fightWasActive) fightShownAt = now;
+            // Not in the first 5 s of showing the fight: first draws and shader compiles on old phones.
+            bool gap = fight && fightWasActive && lastRealtime >= 0f && now - lastRealtime > 3f && lastRealtime - fightShownAt > 5f;
             lastRealtime = now;
             fightWasActive = fight;
             // Esc releases the mouse in the browser before the game sees the key: treat that as pause.

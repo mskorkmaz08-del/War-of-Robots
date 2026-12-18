@@ -131,7 +131,7 @@ namespace RobotArena
             {
                 var z = CaptureZone.Create(L.zones[i], L.zoneRadius, letters[i]);
                 z.Captured += M.CreditCapture;
-                z.Captured += (zone, team) => Radio.Say(team == 0 ? "point_ours" : "point_lost");
+                z.Captured += (zone, team) => Radio.Say(team == 0 ? "point_ours" : zone.LastHolder == 0 ? "point_lost" : "point_taken");
                 z.Captured += (zone, team) => M.Announce((team == 0 ? "POINT " : "ENEMY TOOK ") + zone.label, team == 0 ? UiKit.Cyan : UiKit.Red);
                 zones.Add(z);
                 var mk = new WorldMarker { label = letters[i], position = z.transform.position, height = 16f };
@@ -545,6 +545,8 @@ namespace RobotArena
         // Stall check: the walker must close on its waypoint by 10 m every 25 s of moving.
         float legBest = float.MaxValue, legTimer;
         int legWp = -1;
+        bool lastLegRerouted;
+        readonly List<Vector3> lastLeg = new List<Vector3>();
 
         public override bool IsMission => missionIndex >= 0;
         public override string ModeName => IsMission ? MatchSetup.Missions[missionIndex].name : "ESCORT";
@@ -576,6 +578,14 @@ namespace RobotArena
                 from = waypoints[i];
                 i++;
             }
+            // The extraction point itself must be reachable too; when it isn't, end at the
+            // nearest point the walker can get to (the end of the best partial route).
+            if (!NavGrid.Route(from, extraction, 3, route) && route.Count > 0)
+            {
+                extraction = NavGrid.OpenSpot(route[route.Count - 1], 3);
+                waypoints[waypoints.Count - 1] = extraction;
+            }
+            yield return null;
 
             yield return SpawnPlayerAndAllies(2, true);
             vip = M.SpawnRobot(RobotType.Mammoth, 0, NavGrid.OpenSpot(start, 3), "ATLAS PRIME");
@@ -627,14 +637,31 @@ namespace RobotArena
             if (!go && moving > 0f) Radio.Say("vip_wait");
             moving = go ? 1f : 0f;
             if (wp < waypoints.Count && Vector3.Distance(Flat(vip.transform.position), Flat(waypoints[wp])) < 30f) wp++;
-            // A waypoint it can't close on is skipped rather than stalling the match.
-            if (wp < waypoints.Count - 1)
+            // A waypoint it can't close on is skipped rather than stalling the match. The last
+            // one (extraction) is never skipped: a walker wedged near it counts as out, one
+            // wedged further away is re-routed to the nearest reachable spot once, and after
+            // 60 s stalled while escorted the run counts as done rather than soft-locking.
+            if (wp < waypoints.Count)
             {
                 float dist = Vector3.Distance(Flat(vip.transform.position), Flat(waypoints[wp]));
                 if (legWp != wp) { legWp = wp; legBest = dist; legTimer = 0f; }
                 if (dist < legBest - 10f) { legBest = dist; legTimer = 0f; }
                 else if (go) legTimer += dt;
-                if (legTimer > 25f) wp++;
+                if (wp < waypoints.Count - 1)
+                {
+                    if (legTimer > 25f) wp++;
+                }
+                else if (legTimer > 25f && (dist < 120f || legTimer > 60f))
+                {
+                    Win(IsMission ? "MISSION COMPLETE" : "VICTORY", "ATLAS PRIME is out. The field staff made it.");
+                    return;
+                }
+                else if (legTimer > 25f && !lastLegRerouted)
+                {
+                    lastLegRerouted = true;
+                    if (!NavGrid.Route(vip.transform.position, waypoints[wp], 3, lastLeg) && lastLeg.Count > 0)
+                        waypoints[wp] = NavGrid.OpenSpot(lastLeg[lastLeg.Count - 1], 3);
+                }
             }
             if (wp >= waypoints.Count || Vector3.Distance(Flat(vip.transform.position), Flat(extraction)) < 40f)
             {

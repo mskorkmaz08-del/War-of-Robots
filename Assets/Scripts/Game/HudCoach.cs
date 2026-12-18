@@ -29,6 +29,7 @@ namespace RobotArena
         readonly Text[] coachLabels = new Text[2];
         readonly CanvasGroup[] coachGroups = new CanvasGroup[2];
         readonly int[] coachShown = new int[2];
+        readonly int[] coachWant = new int[2];
 
         void BuildCoach()
         {
@@ -76,6 +77,8 @@ namespace RobotArena
         {
             if (coachPlates[0] == null) return;
             bool on = ShowTouch && touch != null && touch.isActiveAndEnabled && p != null && !p.IsDead && CoachDone != CoachAll;
+            // Nothing to learn or fade out (desktop, or every hint learned): skip the frame.
+            if (!on && !coachPlates[0].gameObject.activeSelf && !coachPlates[1].gameObject.activeSelf) return;
             float dt = Time.unscaledDeltaTime;
 
             if (on)
@@ -98,7 +101,8 @@ namespace RobotArena
 
             // The first two hints not yet learned (power only once it is ready to use).
             int n = 0;
-            int[] want = { 0, 0 };
+            var want = coachWant;
+            want[0] = want[1] = 0;
             if (on)
             {
                 foreach (int bit in CoachOrder)

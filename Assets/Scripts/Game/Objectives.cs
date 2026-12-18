@@ -14,7 +14,11 @@ namespace RobotArena
         public float height = 8f;
         public bool visible = true;
 
-        public bool Active => visible && (target == null || !target.IsDead);
+        /// <summary>
+        /// A marker that never had a target uses its position. One whose target was destroyed
+        /// (a cleared wreck) hides for good instead of falling back to position (0,0,0).
+        /// </summary>
+        public bool Active => visible && (ReferenceEquals(target, null) || (target != null && !target.IsDead));
         public Vector3 WorldPos => (target != null ? target.Center : position) + Vector3.up * height;
     }
 
@@ -32,6 +36,8 @@ namespace RobotArena
 
         /// <summary>-1 neutral, 0 your team, 1 enemy team.</summary>
         public int Owner { get; private set; } = -1;
+        /// <summary>The team that held the point before it last went neutral (-1: never held).</summary>
+        public int LastHolder { get; private set; } = -1;
         /// <summary>-1..1; positive leans to your team.</summary>
         public float Progress { get; private set; }
         public int Count0 { get; private set; }
@@ -45,6 +51,7 @@ namespace RobotArena
 
         public void NetSet(int owner, float progress)
         {
+            if (owner != Owner && Owner >= 0) LastHolder = Owner;
             Owner = owner;
             Progress = progress;
             Refresh();
@@ -269,6 +276,7 @@ namespace RobotArena
             else if (Owner == 1 && Progress >= 0f) owner = -1;
             if (owner != Owner)
             {
+                if (Owner >= 0) LastHolder = Owner;
                 Owner = owner;
                 if (owner >= 0)
                 {

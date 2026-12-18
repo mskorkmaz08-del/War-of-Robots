@@ -62,6 +62,7 @@ namespace RobotArena
             Beam.Spawn(from, to, 0.22f, new Color(1f, 0.85f, 0.4f), 0.05f);
             Fx.MuzzleFlash(from, dir, 0.45f);
             if (IsPlayer) FollowCamera.Shake(0.03f, from, 40f);
+            ShotWeight(muzzle, 0.05f, 0.03f, 0f, 0f);
         }
     }
 
@@ -85,6 +86,7 @@ namespace RobotArena
             Fx.MuzzleFlash(muzzle.position, dir, 0.7f);
             GameAudio.Play(Sfx.MissileLaunch, muzzle.position, 0.7f, Random.Range(1.1f, 1.3f));
             if (IsPlayer) FollowCamera.Shake(0.06f, muzzle.position, 50f);
+            ShotWeight(muzzle, 0.15f, 0.05f, 0.03f, 0f);
         }
     }
 
@@ -120,6 +122,7 @@ namespace RobotArena
                 Fx.MuzzleFlash(from, v.normalized, 1.2f);
                 GameAudio.Play(Sfx.Cannon, from, 0.8f, Random.Range(1.2f, 1.35f));
                 if (IsPlayer) FollowCamera.Shake(0.12f, from, 60f);
+                ShotWeight(muzzle, 0.3f, 0f, 0.08f, 0f);
                 yield return new WaitForSeconds(0.16f);
             }
         }
@@ -161,8 +164,12 @@ namespace RobotArena
             var muzzle = muzzles.Length > 0 ? muzzles[0] : transform;
             Vector3 from = muzzle.position;
 
-            // First target: the locked one, else whatever is under the aim point.
+            // First target: the locked one, else whatever is under the aim point. The player's
+            // "locked" enemy is simply whatever is under the crosshair out to 1500 m, so it only
+            // counts inside the storm's range and with a clear line to it (no sniping through walls).
             Damageable first = turret != null ? turret.Target : null;
+            if (first != null && (first.IsDead || Vector3.Distance(from, first.Center) > range + first.size * 3f || !InSight(from, first)))
+                first = null;
             if (first == null)
             {
                 Vector3 dir = AimDirection(muzzle);
@@ -174,7 +181,8 @@ namespace RobotArena
                 else Bolt(from, from + dir * range);
             }
 
-            var hitList = new System.Collections.Generic.List<Damageable>();
+            var hitList = HitList;
+            hitList.Clear();
             Damageable current = first;
             Vector3 p = from;
             while (current != null && hitList.Count < maxTargets)
@@ -192,6 +200,18 @@ namespace RobotArena
             GameAudio.Play(Sfx.Tesla, from, 1f);
             GameAudio.Play(Sfx.Sizzle, p, 0.9f);
             FollowCamera.Shake(IsPlayer ? 0.4f : 0.15f, from, 120f);
+        }
+
+        static readonly System.Collections.Generic.List<Damageable> HitList = new System.Collections.Generic.List<Damageable>();
+
+        /// <summary>A clear line from the coil to the robot: the first thing in the way is that robot.</summary>
+        bool InSight(Vector3 from, Damageable d)
+        {
+            Vector3 to = d.Center - from;
+            float len = to.magnitude;
+            if (len < 1f) return true;
+            if (!HitScan(from, to / len, len, out RaycastHit hit)) return true;
+            return hit.collider.GetComponentInParent<Damageable>() == d;
         }
 
         Damageable NextInChain(Vector3 from, System.Collections.Generic.List<Damageable> done)
@@ -300,12 +320,26 @@ namespace RobotArena
                 if (d == null || d == owner || d.IsDead || !seen.Add(d)) continue;
                 Vector3 to = d.Center - from;
                 if (Vector3.Angle(dir, to) > coneAngle + 10f || to.magnitude > range + d.size * 3f) continue;
+                if (!FlameReaches(from, to, d)) continue;
                 d.TakeDamage(damagePerSecond * Time.deltaTime, d.Center, owner);
             }
             if (IsPlayer) FollowCamera.Shake(0.015f, from, 30f);
         }
 
         protected override void Fire() { }
+
+        // Flame doesn't go through walls: one ray per target every 0.1 s, remembered between.
+        readonly System.Collections.Generic.Dictionary<Damageable, Vector2> sight = new System.Collections.Generic.Dictionary<Damageable, Vector2>();
+
+        bool FlameReaches(Vector3 from, Vector3 to, Damageable d)
+        {
+            if (sight.TryGetValue(d, out Vector2 s) && Time.time - s.x < 0.1f) return s.y > 0f;
+            float len = to.magnitude;
+            bool clear = len < 1f || !HitScan(from, to / len, len, out RaycastHit hit) || hit.collider.GetComponentInParent<Damageable>() == d;
+            if (sight.Count > 32) sight.Clear();
+            sight[d] = new Vector2(Time.time, clear ? 1f : 0f);
+            return clear;
+        }
 
         void OnDisable()
         {

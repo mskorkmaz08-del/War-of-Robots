@@ -45,6 +45,8 @@ namespace RobotArena
                 GameAudio.Play(Sfx.Cannon, muzzle.position, 0.65f, Random.Range(1.35f, 1.5f));
                 if (IsPlayer) FollowCamera.Shake(0.07f, muzzle.position, 50f);
                 Recoil(dir, muzzle.position, 0.25f);
+                // View kick only: rocking the torso would throw rounds two and three of the burst.
+                ShotWeight(muzzle, 0.25f, 0.05f, 0.06f, 0f);
                 KickBarrel(muzzle, 0.45f);
                 yield return new WaitForSeconds(burstInterval);
             }
@@ -83,6 +85,8 @@ namespace RobotArena
         public float range = 160f;
         public float fullDamageRange = 55f;
 
+        static readonly HashSet<Damageable> HitOnce = new HashSet<Damageable>();
+
         public float IdealRange => 32f;
         public float MaxRange => 110f;
         public bool Indirect => false;
@@ -93,7 +97,8 @@ namespace RobotArena
             Vector3 aim = AimDirection(muzzle);
             Bloom();
             Vector3 from = muzzle.position;
-            var hitOnce = new HashSet<Damageable>();
+            var hitOnce = HitOnce;
+            hitOnce.Clear();
             float total = 0f;
             Damageable mainTarget = null;
             var best = new Gunnery.Result();
@@ -113,12 +118,12 @@ namespace RobotArena
                         if (!d.IsDead && (owner == null || d.team != owner.team))
                         {
                             float dealt = damage * falloff * r.mult;
-                            if (dealt > 0f) d.TakeDamage(dealt, hit.point, owner);
-                            total += dealt;
+                            // Count what really came off, for the HUD's number.
+                            if (dealt > 0f) total += d.TakeDamage(dealt, hit.point, owner);
                             if (mainTarget == null || r.mult > best.mult) { mainTarget = d; best = r; }
                         }
                         if (hitOnce.Add(d) && d.Body != null && !d.Body.isKinematic)
-                            d.Body.AddForceAtPosition(dir * 0.35f * falloff, hit.point, ForceMode.VelocityChange);
+                            d.Body.AddForceAtPosition(dir * 0.35f * falloff * Explosions.RobotPush(d.Body), hit.point, ForceMode.VelocityChange);
                     }
                     else if (hit.rigidbody != null && !hit.rigidbody.isKinematic)
                         hit.rigidbody.AddForceAtPosition(dir * Mathf.Min(3f, 600f / hit.rigidbody.mass), hit.point, ForceMode.VelocityChange);
@@ -133,7 +138,8 @@ namespace RobotArena
             GameAudio.Play(Sfx.Cannon, from, 1f, Random.Range(0.75f, 0.85f));
             FollowCamera.Shake(IsPlayer ? 0.32f : 0.1f, from, 70f);
             Recoil(aim, from, 1.1f);
-            CoroutineHost.Run(Autocannon.Kick(muzzle.parent, 0.9f));
+            ShotWeight(muzzle, 0.9f, 0.15f, 0.3f, 22f);
+            if (muzzle.parent != null) CoroutineHost.Run(Autocannon.Kick(muzzle.parent, 0.9f));
         }
     }
 
@@ -237,6 +243,7 @@ namespace RobotArena
             GameAudio.Play(Sfx.Cannon, from, 0.75f, Random.Range(1.15f, 1.25f));
             if (IsPlayer) FollowCamera.Shake(0.12f, from, 50f);
             Recoil(v.normalized, from, 0.4f);
+            ShotWeight(muzzle, 0.5f, 0.1f, 0.12f, 0f);
             drumAngle += 60f;
         }
 
@@ -299,6 +306,7 @@ namespace RobotArena
             GameAudio.Play(Sfx.Cannon, from, 1f, 0.7f);
             GameAudio.Play(Sfx.Whoosh, from, 0.8f, 0.8f);
             FollowCamera.Shake(IsPlayer ? 0.3f : 0.1f, from, 90f);
+            ShotWeight(muzzle, 0.6f, 0f, 0.15f, 0f);
         }
     }
 
@@ -380,7 +388,11 @@ namespace RobotArena
             GameAudio.Play(Sfx.Tesla, c, 1f, 0.7f);
             GameAudio.Play(Sfx.BigExplosion, c, 0.6f, 1.6f);
             FollowCamera.Shake(IsPlayer ? 0.5f : 0.2f, c, 160f);
-            foreach (var d in new List<Damageable>(Damageable.All))
+            // A copy: a robot killed by the blast leaves Damageable.All while we go through it.
+            var all = Targets;
+            all.Clear();
+            all.AddRange(Damageable.All);
+            foreach (var d in all)
             {
                 if (d == null || d.IsDead || d == owner || (owner != null && d.team == owner.team)) continue;
                 float dist = Vector3.Distance(d.Center, c);
@@ -391,6 +403,8 @@ namespace RobotArena
             }
         }
 
+        static readonly List<Damageable> Targets = new List<Damageable>();
+
         void OnDisable() { charging = false; }
     }
 
@@ -399,7 +413,6 @@ namespace RobotArena
     {
         float until;
         Color color;
-        readonly List<Weapon> jammed = new List<Weapon>();
 
         public static void Apply(Damageable d, float seconds, Color color)
         {
@@ -407,8 +420,10 @@ namespace RobotArena
             if (j == null) j = d.gameObject.AddComponent<EmpJam>();
             j.color = color;
             j.until = Mathf.Max(j.until, Time.time + seconds);
+            // Jam the triggers. Switching the weapons off (as before) reloaded every magazine
+            // when they came back on: an EMP handed its victims a free full reload.
             foreach (var w in d.GetComponents<Weapon>())
-                if (w.enabled && !j.jammed.Contains(w)) { w.enabled = false; j.jammed.Add(w); }
+                w.JammedUntil = Mathf.Max(w.JammedUntil, j.until);
         }
 
         void Update()
@@ -416,9 +431,6 @@ namespace RobotArena
             var d = GetComponent<Damageable>();
             if (Random.value < 0.25f && d != null) Fx.Sparks(d.Center + Random.insideUnitSphere * d.size * 2.5f, Random.onUnitSphere, 6, 10f, 180f);
             if (Time.time < until && (d == null || !d.IsDead)) return;
-            // Only switch back on what we switched off, and never on a wreck.
-            if (d != null && !d.IsDead) foreach (var w in jammed) if (w != null) w.enabled = true;
-            jammed.Clear();
             Destroy(this);
         }
     }
@@ -498,6 +510,7 @@ namespace RobotArena
                 m.speed = 85f;
                 m.turnRate = 95f;
                 m.launchTime = 0.85f;
+                m.armourHit = true; // the dive onto the thin roof counts: armour decides the damage
                 if (target == null) m.aimPoint = aim;
                 m.transform.localScale = Vector3.one * 1.7f;
                 Fx.MuzzleFlash(cell.position, Vector3.up, 1.6f);

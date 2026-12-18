@@ -214,10 +214,22 @@ namespace RobotArena
             Vector3 dir = muzzle.forward;
             if (turret != null)
             {
-                Vector3 p = turret.GunOrigin + turret.GunForward * turret.GunRange;
+                Vector3 origin = turret.GunOrigin;
+                Vector3 gunFwd = turret.GunForward;
+                if (!Gun.gravity && turret.compensateGravity)
+                {
+                    // The arms are raised for the main gun's dropping shells; a straight-shooting
+                    // gun on the same arms (a railgun special on a grenade robot) would sail over
+                    // the crosshair. Take that elevation back out: the same lag and swing as the
+                    // arms, minus the lift.
+                    Vector3 toGun = turret.GunAimPoint - origin, toAim = turret.AimPoint - origin;
+                    if (toGun.sqrMagnitude > 1f && toAim.sqrMagnitude > 1f)
+                        gunFwd = Quaternion.FromToRotation(toGun, toAim) * gunFwd;
+                }
+                Vector3 p = origin + gunFwd * turret.GunRange;
                 Vector3 to = p - muzzle.position;
                 // A muzzle right at (or past) the convergence point just fires along the guns.
-                dir = to.sqrMagnitude > 4f && Vector3.Dot(to, turret.GunForward) > 0f ? to.normalized : turret.GunForward;
+                dir = to.sqrMagnitude > 4f && Vector3.Dot(to, gunFwd) > 0f ? to.normalized : gunFwd;
             }
             if (!Gun.None) dir = Gunnery.Scatter(dir, Dispersion);
             if (spread > 0f)
@@ -229,7 +241,29 @@ namespace RobotArena
         {
             if (body == null) return;
             // A giant absorbs its own recoil: a small push through the centre of mass, no rocking.
-            body.AddForce(-dir * speedChange * 0.15f, ForceMode.VelocityChange);
+            // Lighter machines feel it more (a 50 t Titan as before).
+            body.AddForce(-dir * speedChange * 0.15f * Explosions.RobotPush(body), ForceMode.VelocityChange);
+        }
+
+        /// <summary>
+        /// The weight of a shot. The player's view kicks (up degrees, sideways degrees, metres
+        /// back; visual only, the aim ignores it) and the upper body rocks back on its waist
+        /// (<paramref name="torso"/> = degrees per second of pitch climb; every robot, so you
+        /// see enemies' big guns buck too). Off with ?kick=0.
+        /// </summary>
+        protected void ShotWeight(Transform muzzle, float up, float sideways, float back, float torso)
+        {
+            if (!FollowCamera.ShotWeight) return;
+            float side = 0f;
+            if (turret != null && turret.yawPivot != null && muzzle != null)
+                side = Mathf.Sign(Vector3.Dot(muzzle.position - turret.yawPivot.position, turret.yawPivot.right));
+            if (IsPlayer) FollowCamera.Kick(up, sideways * side, back);
+            if (torso > 0f && turret != null)
+            {
+                float m = body != null ? Mathf.Clamp(Mathf.Sqrt(30000f / Mathf.Max(5000f, body.mass)), 0.5f, 1.3f) : 1f;
+                // Pitch back, and a gun on one arm twists and rolls the torso toward that side.
+                turret.Flinch(new Vector3(-torso, side * torso * 0.18f, side * torso * 0.11f) * m);
+            }
         }
 
         /// <summary>Raycast that skips the owner's own colliders.</summary>

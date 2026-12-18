@@ -28,13 +28,17 @@ namespace RobotArena
                 case WeaponId.Gatling: return new Stats { damage = 15f, cooldown = 0.07f };
                 case WeaponId.RocketPods: return new Stats { damage = 72f, cooldown = 0.28f };
                 case WeaponId.Flamethrower: return new Stats { damage = 240f, cooldown = 0.1f };
-                case WeaponId.RailRifle: return new Stats { damage = 300f, cooldown = 2.2f };
+                // 360: it pays for its hit with a 0.7 s charge and a wide-open circle after each shot
+                // (at 300 it did less per second than the cannon it is meant to out-hit).
+                case WeaponId.RailRifle: return new Stats { damage = 360f, cooldown = 2.2f };
                 case WeaponId.MissileSwarm: return new Stats { damage = 45f, cooldown = 8f, count = 10 };
                 case WeaponId.PlasmaRailgun: return new Stats { damage = 420f, cooldown = 7f };
                 case WeaponId.MortarBarrage: return new Stats { damage = 80f, cooldown = 8f, count = 6 };
                 case WeaponId.Autocannon: return new Stats { damage = 70f, cooldown = 0.75f, count = 3 };
                 case WeaponId.ScatterCannon: return new Stats { damage = 29f, cooldown = 1.15f, count = 9 };
-                case WeaponId.IonBeam: return new Stats { damage = 150f, cooldown = 0.1f };
+                // Per second at the start of its heat ramp (x0.7 -> x1.5 over two seconds on one
+                // target): about 155 over a five-second hold. At 150 it out-damaged every gun.
+                case WeaponId.IonBeam: return new Stats { damage = 115f, cooldown = 0.1f };
                 case WeaponId.GrenadeLauncher: return new Stats { damage = 165f, cooldown = 0.6f };
                 case WeaponId.ClusterBomb: return new Stats { damage = 55f, cooldown = 9f, count = 12 };
                 case WeaponId.EmpBlast: return new Stats { damage = 140f, cooldown = 12f };
@@ -61,7 +65,7 @@ namespace RobotArena
             switch (id)
             {
                 case WeaponId.Flamethrower: return s.damage * Magazines.Sustain(id, 0.1f);
-                case WeaponId.IonBeam: return s.damage;
+                case WeaponId.IonBeam: return s.damage * 1.3f; // average of the heat ramp over a few seconds on target
                 case WeaponId.Autocannon: return s.damage * s.count / (s.cooldown + 0.18f) * Magazines.Sustain(id, s.cooldown + 0.18f);
                 case WeaponId.ScatterCannon: return s.damage * s.count / s.cooldown * Magazines.Sustain(id, s.cooldown);
                 case WeaponId.ClusterBomb:

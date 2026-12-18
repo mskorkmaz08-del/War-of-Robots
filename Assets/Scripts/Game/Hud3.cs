@@ -79,6 +79,7 @@ namespace RobotArena
         {
             if (subscribed != null) subscribed.Changed -= OnNetChanged;
             GameSettings.Changed -= ApplyControlSettings;
+            if (damageBound != null) damageBound.Damaged -= OnPlayerDamaged;
         }
 
         void OnNetChanged()

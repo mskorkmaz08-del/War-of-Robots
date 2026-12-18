@@ -338,6 +338,10 @@ namespace RobotArena
             endTitle.color = won ? UiKit.TextBright : UiKit.Red;
             endTitle.fontSize = title.Length > 9 ? 130 : 200;
             endSub.text = sub;
+            // Who finished you and from where: teaches armour angling without a tutorial.
+            var mePlayer = match.Player;
+            if (!won && mePlayer != null && mePlayer.IsDead && mePlayer.LastAttacker != null && mePlayer.LastAttacker != mePlayer)
+                endSub.text = sub + "\nDestroyed by " + mePlayer.LastAttacker.displayName + (lastHitSide != null ? ", hit in the " + lastHitSide.ToLowerInvariant() + "." : ".");
 
             // Rows: the player's side on top, the other side below, most damage first.
             var mine = new List<BattleStats.Row>();

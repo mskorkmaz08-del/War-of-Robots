@@ -65,10 +65,13 @@ namespace RobotArena
         static bool hitHooked;
 
         // Kill feed
-        const int FeedRows = 3;
+        const int FeedRows = 4;
         readonly Text[] feedText = new Text[FeedRows];
         readonly GameObject[] feedRow = new GameObject[FeedRows];
         readonly float[] feedTime = new float[FeedRows];
+        /// <summary>Left edge of a row: orange for your kills, red when you went down.</summary>
+        readonly Image[] feedEdge = new Image[FeedRows];
+        readonly Color[] feedEdgeColor = new Color[FeedRows];
         readonly HashSet<Damageable> feedDead = new HashSet<Damageable>();
 
         static readonly Color Bone = new Color(0.949f, 0.937f, 0.902f);
@@ -80,6 +83,102 @@ namespace RobotArena
         static readonly string[] ArmourWords = { "", "WEAK ARMOUR", "WILL PENETRATE", "THICK ARMOUR", "WILL RICOCHET" };
 
         static Color A(Color c, float a) => new Color(c.r, c.g, c.b, a);
+
+        // Damage direction: red arcs round the sight pointing at whoever hit you.
+        const int ArcCount = 4;
+        const float ArcLife = 1.2f;
+        readonly Image[] arcImg = new Image[ArcCount];
+        readonly Damageable[] arcFrom = new Damageable[ArcCount];
+        readonly Vector3[] arcPoint = new Vector3[ArcCount];
+        readonly float[] arcStart = new float[ArcCount];
+        readonly float[] arcAlpha = new float[ArcCount];
+        Damageable damageBound;
+        /// <summary>"?dmgdir=0": the old full-screen red flash instead of the arcs.</summary>
+        static readonly bool DamageArcs = PerfStats.Param("dmgdir") != "0";
+        /// <summary>Hull side of the last hit you took ("FRONT", "REAR"...), for the results screen.</summary>
+        string lastHitSide;
+
+        void BuildDamageArcs()
+        {
+            var root = UiKit.Rect("DamageArcs", fightPanel.transform, new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(640f, 640f));
+            UiKit.OwnCanvas(root);
+            for (int i = 0; i < ArcCount; i++)
+            {
+                var a = UiKit.Fill("Arc", root);
+                arcImg[i] = UiKit.Image(a, UiKit.Arc, A(UiKit.Red, 0f));
+                a.gameObject.SetActive(false);
+            }
+        }
+
+        void BindDamage(Damageable p)
+        {
+            if (damageBound == p) return;
+            if (damageBound != null) damageBound.Damaged -= OnPlayerDamaged;
+            damageBound = p;
+            if (p != null) p.Damaged += OnPlayerDamaged;
+            for (int i = 0; i < ArcCount; i++) if (arcImg[i] != null) arcImg[i].gameObject.SetActive(false);
+            lastHitSide = null;
+        }
+
+        void OnPlayerDamaged(float amount, Vector3 point)
+        {
+            var p = damageBound;
+            if (p == null || arcImg[0] == null) return;
+            var from = p.LastAttacker != null && p.LastAttacker != p ? p.LastAttacker : null;
+            Vector3 src = from != null ? from.Center : point;
+            Vector3 flat = src - p.Center;
+            flat.y = 0f;
+            if (flat.sqrMagnitude < 0.25f) return; // no direction known (e.g. online client)
+            float side = Vector3.SignedAngle(p.transform.forward, flat, Vector3.up);
+            float abs = Mathf.Abs(side);
+            lastHitSide = abs < 45f ? "FRONT" : abs > 135f ? "REAR" : side > 0f ? "RIGHT SIDE" : "LEFT SIDE";
+            if (!DamageArcs) return;
+            // Same attacker: refresh its arc; otherwise take the oldest.
+            int slot = -1;
+            float oldest = float.MaxValue;
+            for (int i = 0; i < ArcCount; i++)
+            {
+                bool live = arcImg[i].gameObject.activeSelf;
+                if (live && from != null && arcFrom[i] == from) { slot = i; break; }
+                float start = live ? arcStart[i] : float.MinValue;
+                if (start < oldest) { oldest = start; slot = i; }
+            }
+            float a = Mathf.Clamp(0.45f + amount / Mathf.Max(1f, p.maxHealth) * 6f, 0.45f, 0.95f);
+            if (arcImg[slot].gameObject.activeSelf && arcFrom[slot] == from && from != null)
+                a = Mathf.Max(a, CurrentArcAlpha(slot));
+            arcFrom[slot] = from;
+            arcPoint[slot] = src;
+            arcStart[slot] = Time.unscaledTime;
+            arcAlpha[slot] = a;
+            arcImg[slot].gameObject.SetActive(true);
+            AimArc(slot);
+        }
+
+        float CurrentArcAlpha(int i) => arcAlpha[i] * Mathf.Clamp01(1f - (Time.unscaledTime - arcStart[i]) / ArcLife);
+
+        /// <summary>Turns an arc towards its source as seen from the camera (it keeps pointing right while you turn).</summary>
+        void AimArc(int i)
+        {
+            var cam = Camera.main;
+            var p = damageBound;
+            if (cam == null || p == null) return;
+            Vector3 src = arcFrom[i] != null && arcFrom[i] ? arcFrom[i].Center : arcPoint[i];
+            Vector3 d = cam.transform.InverseTransformDirection(src - p.Center);
+            float ang = Mathf.Atan2(d.x, d.z) * Mathf.Rad2Deg;
+            arcImg[i].rectTransform.localRotation = Quaternion.Euler(0f, 0f, -ang);
+            arcImg[i].color = A(UiKit.Red, CurrentArcAlpha(i));
+        }
+
+        void UpdateDamageArcs()
+        {
+            for (int i = 0; i < ArcCount; i++)
+            {
+                var img = arcImg[i];
+                if (img == null || !img.gameObject.activeSelf) continue;
+                if (Time.unscaledTime - arcStart[i] >= ArcLife) { img.gameObject.SetActive(false); continue; }
+                AimArc(i);
+            }
+        }
 
         // =====================================================================
         // Build
@@ -152,6 +251,7 @@ namespace RobotArena
                 Gunnery.PlayerHit += (t, dmg, r, big) => { if (aimHud != null) aimHud.OnPlayerHit(t, dmg, r, big); };
             }
 
+            BuildDamageArcs();
             var cross = UiKit.Rect("Crosshair", fightPanel.transform, new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(80f, 80f));
             foreach (var p in new[] { new Vector2(0f, 13f), new Vector2(0f, -13f), new Vector2(13f, 0f), new Vector2(-13f, 0f) })
             {
@@ -230,13 +330,16 @@ namespace RobotArena
         /// <summary>Who went down, top right beside pause. Newest on top; lines fade after a few seconds.</summary>
         void BuildFeed()
         {
+            // 420 wide so the first row clears the score strip on a 16:9 screen.
             var root = UiKit.Rect("Feed", fightPanel.transform, new Vector2(1f, 1f), new Vector2(-135f, -26f), new Vector2(10f, 10f));
             UiKit.OwnCanvas(root);
             for (int i = 0; i < FeedRows; i++)
             {
-                var row = UiKit.Rect("Row", root, new Vector2(0.5f, 0.5f), new Vector2(-190f, -18f - i * 40f), new Vector2(380f, 34f));
+                var row = UiKit.Rect("Row", root, new Vector2(0.5f, 0.5f), new Vector2(-210f, -21f - i * 48f), new Vector2(420f, 42f));
                 UiKit.Image(row, UiKit.Chamfer, new Color(0.04f, 0.05f, 0.063f, 0.55f));
-                var t = UiKit.Label(UiKit.Rect("T", row, new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(352f, 34f)), "", 23, Bone, TextAnchor.MiddleRight, true);
+                var edge = UiKit.Rect("Edge", row, new Vector2(0f, 0.5f), new Vector2(3f, 0f), new Vector2(4f, 30f));
+                feedEdge[i] = UiKit.Image(edge, null, Clear);
+                var t = UiKit.Label(UiKit.Rect("T", row, new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(392f, 42f)), "", 26, Bone, TextAnchor.MiddleRight, true);
                 t.supportRichText = true;
                 t.horizontalOverflow = HorizontalWrapMode.Overflow;
                 feedText[i] = t;
@@ -245,31 +348,53 @@ namespace RobotArena
             }
         }
 
-        void PushFeed(string line)
+        void PushFeed(string line, Color edge)
         {
             for (int i = FeedRows - 1; i > 0; i--)
             {
                 feedText[i].text = feedText[i - 1].text;
                 feedTime[i] = feedTime[i - 1];
+                feedEdgeColor[i] = feedEdgeColor[i - 1];
+                feedEdge[i].color = feedEdgeColor[i];
                 feedRow[i].SetActive(feedRow[i - 1].activeSelf);
             }
             feedText[0].text = line;
             feedTime[0] = Time.unscaledTime;
+            feedEdgeColor[0] = edge;
+            feedEdge[0].color = edge;
             feedRow[0].SetActive(true);
         }
 
-        void NoteFallen(Damageable d, bool ally)
+        /// <summary>A name in the feed: "YOU" for the player, blue for your side, red for the other.</summary>
+        string FeedName(Damageable d)
+        {
+            string name = d == match.Player ? "YOU" : d.displayName;
+            return (d.team == 0 ? "<color=#8CCBFF>" : "<color=#FF8A7D>") + name + "</color>";
+        }
+
+        /// <summary>"KILLER › VICTIM"; your kills get an orange edge and a confirmation at the sight.</summary>
+        void NoteFallen(Damageable d)
         {
             if (d == null) return;
             if (!d.IsDead) { feedDead.Remove(d); return; }
             if (!feedDead.Add(d)) return;
-            PushFeed(ally ? "<color=#8CCBFF>" + d.displayName + "</color>  LOST" : "<color=#FF8A7D>" + d.displayName + "</color>  DESTROYED");
+            var killer = d.LastAttacker;
+            var me = match.Player;
+            Color edge = Clear;
+            if (me != null && killer == me && d != me) edge = UiKit.Accent;
+            else if (d == me) edge = UiKit.Red;
+            string line = killer != null && killer != d
+                ? FeedName(killer) + "  <color=#F2EFE6B4>›</color>  " + FeedName(d)
+                : FeedName(d) + (d.team == 0 ? "  LOST" : "  DESTROYED");
+            PushFeed(line, edge);
+            if (me != null && killer == me && d != me) ConfirmKill();
         }
 
         void UpdateFeed()
         {
-            foreach (var a in match.Allies) NoteFallen(a, true);
-            foreach (var e in match.Enemies) NoteFallen(e, false);
+            NoteFallen(match.Player);
+            foreach (var a in match.Allies) NoteFallen(a);
+            foreach (var e in match.Enemies) NoteFallen(e);
             for (int i = 0; i < FeedRows; i++)
                 if (feedRow[i].activeSelf && Time.unscaledTime - feedTime[i] > 6f) feedRow[i].SetActive(false);
         }
@@ -426,6 +551,7 @@ namespace RobotArena
             if (shieldBar != null) shieldBar.SetActive(false);
             lastHealth = -1f;
             var p = match.Player;
+            BindDamage(p);
             if (p == null) return;
             playerLoco = p.GetComponent<Locomotion>();
             playerPower = p.GetComponent<Superpower>();
@@ -494,12 +620,15 @@ namespace RobotArena
                     lastHitSound = Time.unscaledTime;
                     GameAudio.Play2D(Sfx.HitTaken, Mathf.Clamp01(0.35f + (lastHealth - hp) * 8f));
                 }
-                if (lastHealth >= 0f && hp < lastHealth)
-                    damageFlash.color = new Color(1f, 0.1f, 0f, Mathf.Min(0.35f, damageFlash.color.a + (lastHealth - hp) * 4f));
+                // With the direction arcs the full-screen flash is only a faint warning when badly hurt.
+                if (lastHealth >= 0f && hp < lastHealth && (!DamageArcs || hp < 0.25f))
+                    damageFlash.color = new Color(1f, 0.1f, 0f, Mathf.Min(DamageArcs ? 0.12f : 0.35f, damageFlash.color.a + (lastHealth - hp) * 4f));
                 lastHealth = hp;
             }
 
             // Lock first: the name tags read which robot it is showing so they never draw a second bar for it.
+            if (p != damageBound) BindDamage(p);
+            UpdateDamageArcs();
             UpdateTargetMarker(p);
             UpdateAim(p);
             UpdateTeamHud();
@@ -642,9 +771,27 @@ namespace RobotArena
                 targetMarker.anchoredPosition = local;
         }
 
+        /// <summary>Your shot finished a robot (any gun, also small rounds and splash): red, larger marker and DESTROYED.</summary>
+        void ConfirmKill()
+        {
+            if (gunReticle == null || !fightPanel.activeSelf) return;
+            killMarkUntil = hitMarkerUntil = Time.unscaledTime + 0.5f;
+            foreach (var b in hitMarkerBars) b.color = ArmourBounce;
+            hitMarker.localScale = new Vector3(1.4f, 1.4f, 1f);
+            hitMarker.gameObject.SetActive(true);
+            if (!hitText.text.StartsWith("DESTROYED")) hitText.text = "DESTROYED";
+            hitText.color = ArmourBounce;
+            hitTextUntil = Time.unscaledTime + 1.4f;
+        }
+
+        float killMarkUntil;
+
         void OnPlayerHit(Damageable target, float damage, Gunnery.Result r, bool big)
         {
             if (gunReticle == null || !fightPanel.activeSelf) return;
+            // A kill confirmation keeps the marker for its half second.
+            if (Time.unscaledTime < killMarkUntil) return;
+            hitMarker.localScale = Vector3.one;
             Color c = r.ricochet ? ArmourBounce : r.mult >= 1.25f ? ArmourWeak : r.mult < 0.9f ? ArmourThick : Color.white;
             hitMarkerUntil = Time.unscaledTime + (big ? 0.35f : 0.12f);
             foreach (var b in hitMarkerBars) b.color = c;

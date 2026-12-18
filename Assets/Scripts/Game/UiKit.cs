@@ -163,6 +163,24 @@ namespace RobotArena
             return sp;
         }
 
+        static Sprite arc;
+
+        /// <summary>
+        /// A 50-degree piece of a ring at the top of the square, soft towards the centre and
+        /// crisp at the outside: the damage-direction marker (rotate it towards the attacker).
+        /// </summary>
+        public static Sprite Arc => arc != null ? arc : arc =
+            MakeSprite("Arc", 256, (x, y, s) =>
+            {
+                Vector2 p = new Vector2(x, y) - Vector2.one * s * 0.5f;
+                float r = p.magnitude / (s * 0.5f);
+                float ang = Mathf.Abs(Mathf.Atan2(p.x, p.y)) * Mathf.Rad2Deg;
+                float across = Mathf.Clamp01((25f - ang) / 9f);
+                float inner = Mathf.Clamp01((r - 0.8f) / 0.16f);
+                float outer = Mathf.Clamp01((1f - r) * s * 0.5f);
+                return across * inner * inner * outer;
+            }, Vector4.zero);
+
         public static Sprite Triangle => triangle != null ? triangle : triangle =
             MakeSprite("Triangle", 64, (x, y, s) =>
             {
@@ -368,10 +386,21 @@ namespace RobotArena
             return btn;
         }
 
+        /// <summary>Smallest touch target in layout units (44 pt at about 0.34 pt per unit).</summary>
+        public const float TouchMin = 130f;
+
         /// <summary>Square cut-corner icon button (pause, arrows).</summary>
         public static Button IconButton(Transform parent, Sprite icon, string fallbackText, Vector2 anchor, Vector2 pos, float size, UnityEngine.Events.UnityAction onClick)
         {
             var rt = Rect("IconButton", parent, anchor, pos, new Vector2(size, size));
+            // An invisible margin makes the touch target at least 130 units (about 44 pt on a phone)
+            // while the plate keeps its drawn size.
+            if (size < TouchMin)
+            {
+                var hit = Fill("Hit", rt);
+                Stretch(hit, -(TouchMin - size) * 0.5f);
+                Image(hit, null, new Color(0f, 0f, 0f, 0f), true);
+            }
             var img = Image(rt, Chamfer, Steel, true);
             Child(rt, "Edge", ChamferOutline, new Color(0.949f, 0.937f, 0.902f, 0.3f));
             if (icon != null) Child(rt, "Icon", icon, TextBright, size * 0.24f);
@@ -435,7 +464,7 @@ namespace RobotArena
         void Update()
         {
             if (Mathf.Approximately(scale, target)) return;
-            scale = Mathf.MoveTowards(scale, target, Time.unscaledDeltaTime * 2.5f);
+            scale = Mathf.MoveTowards(scale, target, Time.unscaledDeltaTime * 8f);
             transform.localScale = new Vector3(scale, scale, 1f);
         }
     }

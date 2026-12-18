@@ -51,6 +51,21 @@ namespace RobotArena
 
         public override bool IsGrounded => groundedCount > 0;
 
+        float righting;         // seconds left of an auto-right roll
+        float lastRighting = -99f;
+
+        /// <summary>?wstab=old: the old wheeled handling (no parking hold, hull levelled to world up,
+        /// no bump stop, auto-right by a 4 m teleport), for A/B testing.</summary>
+        static int oldHandling = -1;
+        static bool OldHandling
+        {
+            get
+            {
+                if (oldHandling < 0) oldHandling = PerfStats.Param("wstab") == "old" ? 1 : 0;
+                return oldHandling == 1;
+            }
+        }
+
         protected override void Awake()
         {
             base.Awake();
@@ -95,6 +110,8 @@ namespace RobotArena
             float massShare = rb.mass / Mathf.Max(1, wheels.Length);
             bool wasAirborne = groundedCount == 0;
             groundedCount = 0;
+            bool old = OldHandling;
+            Vector3 groundUp = Vector3.zero;
 
             for (int wi = 0; wi < wheels.Length; wi++)
             {
@@ -112,9 +129,18 @@ namespace RobotArena
                 }
 
                 groundedCount++;
+                groundUp += hit.normal;
                 w.compression = Mathf.Clamp(rayLength - hit.distance, 0f, suspensionTravel);
                 float compressionSpeed = (w.compression - w.lastCompression) / dt;
                 float springAccel = Mathf.Max(0f, springStiffness * w.compression + springDamping * compressionSpeed);
+                // Bump stop: the last 15% of the travel stiffens fast, so a hard landing is taken by
+                // the suspension instead of the hull slamming into the ground.
+                float bumpFrom = suspensionTravel * 0.85f;
+                if (!old && !collapsing && w.compression > bumpFrom)
+                {
+                    float over = (w.compression - bumpFrom) / (suspensionTravel - bumpFrom);
+                    springAccel += springStiffness * suspensionTravel * 0.8f * over * over + springDamping * Mathf.Max(0f, compressionSpeed) * over;
+                }
                 // Destroyed: the suspension gives out and the hull sags, more on one side.
                 if (collapsing) springAccel *= Mathf.Lerp(1f, CollapseSag(wi), Mathf.Clamp01((Time.time - collapseTime) / 1.8f));
                 float normalForce = springAccel * massShare;
@@ -130,6 +156,17 @@ namespace RobotArena
                 rb.AddForceAtPosition(right * gripForce, hit.point, ForceMode.Force);
 
                 // Drive or roll to a stop.
+                float along = Vector3.Dot(pointVel, fwd);
+                if (!old)
+                {
+                    // Tyres hold on a slope: cancel the pull of gravity along the ground (sideways
+                    // always; along the way it faces once it is nearly stopped and not driving),
+                    // as far as the wheel's grip allows. A parked machine stays parked.
+                    Vector3 pull = Vector3.ProjectOnPlane(Physics.gravity, hit.normal);
+                    float hold = Mathf.Abs(throttle) < 0.05f ? 1f - Mathf.Clamp01((Mathf.Abs(along) - 0.5f) / 1.5f) : 0f;
+                    Vector3 cancel = -(fwd * Vector3.Dot(pull, fwd) * hold + right * Vector3.Dot(pull, right)) * massShare * (collapsing ? 0.7f : 1f);
+                    rb.AddForceAtPosition(Vector3.ClampMagnitude(cancel, normalForce * 0.9f), hit.point, ForceMode.Force);
+                }
                 if (Mathf.Abs(throttle) > 0.05f)
                 {
                     bool overSpeed = forwardSpeed * Mathf.Sign(throttle) > maxSpeed * Wading.SpeedFactor(hit.point);
@@ -138,7 +175,6 @@ namespace RobotArena
                 }
                 else
                 {
-                    float along = Vector3.Dot(pointVel, fwd);
                     rb.AddForceAtPosition(-fwd * along * rollingBrake * (collapsing ? 4f : 1f) * massShare, hit.point, ForceMode.Force);
                 }
             }
@@ -153,7 +189,10 @@ namespace RobotArena
                 // Stabiliser: damp rocking and keep the hull level on bumps and at speed.
                 Vector3 av = rb.angularVelocity;
                 Vector3 rock = av - up * Vector3.Dot(av, up);
-                Vector3 level = Vector3.Cross(up, Vector3.up);
+                // Level to the ground under the wheels (mostly) rather than to the horizon: on a
+                // cross-slope, fighting the slope unloads the uphill wheels.
+                Vector3 levelTo = old || groundUp.sqrMagnitude < 0.01f ? Vector3.up : (groundUp.normalized * 0.7f + Vector3.up * 0.3f).normalized;
+                Vector3 level = Vector3.Cross(up, levelTo);
                 rb.AddTorque(level * 1.5f - rock * 2.2f, ForceMode.Acceleration);
             }
             else
@@ -219,6 +258,7 @@ namespace RobotArena
             Fx.Dust(p, (0.5f + speed / 40f) * (Fx.FootDust - 0.4f));
         }
 
+        float rightSide = 1f;
         int brokenSide;
         public override void Collapse(Vector3 awayFromHit)
         {
@@ -251,12 +291,39 @@ namespace RobotArena
 
         void UpdateAutoRight(Vector3 velocity)
         {
+            float dt = Time.fixedDeltaTime;
+            // A wreck stays where it lies.
+            if (collapsing && !OldHandling) { upsideDownTime = 0f; righting = 0f; return; }
+            if (righting > 0f)
+            {
+                // Rolling back onto its wheels: the hull heaves itself over (the chassis pushes off
+                // the ground on one side), swinging round the long axis toward upright.
+                righting -= dt;
+                Vector3 up = transform.up;
+                Vector3 axis = Vector3.Cross(up, Vector3.up);
+                if (axis.sqrMagnitude < 0.01f) axis = transform.forward * rightSide;   // flat on its roof: roll over one side
+                float angle = Vector3.Angle(up, Vector3.up) * Mathf.Deg2Rad;
+                rb.AddTorque(axis.normalized * angle * 9f - rb.angularVelocity * 3.5f, ForceMode.Acceleration);
+                if (up.y > 0.85f) righting = 0f;
+                return;
+            }
             bool upsideDown = transform.up.y < 0.25f;
             if (upsideDown && velocity.sqrMagnitude < 4f)
             {
-                upsideDownTime += Time.fixedDeltaTime;
-                if (upsideDownTime > 2.5f)
+                upsideDownTime += dt;
+                if (upsideDownTime > 2.5f && !OldHandling && Time.time - lastRighting > 8f)
                 {
+                    // First try: roll it back over on its own, with a shove off the ground.
+                    upsideDownTime = 0f;
+                    lastRighting = Time.time;
+                    righting = 1.4f;
+                    rightSide = Vector3.Dot(transform.right, Vector3.up) >= 0f ? 1f : -1f;
+                    rb.AddForce(Vector3.up * 3.5f, ForceMode.VelocityChange);
+                    Fx.Dust(rb.position, 2f);
+                }
+                else if (upsideDownTime > 2.5f)
+                {
+                    // Still stuck on its back after that (or the old behaviour): set it on its wheels.
                     upsideDownTime = 0f;
                     Vector3 heading = Vector3.ProjectOnPlane(transform.forward, Vector3.up);
                     if (heading.sqrMagnitude < 0.01f) heading = Vector3.forward;

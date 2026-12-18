@@ -24,6 +24,7 @@ namespace RobotArena
         float width;         // the hull's widest side
 
         float lastContact = -10f;
+        float lastBlocked = -10f;   // last pushed against another robot or a map-edge wall
         string lastContactName = "";
         float nextDiag;
         // Why the last search found nowhere to go (testing readout).
@@ -45,6 +46,30 @@ namespace RobotArena
         static readonly float[] Angles = { 0f, 30f, -30f, 60f, -60f, 90f, -90f, 135f, -135f, 180f };
         static readonly float[] AnglePenalty = { 0f, 1.5f, 1.5f, 4f, 4f, 7f, 7f, 11f, 11f, 13f };
 
+        // The escape search: every candidate (direction x lift x distance), cheapest first. The
+        // order depends only on the robot's size, so it is worked out once; a search is then
+        // spread over a few physics steps (a wedged robot used to fire thousands of box queries
+        // in one step), and the "can it go straight up this far" answers are kept per search.
+        const int NL = 9, ND = 4;
+        const int PerStep = 120;
+        int[] order;
+        float k, maxLift;
+        bool searching;
+        int searchAt;
+        Vector3 searchFrom, searchWant;
+        readonly sbyte[] upOk = new sbyte[NL];   // 0 not tried, 1 clear, -1 blocked
+
+        /// <summary>?unstuck=old: the old stuck test (no knock-down/landing/robot-push exceptions, fixed threshold).</summary>
+        static int oldRules = -1;
+        static bool OldRules
+        {
+            get
+            {
+                if (oldRules < 0) oldRules = PerfStats.Param("unstuck") == "old" ? 1 : 0;
+                return oldRules == 1;
+            }
+        }
+
         void Awake()
         {
             rb = GetComponent<Rigidbody>();
@@ -63,14 +88,34 @@ namespace RobotArena
             var walker = loco as WalkerLocomotion;
             feet = rb.position.y - b.min.y + 2f;
             if (walker != null) feet = Mathf.Max(feet, walker.standHeight * transform.lossyScale.y);
+
+            k = Mathf.Max(0.6f, width / 7f);
+            maxLift = Mathf.Min(16f, feet * 1.25f);
+            int total = Angles.Length * NL * ND;
+            var cost = new float[total];
+            order = new int[total];
+            for (int a = 0; a < Angles.Length; a++)
+            for (int l = 0; l < NL; l++)
+            for (int d = 0; d < ND; d++)
+            {
+                int i = (a * NL + l) * ND + d;
+                cost[i] = Dist(d) * 0.6f + Lift(l) + AnglePenalty[a];
+                order[i] = i;
+            }
+            System.Array.Sort(cost, order);
         }
+
+        float Lift(int l) => maxLift * l / (NL - 1);
+        float Dist(int d) => (2f + d * 2.5f) * k;
 
         void OnCollisionStay(Collision c)
         {
             // The scenery: static or kinematic things, not other robots or loose debris, and
             // not the map's invisible edge and cliff walls (those are meant to stop a robot).
-            if (c.gameObject.layer == 2) return;
             var other = c.rigidbody;
+            // Leaning on another robot or an edge wall: being held up there is not being wedged.
+            if (c.gameObject.layer == 2 || (other != null && !other.isKinematic && other.mass >= 5000f)) lastBlocked = Time.time;
+            if (c.gameObject.layer == 2) return;
             if (other != null && !other.isKinematic) return;
             lastContact = Time.time;
             if (PerfStats.On) lastContactName = c.gameObject.name;
@@ -86,7 +131,14 @@ namespace RobotArena
             float dt = Time.fixedDeltaTime;
             if (hopping) { StepHop(dt); return; }
             cooldown -= dt;
-            if (rb.isKinematic || dmg == null || dmg.IsDead || Damageable.NetClient || cmd == null) { stuck = 0f; return; }
+            if (rb.isKinematic || dmg == null || dmg.IsDead || Damageable.NetClient || cmd == null) { stuck = 0f; searching = false; return; }
+            var walkerLoco = loco as WalkerLocomotion;
+            // Falling down, getting up, landing, crouching to jump: it isn't trying to walk yet.
+            if (walkerLoco != null && walkerLoco.Busy && !OldRules)
+            {
+                stuck = 0f; windowT = 0f; windowStart = rb.position; searching = false;
+                return;
+            }
 
             Vector3 want = cmd.hasMove ? cmd.move : transform.forward * cmd.throttle;
             want.y = 0f;
@@ -103,23 +155,33 @@ namespace RobotArena
                 Vector3 moved = rb.position - windowStart;
                 moved.y = 0f;
                 float along = pressing ? Vector3.Dot(moved, want.normalized) : 0f;
-                // Under half a metre in 0.3 s while pushing into the scenery, or standing on it
-                // (roofs with gaps between them) and getting nowhere: wedged.
+                // Under a quarter of the speed it is trying to go (at most half a metre in 0.3 s)
+                // while pushing into the scenery, or standing on it (roofs with gaps between them)
+                // and getting nowhere: wedged. A slow climb up a steep hill is not.
                 // Or held up in the air by something (resting on an edge it can't feel with its feet).
+                float need = 0.5f;
+                if (walkerLoco != null && !OldRules) need = Mathf.Clamp(0.25f * walkerLoco.ExpectedSpeed * windowT, 0.15f, 0.5f);
                 bool hanging = !grounded && Mathf.Abs(rb.position.y - windowStart.y) < 0.15f;
-                if (pressing && facing && (touching || grounded || hanging) && along < 0.5f) stuck += windowT;
+                // Shoving another robot or held by an edge wall, and touching no scenery: blocked, not wedged.
+                bool blockedOnly = !OldRules && !touching && Time.time - lastBlocked < 0.4f;
+                if (pressing && facing && (touching || grounded || hanging) && along < need && !blockedOnly) stuck += windowT;
                 else stuck = Mathf.Max(0f, stuck - windowT * 2f);
                 windowT = 0f;
                 windowStart = rb.position;
                 if (touching) lastTouchWindow = Time.time;
             }
             // Pressed against something: a second. Just not getting anywhere: a little longer.
-            float need = Time.time - lastTouchWindow < 0.5f ? 1.0f : 1.6f;
-            if (stuck >= need && cooldown <= 0f)
+            float needTime = Time.time - lastTouchWindow < 0.5f ? 1.0f : 1.6f;
+            if (searching)
+            {
+                // Moved on its own since the search began, or let go of the stick: start over later.
+                if (!pressing || (rb.position - searchFrom).sqrMagnitude > 0.09f) searching = false;
+                else ContinueSearch();
+            }
+            else if (stuck >= needTime && cooldown <= 0f)
             {
                 cooldown = 0.8f;
-                if (TryEscape(want.normalized)) stuck = 0f;
-                else if (PerfStats.On) Debug.Log("[unstuck] " + name + " found no way out: blocked going up " + failUp + ", across " + failAcross + ", no room " + failFit + ", under a roof " + failRoof + ", no ground " + failGround);
+                BeginSearch(want.normalized);
             }
             if (PerfStats.On && Time.time >= nextDiag && MatchManager.Instance != null && MatchManager.Instance.Player == dmg)
             {
@@ -130,36 +192,31 @@ namespace RobotArena
             }
         }
 
-        bool TryEscape(Vector3 want)
+        void BeginSearch(Vector3 want)
         {
-            float k = Mathf.Max(0.6f, width / 7f);
-            float maxLift = Mathf.Min(16f, feet * 1.25f);
-            // Every candidate, cheapest first: short moves ahead, then over, then around.
-            const int NL = 9, ND = 4;
-            int total = Angles.Length * NL * ND;
-            var cost = new float[total];
-            var order = new int[total];
-            for (int a = 0; a < Angles.Length; a++)
-            for (int l = 0; l < NL; l++)
-            for (int d = 0; d < ND; d++)
-            {
-                int i = (a * NL + l) * ND + d;
-                float lift = maxLift * l / (NL - 1);
-                float dist = (2f + d * 2.5f) * k;
-                cost[i] = dist * 0.6f + lift + AnglePenalty[a];
-                order[i] = i;
-            }
-            System.Array.Sort(cost, order);
-            Vector3 p0 = rb.position;
+            searching = true;
+            searchAt = 0;
+            searchFrom = rb.position;
+            searchWant = want;
+            for (int l = 0; l < NL; l++) upOk[l] = 0;
             failUp = failAcross = failFit = failRoof = failGround = 0;
-            for (int c = 0; c < total; c++)
+            ContinueSearch();
+        }
+
+        /// <summary>Tries the next batch of candidates (cheapest first) and climbs out at the first that works.</summary>
+        void ContinueSearch()
+        {
+            Vector3 p0 = searchFrom;
+            int stop = Mathf.Min(order.Length, searchAt + PerStep);
+            for (; searchAt < stop; searchAt++)
             {
-                int i = order[c];
+                int i = order[searchAt];
                 int a = i / (NL * ND), l = (i / ND) % NL, d = i % ND;
-                float lift = maxLift * l / (NL - 1);
-                float dist = (2f + d * 2.5f) * k;
-                Vector3 dir = Quaternion.Euler(0f, Angles[a], 0f) * want;
-                if (!Clear(p0, Vector3.up, lift)) { failUp++; continue; }
+                float lift = Lift(l);
+                float dist = Dist(d);
+                if (upOk[l] == 0) upOk[l] = (sbyte)(Clear(p0, Vector3.up, lift) ? 1 : -1);
+                if (upOk[l] < 0) { failUp++; continue; }
+                Vector3 dir = Quaternion.Euler(0f, Angles[a], 0f) * searchWant;
                 Vector3 p1 = p0 + Vector3.up * lift;
                 if (!Clear(p1, dir, dist)) { failAcross++; continue; }
                 Vector3 p2 = p1 + dir * dist;
@@ -167,10 +224,16 @@ namespace RobotArena
                 // Not inside a building: nothing overhead, and ground (or a roof) below.
                 if (Overhead(p2)) { failRoof++; continue; }
                 if (!GroundProbe.Cast(p2, Vector3.down, feet + lift + 30f, rb, out _, true)) { failGround++; continue; }
+                searching = false;
+                stuck = 0f;
                 StartHop(dir, lift, dist);
-                return true;
+                return;
             }
-            return false;
+            if (searchAt >= order.Length)
+            {
+                searching = false;
+                if (PerfStats.On) Debug.Log("[unstuck] " + name + " found no way out: blocked going up " + failUp + ", across " + failAcross + ", no room " + failFit + ", under a roof " + failRoof + ", no ground " + failGround);
+            }
         }
 
         /// <summary>Whether every hull box can sweep from p along dir for dist without hitting the scenery
@@ -239,7 +302,10 @@ namespace RobotArena
         {
             hopping = true;
             hopT = 0f;
-            hopDur = Mathf.Clamp(0.3f + 0.035f * (lift + dist), 0.35f, 0.9f);
+            // A climb, not a levitation: longer the further up and over it goes (a 16 m climb used
+            // to take under a second, about 30 m/s straight up). ?unstuck=old: the old timing.
+            hopDur = OldRules ? Mathf.Clamp(0.3f + 0.035f * (lift + dist), 0.35f, 0.9f)
+                              : Mathf.Clamp(0.3f + 0.2f * Mathf.Sqrt(lift + dist), 0.45f, 1.6f);
             hopFrom = rb.position;
             hopDir = dir;
             hopLift = lift;

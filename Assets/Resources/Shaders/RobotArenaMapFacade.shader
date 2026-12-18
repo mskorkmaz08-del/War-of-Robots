@@ -20,9 +20,10 @@ Shader "RobotArena/MapFacade"
         LOD 200
 
         CGPROGRAM
-        #pragma surface surf Standard fullforwardshadows vertex:vert addshadow nolightmap nodynlightmap nodirlightmap
+        #pragma surface surf Standard vertex:vert addshadow nolightmap nodynlightmap nodirlightmap finalcolor:AtmFinal nofog
         #pragma target 3.0
         #include "MapCommon.cginc"
+        #include "Atmos.cginc"
 
         sampler2D _MainTex;
         half _Tiling, _Detail, _FloorH, _WaterLevel;
@@ -58,6 +59,8 @@ Shader "RobotArena/MapFacade"
         }
 
         float Hash(float2 c) { return frac(sin(dot(c, float2(12.9898, 78.233))) * 43758.5453); }
+
+        ATM_FINAL(SurfaceOutputStandard, worldPos)
 
         void surf(Input IN, inout SurfaceOutputStandard o)
         {

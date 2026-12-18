@@ -57,11 +57,40 @@ namespace RobotArena
         void Awake()
         {
             Instance = this;
+            OwnParticleShaders();
+        }
+
+        bool particleShadersDone;
+
+        /// <summary>
+        /// The particle templates switch from Unity's legacy particle shaders to
+        /// RobotArena/ParticleAlpha and ParticleAdditive: the same look, plus a fade near the
+        /// lens, a fade into the ground and the map's haze. Off with ?pfx=0 (for comparing).
+        /// </summary>
+        void OwnParticleShaders()
+        {
+            if (particleShadersDone) return;
+            particleShadersDone = true;
+            if (PerfStats.Param("pfx") == "0") return;
+            particleAlpha = WithShader(particleAlpha, "RobotArena/ParticleAlpha");
+            particleAdditive = WithShader(particleAdditive, "RobotArena/ParticleAdditive");
+        }
+
+        static Material WithShader(Material m, string shaderName)
+        {
+            if (m == null) return m;
+            var s = Shader.Find(shaderName);
+            if (s == null || !s.isSupported) return m;
+            return new Material(m) { name = m.name, shader = s };
         }
 
         public static GameAssets Get()
         {
-            if (Instance == null) Instance = FindAnyObjectByType<GameAssets>();
+            if (Instance == null)
+            {
+                Instance = FindAnyObjectByType<GameAssets>();
+                if (Instance != null) Instance.OwnParticleShaders();
+            }
             return Instance;
         }
 

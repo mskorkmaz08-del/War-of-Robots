@@ -27,12 +27,16 @@ Shader "RobotArena/Triplanar"
         LOD 300
 
         CGPROGRAM
-        #pragma surface surf Standard fullforwardshadows vertex:vert
+        // Robot lighting = Standard + specular occlusion (RobotLook.cginc); height fog (Atmos.cginc).
+        // No fullforwardshadows: no point or spot light casts shadows in this game.
+        #pragma surface surf Robot vertex:vert finalcolor:AtmFinal nofog nometa
         #pragma target 3.0
 
         sampler2D _MainTex, _MaskTex, _BumpMap;
         fixed4 _Color, _BareColor, _EmissionColor;
         half _BumpScale, _Tiling, _Metallic, _Glossiness, _AOStrength, _Grime;
+        #include "../Resources/Shaders/RobotLook.cginc"
+        #include "../Resources/Shaders/Atmos.cginc"
         // Global, set by Frost.Apply: 1 on the snow maps, where every machine wears hoarfrost.
         half _RobotFrost;
 
@@ -41,8 +45,11 @@ Shader "RobotArena/Triplanar"
             float3 objPos;
             float3 objNormal;
             float3 worldNormal;
+            float3 worldPos;    // packed with the tangent frame (INTERNAL_DATA): no extra interpolator
             INTERNAL_DATA
         };
+
+        ATM_FINAL(SurfaceOutputRobot, worldPos)
 
         void vert(inout appdata_full v, out Input o)
         {
@@ -75,7 +82,7 @@ Shader "RobotArena/Triplanar"
             return n;
         }
 
-        void surf(Input IN, inout SurfaceOutputStandard o)
+        void surf(Input IN, inout SurfaceOutputRobot o)
         {
             float3 p = IN.objPos / max(_Tiling, 0.01);
             float3 n = normalize(IN.objNormal);
@@ -96,8 +103,14 @@ Shader "RobotArena/Triplanar"
             tZ = half3(tZ.xy + n.xy, abs(tZ.z) * n.z);
             half3 objN = normalize(tX.zyx * w.x + tY.xzy * w.y + tZ.xyz * w.z);
             half3 worldN = normalize(UnityObjectToWorldNormal(objN));
+            half3 geoN = normalize(UnityObjectToWorldNormal(n));
+            float3 wpos = IN.worldPos;
+            half3 viewDir = normalize(_WorldSpaceCameraPos.xyz - wpos);
 
-            half paint = mask.b;
+            // Paint chips in clusters, on rims and undersides, gone with distance (RobotLook.cginc).
+            float2 uvD = w.x > w.y ? (w.x > w.z ? uvX : uvZ) : (w.y > w.z ? uvY : uvZ);
+            half soot;
+            half paint = RobotPaint(mask.b, uvD, p, geoN, worldN, wpos, soot);
             // Weathering: vertical rain/oil streaks from a stretched sample of the
             // AO map, and dirt collecting on surfaces that face down. Big machines
             // look used and heavy; clean even paint reads as a plastic toy.
@@ -131,9 +144,11 @@ Shader "RobotArena/Triplanar"
                 o.Metallic = lerp(o.Metallic, 0, fac);
                 o.Smoothness = lerp(max(o.Smoothness, 0.45 * frost), 0.3, fac);
             }
+            o.Albedo *= 1 - soot;
             o.Occlusion = lerp(1, mask.g, _AOStrength);
             o.Normal = WorldToTangentNormal(IN, worldN);
-            o.Emission = _EmissionColor.rgb;
+            o.SpecOcc = RobotSpecOcc(worldN, geoN, viewDir, o.Occlusion);
+            o.Emission = _EmissionColor.rgb + RobotRim(worldN, viewDir, o.Occlusion);
             o.Alpha = 1;
         }
         ENDCG

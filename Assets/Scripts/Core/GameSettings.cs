@@ -24,25 +24,25 @@ namespace RobotArena
 
         public static event System.Action Changed;
 
-        public static float Volume { get { Load(); return volume; } set { volume = Mathf.Clamp01(value); Set(); } }
-        public static float MusicVolume { get { Load(); return musicVolume; } set { musicVolume = Mathf.Clamp01(value); Set(); } }
-        public static float LookSensitivity { get { Load(); return lookSensitivity; } set { lookSensitivity = Mathf.Clamp(value, 0.2f, 3f); Set(); } }
-        public static bool CameraShake { get { Load(); return cameraShake; } set { cameraShake = value; Set(); } }
-        public static Quality GraphicsQuality { get { Load(); return quality; } set { quality = value; Set(); } }
+        public static float Volume { get { Load(); return volume; } set { Load(); volume = Mathf.Clamp01(value); Set(); } }
+        public static float MusicVolume { get { Load(); return musicVolume; } set { Load(); musicVolume = Mathf.Clamp01(value); Set(); } }
+        public static float LookSensitivity { get { Load(); return lookSensitivity; } set { Load(); lookSensitivity = Mathf.Clamp(value, 0.2f, 3f); Set(); } }
+        public static bool CameraShake { get { Load(); return cameraShake; } set { Load(); cameraShake = value; Set(); } }
+        public static Quality GraphicsQuality { get { Load(); return quality; } set { Load(); quality = value; Set(); } }
         /// <summary>Camera distance from the robot: below 1 closer, above 1 further back.</summary>
-        public static float CameraZoom { get { Load(); return cameraZoom; } set { cameraZoom = Mathf.Clamp(value, 0.6f, 1.7f); Set(); } }
+        public static float CameraZoom { get { Load(); return cameraZoom; } set { Load(); cameraZoom = Mathf.Clamp(value, 0.6f, 1.7f); Set(); } }
         /// <summary>How high the camera sits above the robot: above 1 looks down more steeply.</summary>
-        public static float CameraHeight { get { Load(); return cameraHeight; } set { cameraHeight = Mathf.Clamp(value, 0.3f, 3f); Set(); } }
+        public static float CameraHeight { get { Load(); return cameraHeight; } set { Load(); cameraHeight = Mathf.Clamp(value, 0.3f, 3f); Set(); } }
         /// <summary>Aim speed while zoomed in, as a share of the normal aim speed.</summary>
-        public static float ZoomSensitivity { get { Load(); return zoomSensitivity; } set { zoomSensitivity = Mathf.Clamp(value, 0.15f, 1.5f); Set(); } }
-        public static float ButtonSize { get { Load(); return buttonSize; } set { buttonSize = Mathf.Clamp(value, 0.7f, 1.4f); Set(); } }
-        public static float ButtonOpacity { get { Load(); return buttonOpacity; } set { buttonOpacity = Mathf.Clamp(value, 0.25f, 1f); Set(); } }
+        public static float ZoomSensitivity { get { Load(); return zoomSensitivity; } set { Load(); zoomSensitivity = Mathf.Clamp(value, 0.15f, 1.5f); Set(); } }
+        public static float ButtonSize { get { Load(); return buttonSize; } set { Load(); buttonSize = Mathf.Clamp(value, 0.7f, 1.4f); Set(); } }
+        public static float ButtonOpacity { get { Load(); return buttonOpacity; } set { Load(); buttonOpacity = Mathf.Clamp(value, 0.25f, 1f); Set(); } }
         /// <summary>The movement stick stays in its place instead of appearing under the thumb.</summary>
-        public static bool FixedStick { get { Load(); return fixedStick; } set { fixedStick = value; Set(); } }
-        public static bool SecondFire { get { Load(); return secondFire; } set { secondFire = value; Set(); } }
+        public static bool FixedStick { get { Load(); return fixedStick; } set { Load(); fixedStick = value; Set(); } }
+        public static bool SecondFire { get { Load(); return secondFire; } set { Load(); secondFire = value; Set(); } }
         /// <summary>Stick on the right, buttons on the left.</summary>
-        public static bool LeftHanded { get { Load(); return leftHanded; } set { leftHanded = value; Set(); } }
-        public static bool InvertY { get { Load(); return invertY; } set { invertY = value; Set(); } }
+        public static bool LeftHanded { get { Load(); return leftHanded; } set { Load(); leftHanded = value; Set(); } }
+        public static bool InvertY { get { Load(); return invertY; } set { Load(); invertY = value; Set(); } }
 
         /// <summary>How far the player moved a control from its standard place (canvas units, right-handed).</summary>
         public static Vector2 LayoutOffset(int item) { Load(); return layout[item]; }
@@ -62,7 +62,7 @@ namespace RobotArena
             Commit();
         }
 
-        public static bool ShowFps { get { Load(); return showFps; } set { showFps = value; Set(); } }
+        public static bool ShowFps { get { Load(); return showFps; } set { Load(); showFps = value; Set(); } }
 
         static void Load()
         {

@@ -189,7 +189,7 @@ namespace RobotArena
             if (col == null)
             {
                 var box = part.gameObject.AddComponent<BoxCollider>();
-                var renderers = part.GetComponentsInChildren<Renderer>();
+                var renderers = part.GetComponentsInChildren<MeshRenderer>();   // not a fire's particle plume
                 if (renderers.Length > 0)
                 {
                     Bounds b = renderers[0].bounds;
@@ -207,7 +207,8 @@ namespace RobotArena
                 if (own != col) Physics.IgnoreCollision(col, own, true);
             var rb = part.gameObject.GetComponent<Rigidbody>();
             if (rb == null) rb = part.gameObject.AddComponent<Rigidbody>();
-            rb.mass = Mathf.Max(200f, part.lossyScale.x * part.lossyScale.y * part.lossyScale.z * 400f);
+            rb.mass = PartMass(part, col);
+            if (!PhysicsSetup.Legacy) rb.collisionDetectionMode = CollisionDetectionMode.ContinuousSpeculative;
             Compat.SetVelocity(rb, Body != null ? Compat.GetVelocity(Body) : Vector3.zero);
             Vector3 away = (part.position - hitPoint).normalized + Vector3.up;
             rb.AddForce(away.normalized * 14f, ForceMode.VelocityChange);
@@ -216,6 +217,31 @@ namespace RobotArena
             if (ownBlast) Fx.Explosion(part.position, 0.6f * size);
             GameAudio.Play(Sfx.MetalHit, part.position, 1f, 0.7f);
             Destroy(part.gameObject, 12f);
+        }
+
+        /// <summary>
+        /// A torn-off part's weight from its size: hollow armour and machinery, about 300 kg per
+        /// cubic metre of its bounding box, 0.3-4.5 t. (The sculpted parts are unit-scale meshes,
+        /// so the old guess from the transform's scale gave every one of them 400 kg.) Kept under
+        /// 5 t so robots still treat it as loose debris (Unstuck).
+        /// </summary>
+        static float PartMass(Transform part, Collider col)
+        {
+            if (PhysicsSetup.Legacy) return Mathf.Max(200f, part.lossyScale.x * part.lossyScale.y * part.lossyScale.z * 400f);
+            // The renderers' bounds are always current (a collider just added or moved may not be
+            // synced to the physics scene yet).
+            // (Meshes only: a fire burning on the part has a particle renderer with a huge plume.)
+            var renderers = part.GetComponentsInChildren<MeshRenderer>();
+            Vector3 size;
+            if (renderers.Length > 0)
+            {
+                Bounds b = renderers[0].bounds;
+                foreach (var r in renderers) b.Encapsulate(r.bounds);
+                size = b.size * 0.8f;   // the parts are rounded and tapered, not boxes
+            }
+            else size = col.bounds.size;
+            float volume = size.x * size.y * size.z;
+            return Mathf.Clamp(volume * 300f, 300f, 4500f);
         }
 
         void Die()

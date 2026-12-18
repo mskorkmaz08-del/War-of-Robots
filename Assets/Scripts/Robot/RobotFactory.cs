@@ -161,7 +161,7 @@ namespace RobotArena
             var rb = root.AddComponent<Rigidbody>();
             rb.mass = mass;
             rb.interpolation = RigidbodyInterpolation.Interpolate;
-            rb.collisionDetectionMode = fast ? CollisionDetectionMode.ContinuousDynamic : CollisionDetectionMode.Continuous;
+            PhysicsSetup.SetupRobot(rb, fast);
             return root;
         }
 

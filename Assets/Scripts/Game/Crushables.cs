@@ -567,8 +567,10 @@ namespace RobotArena
                 if (n > 0)
                 {
                     Vector3 top = pivot + Vector3.up * Mathf.Max(3f, h - drop);
+                    Rubble.GroundOnly = true;
                     Rubble.Burst(Rubble.Shape.Chunk, top, new Vector3(r, 2f, r), 10, pal, n, 0.6f, 1.8f, 8f, a.away * 3f, 0.5f);
                     Rubble.Burst(Rubble.Shape.Slab, top, new Vector3(r, 2f, r), 5, pal, n, 1f, 2.4f, 6f, a.away * 2f, 0.5f);
+                    Rubble.GroundOnly = false;
                 }
                 if (a.stage == 2) GameAudio.Play(Sfx.Debris, pivot, 1f, 0.5f);
                 FollowCamera.Shake(0.12f, pivot, 180f);

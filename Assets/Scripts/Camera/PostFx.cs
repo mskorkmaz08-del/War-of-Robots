@@ -344,7 +344,7 @@ namespace RobotArena
 
         // ---------------------------------------------------------------- dynamic resolution
 
-        const float MinScale = 0.7f, MaxScale = 1f;
+        const float MinScale = 0.85f, MaxScale = 1f;
         float winTime;
         int winFrames;
         float lastMs = -1f;

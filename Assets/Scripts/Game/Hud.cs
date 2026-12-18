@@ -177,7 +177,17 @@ namespace RobotArena
             "Shells drop over distance. Aim a little high at long range.",
             "A shell that hits at a shallow angle bounces off. Hit armour square on.",
             "ZOOM for long shots. Aim speed drops while you are zoomed in.",
+            // The world (short field notes).
+            "Field note: air defence closed the sky. The ground war is fought by machines.",
+            "Field note: every war machine began as a work machine. Most still carry tow points.",
+            "Field note: machines wade about 4.5 m of water. Deeper water slows them down.",
+            "Field note: pilots eject when a machine dies. Recovery crews bring them back.",
+            "Field note: Grayling Pit's copper buys reactor cores. Both sides keep coming back.",
+            "Field note: Port Hewen is the last deep harbour on the coast. Spare parts land there.",
+            "Field note: WARLORD is a callsign. Nobody on our side has seen the pilot's face.",
         };
+        /// <summary>Maps whose briefing was already shown this session (later deploys mix in tips).</summary>
+        static readonly HashSet<MapId> briefed = new HashSet<MapId>();
 
         /// <summary>The loading screen: the map's photo, its name, a tip and a bar, like the page that loads the game.</summary>
         void BuildDeploying()
@@ -197,7 +207,8 @@ namespace RobotArena
             deployCaption = Txt(safe, new Vector2(0f, 1f), new Vector2(660f, -80f), new Vector2(1200f, 40f), "", 26, UiKit.AccentSoft, TextAnchor.MiddleLeft);
             deployMap = Txt(safe, new Vector2(0f, 0f), new Vector2(960f, 250f), new Vector2(1800f, 200f), "", 170, UiKit.TextBright, TextAnchor.MiddleLeft, 1);
             deployMap.horizontalOverflow = HorizontalWrapMode.Overflow;
-            deployTip = Txt(safe, new Vector2(0f, 0f), new Vector2(960f, 135f), new Vector2(1800f, 40f), "", 29, UiKit.TextDim, TextAnchor.MiddleLeft, 2);
+            // Two lines under the map name: the place's name, then its briefing or a tip.
+            deployTip = Txt(safe, new Vector2(0f, 0f), new Vector2(960f, 124f), new Vector2(1800f, 78f), "", 28, UiKit.TextDim, TextAnchor.MiddleLeft, 2);
             var bar = UiKit.Rect("Bar", safe, new Vector2(0f, 0f), new Vector2(1f, 0f), new Vector2(-70f, 80f), new Vector2(-260f, 6f));
             UiKit.Image(bar, null, UiKit.Accent);
             deployText = Txt(safe, new Vector2(1f, 0f), new Vector2(-130f, 80f), new Vector2(200f, 40f), "", 26, UiKit.TextBright, TextAnchor.MiddleRight);
@@ -209,8 +220,18 @@ namespace RobotArena
             deployText.text = state;
             deployCaption.text = UiKit.Spaced(SetupCaption().Replace("  /  ", "  ·  "));
             var mapId = MatchManager.CurrentMap;
-            deployMap.text = MatchSetup.Maps.Find(m => m.map == mapId)?.name ?? "";
-            deployTip.text = "Tip: " + Tips[Random.Range(0, Tips.Length)];
+            var mapInfo = MatchSetup.Maps.Find(m => m.map == mapId);
+            deployMap.text = mapInfo?.name ?? "";
+            // Deploy briefing card: mission briefing, or why this place matters (always the
+            // first time a map comes up, then every other deploy); tips otherwise.
+            string line = Tips[Random.Range(0, Tips.Length)];
+            if (!line.StartsWith("Field note")) line = "Tip: " + line;
+            bool deploying = state == "DEPLOYING";
+            if (MatchSetup.Mode == GameMode.Mission && deploying) line = MatchSetup.Mission.briefing;
+            else if (deploying && mapInfo != null && !string.IsNullOrEmpty(mapInfo.briefing) && (briefed.Add(mapId) || Random.value < 0.5f)) line = mapInfo.briefing;
+            string site = mapInfo != null && !string.IsNullOrEmpty(mapInfo.site)
+                ? "<color=#" + ColorUtility.ToHtmlStringRGB(UiKit.AccentSoft) + ">" + UiKit.Spaced(mapInfo.site) + "</color>\n" : "";
+            deployTip.text = site + line;
             var photo = Resources.Load<Sprite>("UI/Maps/" + MapData.FileFor(mapId));
             deployPhoto.sprite = photo;
             deployPhoto.color = photo != null ? Color.white : new Color(0f, 0f, 0f, 0f);

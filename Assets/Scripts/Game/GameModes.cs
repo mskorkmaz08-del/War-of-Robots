@@ -312,7 +312,7 @@ namespace RobotArena
 
         protected void PlayerLost()
         {
-            Lose(IsMission ? "MISSION FAILED" : "DESTROYED", "Your machine has fallen. Rebuild and return.");
+            Lose(IsMission ? "MISSION FAILED" : "DESTROYED", "Your machine is down. The pilot is out, and the recovery crew is on the way.");
         }
     }
 
@@ -391,7 +391,7 @@ namespace RobotArena
                     break;
                 case MissionGoal.DefendReactor:
                     reactor = Structures.Reactor(L.reactor);
-                    reactor.Died += _ => Lose("MISSION FAILED", "The reactor was destroyed.");
+                    reactor.Died += _ => Lose("MISSION FAILED", "The reactor is gone. The camp is dark.");
                     Markers.Add(new WorldMarker { label = "DEFEND", color = UiKit.Cyan, target = reactor, height = 14f });
                     timer = amount;
                     break;
@@ -583,18 +583,18 @@ namespace RobotArena
             {
                 Vector3 off = M.Player.transform.position - extraction;
                 off.y = 0f;
-                if (off.magnitude < 45f) { Win("MISSION COMPLETE", "Extracted. The dropship is lifting off."); return; }
+                if (off.magnitude < 45f) { Win("MISSION COMPLETE", "Pickup confirmed. Every pilot is coming home."); return; }
             }
             if (goal == MissionGoal.DefendReactor)
             {
                 timer -= dt;
-                if (timer <= 0f) Win("MISSION COMPLETE", "Reinforcements have arrived. The reactor is safe.");
+                if (timer <= 0f) Win("MISSION COMPLETE", "The relief column is here. The reactor held.");
             }
             else if (goal == MissionGoal.HoldUplink && uplink != null)
             {
                 if (uplink.Owner == 0 && uplink.Count1 == 0) held += dt;
                 uplinkMarker.color = CaptureZone.TeamColor(uplink.Owner);
-                if (held >= amount) Win("MISSION COMPLETE", "Uplink secured. The data is through.");
+                if (held >= amount) Win("MISSION COMPLETE", "The uplink is ours. The valley net is back up.");
             }
             UpdateText();
         }
@@ -623,7 +623,7 @@ namespace RobotArena
                 }
             }
             M.Announce("FUEL TANK DESTROYED", UiKit.Orange);
-            if (Alive(depots) == 0) Win("MISSION COMPLETE", "The enemy fuel supply is burning.");
+            if (Alive(depots) == 0) Win("MISSION COMPLETE", "Their fuel is burning. They will be short of it for weeks.");
             UpdateText();
         }
 
@@ -631,7 +631,9 @@ namespace RobotArena
         {
             if (Over) return;
             M.Announce("POWER CORE DESTROYED", UiKit.Orange);
-            if (Alive(cores) == 0) Win("MISSION COMPLETE", "Their power is out. The base is ours.");
+            if (Alive(cores) == 0) Win("MISSION COMPLETE", missionIndex == MatchSetup.Missions.Count - 1
+                ? "The Concession has pulled out of Lower Meridian. The works crews are going home."
+                : "Their cores are dark. The position is ours.");
             UpdateText();
         }
 
@@ -702,14 +704,14 @@ namespace RobotArena
             switch (goal)
             {
                 case MissionGoal.KillCommander:
-                    if (d == commander) Win("MISSION COMPLETE", "WARLORD is scrap metal. Their army is leaderless.");
+                    if (d == commander) Win("MISSION COMPLETE", "WARLORD is down. Their command net has gone quiet.");
                     break;
                 case MissionGoal.Duel:
-                    if (d == ace) Win("MISSION COMPLETE", "The ace is down. Nobody will challenge you again.");
+                    if (d == ace) Win("MISSION COMPLETE", "Their ace is down. Their pilots will remember this fight.");
                     break;
                 case MissionGoal.EliminateAll:
                     if (d.team == 1 && Alive(M.Enemies) == 0)
-                        Win(IsMission ? "MISSION COMPLETE" : "VICTORY", "Every enemy machine is scrap metal.");
+                        Win(IsMission ? "MISSION COMPLETE" : "VICTORY", "Every enemy machine is down. The site is ours for today.");
                     break;
             }
             UpdateText();
@@ -800,7 +802,7 @@ namespace RobotArena
                     inWave = false;
                     if (wave >= waves)
                     {
-                        Win(IsMission ? "MISSION COMPLETE" : "SURVIVED", "All " + waves + " waves destroyed.");
+                        Win(IsMission ? "MISSION COMPLETE" : "SURVIVED", "All " + waves + " waves broken. The line held.");
                         return;
                     }
                     breakTimer = 15f;

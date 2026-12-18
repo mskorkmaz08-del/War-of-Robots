@@ -217,8 +217,8 @@ namespace RobotArena
             TickRespawns(dt);
 
             clock -= dt;
-            if (score[0] >= ScoreToWin) Win("VICTORY", "Your team controlled the battlefield.");
-            else if (score[1] >= ScoreToWin) Lose("DEFEAT", "The enemy took the battlefield.");
+            if (score[0] >= ScoreToWin) Win("VICTORY", "The site is ours. The works crews can go back in.");
+            else if (score[1] >= ScoreToWin) Lose("DEFEAT", "They hold the site. We regroup and come back.");
             else if (clock <= 0f)
             {
                 if (score[0] >= score[1]) Win("VICTORY", "Time is up. Your team held more ground.");
@@ -343,8 +343,8 @@ namespace RobotArena
             TickRespawns(dt);
 
             clock -= dt;
-            if (score[0] >= ScoreToWin) Win("VICTORY", "You were king of the hill.");
-            else if (score[1] >= ScoreToWin) Lose("DEFEAT", "The enemy held the hill.");
+            if (score[0] >= ScoreToWin) Win("VICTORY", "The hill stayed in our hands.");
+            else if (score[1] >= ScoreToWin) Lose("DEFEAT", "They held the hill.");
             else if (clock <= 0f)
             {
                 if (score[0] >= score[1]) Win("VICTORY", "Time is up. You held the hill longer.");
@@ -477,8 +477,8 @@ namespace RobotArena
         {
             if (Over) return;
             M.Announce(team == 0 ? "WE LOST A POWER CORE" : "ENEMY POWER CORE DESTROYED", team == 0 ? UiKit.Red : UiKit.Cyan);
-            if (Alive(theirCores) == 0) Win("VICTORY", "The enemy base has lost all power.");
-            else if (Alive(ourCores) == 0) Lose("DEFEAT", "Our base has lost all power.");
+            if (Alive(theirCores) == 0) Win("VICTORY", "Their base has lost all power.");
+            else if (Alive(ourCores) == 0) Lose("DEFEAT", "Our base has lost all power. Fall back.");
             assignTimer = 0f;
         }
 
@@ -583,7 +583,7 @@ namespace RobotArena
             vipBrain.startDelay = 3f;
             Markers.Add(new WorldMarker { label = "ATLAS PRIME", color = UiKit.Cyan, target = vip, height = 22f });
             Markers.Add(new WorldMarker { label = "EXTRACTION", color = UiKit.Green, position = extraction, height = 20f });
-            vip.Died += _ => Lose(IsMission ? "MISSION FAILED" : "DEFEAT", "ATLAS PRIME has been destroyed.");
+            vip.Died += _ => Lose(IsMission ? "MISSION FAILED" : "DEFEAT", "ATLAS PRIME is down, and the field staff with it.");
 
             // The allies stay with the walker, not with you.
             foreach (var a in M.Allies)
@@ -634,7 +634,7 @@ namespace RobotArena
             }
             if (wp >= waypoints.Count || Vector3.Distance(Flat(vip.transform.position), Flat(extraction)) < 40f)
             {
-                Win(IsMission ? "MISSION COMPLETE" : "VICTORY", "ATLAS PRIME made it out.");
+                Win(IsMission ? "MISSION COMPLETE" : "VICTORY", "ATLAS PRIME is out. The field staff made it.");
                 return;
             }
             vipBrain.follow = null;

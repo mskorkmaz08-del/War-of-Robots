@@ -18,7 +18,11 @@ namespace RobotArena
     {
         public MapId map;
         public string name;
+        /// <summary>The place's name in the story, shown small under the map name.</summary>
+        public string site;
         public string description;
+        /// <summary>One line on why the place matters, on the deploy card.</summary>
+        public string briefing;
     }
 
     /// <summary>What kind of objective a mission uses.</summary>
@@ -53,76 +57,84 @@ namespace RobotArena
         public static readonly List<ModeInfo> Modes = new List<ModeInfo>
         {
             new ModeInfo { mode = GameMode.TeamBattle, name = "TEAM BATTLE", tagline = "3 VS 3",
-                description = "You and two allies against three enemies. Destroy the whole enemy team." },
+                description = "Patrol clash. You and two allies against three Concession machines. Destroy them all." },
             new ModeInfo { mode = GameMode.Domination, name = "DOMINATION", tagline = "CAPTURE POINTS",
-                description = "Capture and hold points A, B and C. Robots respawn. First to 100 points wins." },
+                description = "Hold points A, B and C. Robots respawn at points you hold. First to 100 wins." },
             new ModeInfo { mode = GameMode.KingOfTheHill, name = "KING OF THE HILL", tagline = "ONE MOVING ZONE",
                 description = "Hold the hill to score. It moves every 80 seconds. Robots respawn. First to 100." },
             new ModeInfo { mode = GameMode.Siege, name = "SIEGE", tagline = "BASE ASSAULT",
-                description = "Destroy both enemy power cores while you defend your own. Robots respawn." },
+                description = "Destroy both enemy power cores while you protect your own. Robots respawn." },
             new ModeInfo { mode = GameMode.Escort, name = "ESCORT", tagline = "PROTECT THE WALKER",
-                description = "Walk the damaged command walker ATLAS PRIME to extraction. It moves only with you near." },
+                description = "Walk our damaged command walker ATLAS PRIME to extraction. It moves only with you near." },
             new ModeInfo { mode = GameMode.FreeForAll, name = "FREE FOR ALL", tagline = "6 MACHINES",
-                description = "Every robot for itself. First to 8 kills, or the most kills when time runs out." },
+                description = "Salvage trial: six free pilots, one wreck field. First to 8 kills, or most kills at time." },
             new ModeInfo { mode = GameMode.Survival, name = "SURVIVAL", tagline = "5 WAVES",
-                description = "Stand with two allies against five growing waves of enemy robots." },
+                description = "Hold out with two allies against five growing waves of Concession machines." },
             new ModeInfo { mode = GameMode.Mission, name = "MISSIONS", tagline = "CAMPAIGN",
-                description = "Fourteen missions: raids, sabotage, escort, defence, duels and a final assault." },
+                description = "Fourteen operations in the war for the works sites, from first contact to the final assault." },
         };
 
         // The December 2026 maps, built from the approved Blender designs (MapData). The
         // ten older maps were retired; their builders are kept in MapBuilder*.cs for now.
         public static readonly List<MapInfo> Maps = new List<MapInfo>
         {
-            new MapInfo { map = MapId.Mine, name = "OPEN-PIT MINE", description = "An abandoned copper pit 70 m deep. Haul roads spiral down the benches; fight over the crusher plant, the floor and the Saddle." },
-            new MapInfo { map = MapId.Flood, name = "FLOODED CITY", description = "Downtown under water. Wade the streets between broken towers; three crossings over the deep river." },
-            new MapInfo { map = MapId.Valley, name = "SNOW VALLEY", description = "A frozen logging valley: spruce forest, an old sawmill, the log landing and an iced-up dam. Machines frost over." },
-            new MapInfo { map = MapId.Coast, name = "CLIFF HARBOUR", description = "A fishing town climbing from its harbour to the cliff-top church; farm fields above, a shallow sea to wade below." },
+            new MapInfo { map = MapId.Mine, name = "OPEN-PIT MINE", site = "GRAYLING PIT",
+                description = "A copper pit 70 m deep. Fight down the benches over the crusher plant, the floor and the Saddle.",
+                briefing = "Copper buys reactor cores. Whoever holds the crusher plant sets the price." },
+            new MapInfo { map = MapId.Flood, name = "FLOODED CITY", site = "LOWER MERIDIAN",
+                description = "The river took downtown twenty years ago. Wade the streets between towers; three crossings over the deep channel.",
+                briefing = "The towers carry the region's last relay masts. Hold them and you hold every radio net." },
+            new MapInfo { map = MapId.Valley, name = "SNOW VALLEY", site = "ASKEL VALLEY",
+                description = "Timber country under snow: spruce forest, the old sawmill, the log landing and the iced dam. Machines frost over.",
+                briefing = "Every rebuilt roof comes from this valley. The dam above it holds back the spring melt." },
+            new MapInfo { map = MapId.Coast, name = "CLIFF HARBOUR", site = "PORT HEWEN",
+                description = "A fishing town climbing from its harbour to the cliff-top church. Farm fields above, a shallow sea to wade below.",
+                briefing = "The last deep harbour on this coast. Fuel and parts come in here, or not at all." },
         };
 
         public static readonly List<MissionInfo> Missions = new List<MissionInfo>
         {
             new MissionInfo { name = "FIRST CONTACT", map = MapId.Mine, goal = MissionGoal.EliminateAll, allies = 1,
                 enemies = new[] { RobotType.Hornet, RobotType.Hornet },
-                briefing = "Two enemy scouts are probing the old mine. Hunt them down in the pit." },
+                briefing = "Two Concession scouts are mapping the haul roads of Grayling Pit. Find them before they report back." },
             new MissionInfo { name = "SUPPLY RAID", map = MapId.Flood, goal = MissionGoal.DestroyDepots, allies = 1,
                 enemies = new[] { RobotType.Raptor, RobotType.Arachne },
-                briefing = "Destroy the three enemy fuel tanks in the flooded city. Expect guards." },
+                briefing = "The Concession fuels its machines from three tanks in the drowned streets. Burn them. Expect guards." },
             new MissionInfo { name = "HOLD THE LINE", map = MapId.Mine, goal = MissionGoal.DefendReactor, allies = 2, amount = 150f,
                 enemies = new[] { RobotType.Hornet, RobotType.Raptor, RobotType.Titan, RobotType.Bastion },
-                briefing = "Keep the mine camp reactor alive until reinforcements arrive." },
+                briefing = "They want the pit back. Keep the camp reactor running until the relief column gets here." },
             new MissionInfo { name = "UPLINK", map = MapId.Valley, goal = MissionGoal.HoldUplink, allies = 2, amount = 60f,
                 enemies = new[] { RobotType.Arachne, RobotType.Lancer, RobotType.Vanguard },
-                briefing = "Capture the uplink at the old sawmill and hold it for 60 seconds." },
+                briefing = "Their relay at the old sawmill jams our valley net. Take the uplink and hold it for 60 seconds." },
             new MissionInfo { name = "HEADHUNTER", map = MapId.Flood, goal = MissionGoal.KillCommander, allies = 2,
                 enemies = new[] { RobotType.Bastion, RobotType.Lancer, RobotType.Mammoth },
-                briefing = "The enemy commander WARLORD is somewhere in the drowned streets. Destroy him." },
+                briefing = "Their field commander, callsign WARLORD, is running the city fight in person. Find him and end it." },
             new MissionInfo { name = "LAST STAND", map = MapId.Mine, goal = MissionGoal.SurviveWaves, allies = 1, amount = 6f,
                 enemies = new RobotType[0],
-                briefing = "Cut off at the bottom of the pit. Survive six waves." },
+                briefing = "The haul road collapsed behind you. Six waves are coming down the benches. Hold out." },
             new MissionInfo { name = "IRON CONVOY", map = MapId.Valley, goal = MissionGoal.EscortVip, allies = 2,
-                briefing = "ATLAS PRIME is crippled. Walk it up the frozen valley to extraction. It only moves with you beside it." },
+                briefing = "ATLAS PRIME is crippled with the field staff aboard. Walk it up the frozen valley. It moves only with you." },
             new MissionInfo { name = "BLACKOUT", map = MapId.Flood, goal = MissionGoal.Sabotage, allies = 2,
                 enemies = new[] { RobotType.Raptor, RobotType.Vanguard, RobotType.Scarab, RobotType.Strider },
-                briefing = "Two power cores feed the enemy positions in the city. Break through and destroy both." },
+                briefing = "Two power cores feed every enemy gun in Lower Meridian. Break through and shut them down." },
             new MissionInfo { name = "SIGNAL FIRE", map = MapId.Mine, goal = MissionGoal.HoldUplink, allies = 2, amount = 90f,
                 enemies = new[] { RobotType.Hornet, RobotType.Strider, RobotType.Titan, RobotType.Raptor, RobotType.Vanguard },
-                briefing = "Seize the uplink on the mine floor and hold it for 90 seconds against a counter-attack." },
+                briefing = "Retake the uplink on the pit floor and hold it 90 seconds, so the valley towns can hear us again." },
             new MissionInfo { name = "ACE DUEL", map = MapId.Flood, goal = MissionGoal.Duel, allies = 0,
                 enemies = new[] { RobotType.Lancer },
-                briefing = "Their best pilot has challenged you. One machine against one, in the ruins. No help." },
+                briefing = "Their best contract pilot wants a clean fight in the ruins. One machine each. No help." },
             new MissionInfo { name = "EXTRACTION", map = MapId.Valley, goal = MissionGoal.Extraction, allies = 1,
                 enemies = new[] { RobotType.Hornet, RobotType.Raptor, RobotType.Arachne, RobotType.Hornet, RobotType.Juggernaut, RobotType.Raptor },
-                briefing = "Your unit is surrounded. Fight down the valley to the extraction point before they cut you off." },
+                briefing = "Your unit is cut off below the dam. Fight down the valley to the pickup before they close the road." },
             new MissionInfo { name = "FORTRESS", map = MapId.Valley, goal = MissionGoal.DefendReactor, allies = 2, amount = 210f,
                 enemies = new[] { RobotType.Raptor, RobotType.Titan, RobotType.Strider, RobotType.Colossus, RobotType.Arachne, RobotType.Bastion },
-                briefing = "Hold the valley reactor for three and a half minutes. The enemy is coming in force." },
+                briefing = "Everything they have left is coming for the valley reactor. Hold it for three and a half minutes." },
             new MissionInfo { name = "SCORCHED EARTH", map = MapId.Mine, goal = MissionGoal.DestroyDepots, allies = 2,
                 enemies = new[] { RobotType.Bastion, RobotType.Scarab, RobotType.Arachne, RobotType.Vanguard },
-                briefing = "Their whole army runs on the fuel stored at the mine. Burn all three tanks. Heavy guards." },
+                briefing = "Their whole army runs on the fuel stored in the pit. Burn all three tanks. Heavy guard." },
             new MissionInfo { name = "FINAL ASSAULT", map = MapId.Flood, goal = MissionGoal.Sabotage, allies = 2, boss = true,
                 enemies = new[] { RobotType.Colossus, RobotType.Juggernaut, RobotType.Scarab, RobotType.Strider, RobotType.Titan },
-                briefing = "Storm their stronghold in the flooded city. Their commander WARLORD guards the power cores. End this war." },
+                briefing = "WARLORD has dug in around the power cores in Lower Meridian. Take the cores, and him with them. End this." },
         };
 
         // ---- Saved progress ----

@@ -101,8 +101,11 @@ namespace RobotArena
                     break;
                 default:
                     QualitySettings.shadows = ShadowQuality.All;
-                    QualitySettings.shadowResolution = IsPhone ? ShadowResolution.Medium : ShadowResolution.High;
-                    QualitySettings.shadowCascades = IsPhone ? 1 : 2;
+                    // One cascade everywhere: the web build reads the shadow map directly in each
+                    // surface's pass (no screen-space shadow pass, see CIBuild), which has no
+                    // cascades. PC keeps near-shadow sharpness with a 4096 map instead.
+                    QualitySettings.shadowResolution = IsPhone ? ShadowResolution.Medium : ShadowResolution.VeryHigh;
+                    QualitySettings.shadowCascades = 1;
                     QualitySettings.shadowDistance = IsPhone ? 130f : 170f;
                     QualitySettings.pixelLightCount = IsPhone ? 2 : 3;
                     QualitySettings.lodBias = 1f;

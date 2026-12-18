@@ -311,6 +311,20 @@ namespace RobotArena
             return t;
         }
 
+        /// <summary>
+        /// Text drawn straight over the 3D world (sight readouts, weapon, name tags): a dark
+        /// outline instead of the drop shadow, so it reads on sand and sky as well as on rock.
+        /// </summary>
+        public static Text Outlined(Text t)
+        {
+            var sh = t.GetComponent<Shadow>();
+            if (sh != null) sh.enabled = false;
+            var o = t.gameObject.AddComponent<Outline>();
+            o.effectColor = new Color(0f, 0f, 0f, 0.7f);
+            o.effectDistance = new Vector2(1.5f, -1.5f);
+            return t;
+        }
+
         /// <summary>Big heading (Barlow Condensed Bold).</summary>
         public static Text Title(Transform parent, string text, int size, Color color)
         {

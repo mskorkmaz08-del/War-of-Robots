@@ -372,7 +372,8 @@ namespace RobotArena
                 UiKit.Child(d, "Edge", UiKit.ChamferOutline, new Color(0f, 0f, 0f, 0.6f));
                 var label = UiKit.Label(Place(rt, 0.5f, 0.86f, 240f, 34f), "", 26, Color.white, TextAnchor.MiddleCenter, true);
                 label.horizontalOverflow = HorizontalWrapMode.Overflow;
-                var dist = UiKit.Label(Place(rt, 0.5f, 0.12f, 200f, 30f), "", 22, UiKit.TextDim, TextAnchor.MiddleCenter, true);
+                UiKit.Outlined(label);
+                var dist = UiKit.Outlined(UiKit.Label(Place(rt, 0.5f, 0.12f, 200f, 30f), "", 26, UiKit.TextDim, TextAnchor.MiddleCenter, true));
                 markerViews.Add((rt, dImg, label, dist));
             }
             Vector3 from = match.Player != null ? match.Player.transform.position : cam.transform.position;
@@ -453,6 +454,7 @@ namespace RobotArena
                     var rt = UiKit.Rect("Tag", tagRoot, new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(180f, 50f));
                     var name = UiKit.Label(Place(rt, 0.5f, 0.7f, 260f, 30f), "", 26, Color.white, TextAnchor.MiddleCenter, true);
                     name.horizontalOverflow = HorizontalWrapMode.Overflow;
+                    UiKit.Outlined(name);
                     var fill = UiKit.Bar(rt, new Vector2(0.5f, 0.2f), Vector2.zero, new Vector2(130f, 9f), UiKit.Red, out var img);
                     tagViews.Add((rt, name, fill, img));
                 }

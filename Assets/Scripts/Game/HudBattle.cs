@@ -290,10 +290,13 @@ namespace RobotArena
             reticleInfo = UiKit.Rect("Info", gunReticle, new Vector2(0.5f, 0.5f), new Vector2(200f, 0f), new Vector2(260f, 84f));
             reticleRange = UiKit.Label(UiKit.Rect("Range", reticleInfo, new Vector2(0.5f, 0.5f), new Vector2(0f, 31f), new Vector2(260f, 30f)), "", 26, Bone, TextAnchor.MiddleLeft, true);
             reticleRange.horizontalOverflow = HorizontalWrapMode.Overflow;
+            UiKit.Outlined(reticleRange);
             reticleReload = UiKit.Label(UiKit.Rect("Reload", reticleInfo, new Vector2(0.5f, 0.5f), new Vector2(0f, 0f), new Vector2(260f, 30f)), "", 26, UiKit.AccentSoft, TextAnchor.MiddleLeft, true);
             reticleReload.horizontalOverflow = HorizontalWrapMode.Overflow;
+            UiKit.Outlined(reticleReload);
             armourText = UiKit.Label(UiKit.Rect("Armour", reticleInfo, new Vector2(0.5f, 0.5f), new Vector2(0f, -31f), new Vector2(260f, 30f)), "", 26, Bone, TextAnchor.MiddleLeft, true);
             armourText.horizontalOverflow = HorizontalWrapMode.Overflow;
+            UiKit.Outlined(armourText);
 
             // Hit marker: four slanted bars round the circle's centre.
             hitMarker = UiKit.Rect("HitMarker", gunReticle, new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(70f, 70f));
@@ -309,6 +312,7 @@ namespace RobotArena
             hitMarker.gameObject.SetActive(false);
             hitText = UiKit.Label(UiKit.Rect("HitText", gunReticle, new Vector2(0.5f, 0f), new Vector2(0f, -44f), new Vector2(420f, 34f)), "", 27, Color.white, TextAnchor.MiddleCenter, true);
             hitText.horizontalOverflow = HorizontalWrapMode.Overflow;
+            UiKit.Outlined(hitText);
         }
 
         /// <summary>Name, range and armour bar over the robot your sight is on.</summary>
@@ -322,9 +326,11 @@ namespace RobotArena
             lockHealth = UiKit.Bar(targetMarker, new Vector2(0.5f, 0.5f), new Vector2(0f, 32f), new Vector2(150f, 10f), UiKit.Red, out lockHealthImg);
             lockHp = UiKit.Label(UiKit.Rect("Hp", targetMarker, new Vector2(0.5f, 0.5f), new Vector2(150f, 32f), new Vector2(130f, 30f)), "", 26, Bone, TextAnchor.MiddleLeft, true);
             lockHp.horizontalOverflow = HorizontalWrapMode.Overflow;
+            UiKit.Outlined(lockHp);
             var plate = UiKit.Rect("Name", targetMarker, new Vector2(0.5f, 0.5f), new Vector2(0f, 62f), new Vector2(260f, 30f));
             lockName = UiKit.Label(plate, "", 26, Bone, TextAnchor.MiddleCenter, true);
             lockName.horizontalOverflow = HorizontalWrapMode.Overflow;
+            UiKit.Outlined(lockName);
             targetMarker.gameObject.SetActive(false);
         }
 
@@ -435,8 +441,10 @@ namespace RobotArena
             // Weapon name and magazine above the buttons.
             weaponName = UiKit.Label(UiKit.Rect("Weapon", root, new Vector2(1f, 0f), new Vector2(-250f, 508f), new Vector2(400f, 32f)), "", 28, Bone, TextAnchor.MiddleRight, true);
             weaponName.horizontalOverflow = HorizontalWrapMode.Overflow;
+            UiKit.Outlined(weaponName);
             ammoText = UiKit.Label(UiKit.Rect("Ammo", root, new Vector2(1f, 0f), new Vector2(-250f, 472f), new Vector2(400f, 32f)), "", 28, UiKit.TextDim, TextAnchor.MiddleRight, true);
             ammoText.horizontalOverflow = HorizontalWrapMode.Overflow;
+            UiKit.Outlined(ammoText);
 
             if (ShowTouch)
             {

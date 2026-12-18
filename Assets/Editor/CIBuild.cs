@@ -98,6 +98,10 @@ namespace RobotArena.EditorTools
             }
             catch (Exception e) { Debug.LogWarning("[CIBuild] App icon skipped: " + e.Message); }
 
+            // No "Made with Unity" splash between our loading page and the hangar (optional on Unity 6 Personal).
+            try { PlayerSettings.SplashScreen.show = false; }
+            catch (Exception e) { Debug.LogWarning("[CIBuild] Splash setting skipped: " + e.Message); }
+
             if (target == BuildTarget.WebGL)
             {
                 // GitHub Pages can't serve pre-compressed files with the right headers,

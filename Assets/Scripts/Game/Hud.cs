@@ -312,9 +312,13 @@ namespace RobotArena
         {
             rotatePanel = Screen("Rotate", false);
             rotatePanel.transform.SetAsLastSibling();
-            UiKit.Image(rotatePanel.transform, null, new Color(0.02f, 0.03f, 0.07f, 1f), true);
-            rotateTitle = UiKit.Title(Place(rotatePanel.transform, 0.5f, 0.55f, 1800f, 200f), "TURN YOUR PHONE", 110, UiKit.Orange);
-            rotateSub = UiKit.Label(Place(rotatePanel.transform, 0.5f, 0.42f, 1800f, 80f), "War of Robots is played sideways", 50, Color.white);
+            // Same look as every other screen: gunmetal, bone text, the logo, one orange stripe.
+            UiKit.Image(rotatePanel.transform, null, new Color(0.047f, 0.055f, 0.067f, 1f), true);
+            var badge = Resources.Load<Sprite>("UI/LogoBadge");
+            if (badge != null) UiKit.Image(UiKit.Rect("Badge", rotatePanel.transform, new Vector2(0.5f, 0.5f), new Vector2(0f, 270f), new Vector2(220f, 220f)), badge, Color.white).preserveAspect = true;
+            rotateTitle = UiKit.Title(UiKit.Rect("Title", rotatePanel.transform, new Vector2(0.5f, 0.5f), new Vector2(0f, 40f), new Vector2(1800f, 160f)), "TURN YOUR PHONE", 110, UiKit.TextBright);
+            UiKit.Image(UiKit.Rect("Stripe", rotatePanel.transform, new Vector2(0.5f, 0.5f), new Vector2(0f, -60f), new Vector2(160f, 5f)), null, UiKit.Accent);
+            rotateSub = UiKit.Label(UiKit.Rect("Sub", rotatePanel.transform, new Vector2(0.5f, 0.5f), new Vector2(0f, -130f), new Vector2(1800f, 80f)), "War of Robots is played sideways", 50, UiKit.TextDim);
             rotatePanel.SetActive(false);
         }
     }

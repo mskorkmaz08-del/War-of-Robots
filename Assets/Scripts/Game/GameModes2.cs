@@ -58,7 +58,7 @@ namespace RobotArena
             Vector3 pos = RespawnPoint(team);
             if (wasPlayer)
             {
-                M.RemoveWreck(old);
+                M.RetireWreck(old);
                 var p = M.SpawnPlayer(pos);
                 M.ShowAnnouncement("BACK IN THE FIGHT", UiKit.Cyan);
                 OnPlayerBack(p);
@@ -68,12 +68,12 @@ namespace RobotArena
             {
                 var rtype = M.TypeOf(old);
                 string rname = old.displayName;
-                M.RemoveWreck(old);
+                M.RetireWreck(old);
                 return M.SpawnRemotePlayer(owner, rtype, pos, rname);
             }
             var type = M.TypeOf(old);
             string name = old.displayName;
-            M.RemoveWreck(old);
+            M.RetireWreck(old);
             var d = M.SpawnRobot(type, team, pos, name);
             var b = Brain(d);
             if (b != null) b.startDelay = 0.5f;
@@ -109,8 +109,11 @@ namespace RobotArena
     public class DominationMode : RespawnMode
     {
         const float ScoreToWin = 100f;
-        const float PointsPerZonePerSecond = 0.6f;
-        const float TimeLimit = 420f;
+        // 0.3 a point a second: holding two points wins in ~167 s, three in ~111 s, so one
+        // early death no longer decides a match. ("?dom=old" restores 0.6 and 420 s.)
+        static readonly bool OldPace = PerfStats.Param("dom") == "old";
+        static float PointsPerZonePerSecond => OldPace ? 0.6f : 0.3f;
+        static float TimeLimit => OldPace ? 420f : 480f;
 
         readonly List<CaptureZone> zones = new List<CaptureZone>();
         readonly List<WorldMarker> zoneMarkers = new List<WorldMarker>();
@@ -140,6 +143,31 @@ namespace RobotArena
         }
 
         protected override void Orders(Damageable d) => assignTimer = 0f;
+
+        /// <summary>
+        /// Robots come back at a point their team holds (uncontested, no enemy within
+        /// 150 m), the one nearest the front, so a held point is worth something and a
+        /// death doesn't cost a long walk from base. Otherwise the base as before.
+        /// "?dom=old" keeps base respawns.
+        /// </summary>
+        protected override Vector3 RespawnPoint(int team)
+        {
+            if (OldPace) return base.RespawnPoint(team);
+            CaptureZone best = null;
+            float bestFront = float.MaxValue;
+            foreach (var z in zones)
+            {
+                if (z == null || z.Owner != team || z.Contested) continue;
+                Vector3 zp = z.transform.position;
+                if (NearestEnemy(zp, team) < 150f) continue;
+                // Nearest the front = furthest from our own base.
+                float front = -Vector3.Distance(zp, L.Base(team));
+                if (front < bestFront) { bestFront = front; best = z; }
+            }
+            if (best == null) return base.RespawnPoint(team);
+            Vector3 p = best.transform.position;
+            return NavGrid.OpenSpot(p + FlatDir(L.Base(team) - p) * 55f, 2);
+        }
 
         void AssignGoals()
         {
@@ -508,6 +536,9 @@ namespace RobotArena
         int enemyCap = 3;
         float assignTimer;
         float moving;
+        // Stall check: the walker must close on its waypoint by 10 m every 25 s of moving.
+        float legBest = float.MaxValue, legTimer;
+        int legWp = -1;
 
         public override bool IsMission => missionIndex >= 0;
         public override string ModeName => IsMission ? MatchSetup.Missions[missionIndex].name : "ESCORT";
@@ -528,6 +559,17 @@ namespace RobotArena
             waypoints.Add(NavGrid.OpenSpot(L.zones[1], 3));
             waypoints.Add(NavGrid.OpenSpot(Vector3.Lerp(L.zones[1], extraction, 0.5f), 3));
             waypoints.Add(extraction);
+            // Drop legs the big walker can't reach (a waypoint on a ledge cut off by a cliff).
+            Vector3 from = start;
+            var route = new List<Vector3>();
+            for (int i = 0; i < waypoints.Count - 1; )
+            {
+                bool ok = NavGrid.Route(from, waypoints[i], 3, route);
+                yield return null;
+                if (!ok) { waypoints.RemoveAt(i); continue; }
+                from = waypoints[i];
+                i++;
+            }
 
             yield return SpawnPlayerAndAllies(2, true);
             vip = M.SpawnRobot(RobotType.Mammoth, 0, NavGrid.OpenSpot(start, 3), "ATLAS PRIME");
@@ -578,6 +620,15 @@ namespace RobotArena
             bool go = EscortNear();
             moving = go ? 1f : 0f;
             if (wp < waypoints.Count && Vector3.Distance(Flat(vip.transform.position), Flat(waypoints[wp])) < 30f) wp++;
+            // A waypoint it can't close on is skipped rather than stalling the match.
+            if (wp < waypoints.Count - 1)
+            {
+                float dist = Vector3.Distance(Flat(vip.transform.position), Flat(waypoints[wp]));
+                if (legWp != wp) { legWp = wp; legBest = dist; legTimer = 0f; }
+                if (dist < legBest - 10f) { legBest = dist; legTimer = 0f; }
+                else if (go) legTimer += dt;
+                if (legTimer > 25f) wp++;
+            }
             if (wp >= waypoints.Count || Vector3.Distance(Flat(vip.transform.position), Flat(extraction)) < 40f)
             {
                 Win(IsMission ? "MISSION COMPLETE" : "VICTORY", "ATLAS PRIME made it out.");
@@ -652,7 +703,22 @@ namespace RobotArena
         const int KillsToWin = 8;
         const float TimeLimit = 420f;
         readonly Dictionary<Damageable, int> kills = new Dictionary<Damageable, int>();
-        readonly Dictionary<string, int> score = new Dictionary<string, int>();
+        // Scores are kept per robot slot, not per display name: the player's robot is named
+        // after its model, and a name shared with an enemy must never merge two scores.
+        // The key is the BattleStats row, which a respawned robot carries on.
+        readonly Dictionary<object, int> score = new Dictionary<object, int>();
+        readonly Dictionary<object, string> names = new Dictionary<object, string>();
+        object playerKey;
+
+        static object KeyOf(Damageable d) => d == null ? null : (object)BattleStats.Of(d) ?? d.displayName + "#" + d.team;
+
+        void Enter(Damageable d)
+        {
+            var k = KeyOf(d);
+            if (k == null) return;
+            if (!score.ContainsKey(k)) score[k] = 0;
+            names[k] = d.displayName;
+        }
         readonly List<Vector3> spots = new List<Vector3>();
         float clock = TimeLimit;
         int nextTeam = 1;
@@ -668,7 +734,8 @@ namespace RobotArena
                 spots.Add(NavGrid.OpenSpot(new Vector3(Mathf.Sin(a), 0f, Mathf.Cos(a)) * 300f, 2));
             }
             var player = M.SpawnPlayer(spots[0]);
-            score[player.displayName] = 0;
+            Enter(player);
+            playerKey = KeyOf(player);
             yield return null;
             var types = RandomTeam(5);
             for (int i = 0; i < 5; i++)
@@ -677,7 +744,7 @@ namespace RobotArena
                 // Six robots spread round the ring of ten spots: 0, 1, 3, 5, 6, 8 (each its own spot).
                 var e = M.SpawnRobot(types[i] == M.PlayerType ? RandomType(M.PlayerType) : types[i], nextTeam++, spots[(i + 1) * spots.Count / 6], NextEnemyName());
                 Orders(e);
-                score[e.displayName] = 0;
+                Enter(e);
                 yield return null;
             }
             UpdateText();
@@ -713,31 +780,41 @@ namespace RobotArena
         {
             if (Over) return;
             var killer = d.LastAttacker;
-            if (killer != null && killer != d)
+            var killerKey = KeyOf(killer);
+            if (killer != null && killer != d && killerKey != null)
             {
-                score.TryGetValue(killer.displayName, out int k);
-                score[killer.displayName] = k + 1;
+                score.TryGetValue(killerKey, out int k);
+                score[killerKey] = k + 1;
+                if (!names.ContainsKey(killerKey)) names[killerKey] = killer.displayName;
                 if (k + 1 >= KillsToWin) { Finish(); return; }
             }
             base.RobotDied(d);
             UpdateText();
         }
 
-        void Finish()
+        int Mine()
         {
-            string you = M.Player != null ? M.Player.displayName : "";
-            string leader = Leader(out int top);
-            score.TryGetValue(you, out int mine);
-            if (mine >= top) Win("VICTORY", "Top of the scrapheap with " + mine + " kills.");
-            else Lose("DEFEAT", leader + " won with " + top + " kills. You scored " + mine + ".");
+            if (playerKey == null || !score.TryGetValue(playerKey, out int mine)) return 0;
+            return mine;
         }
 
-        string Leader(out int top)
+        void Finish()
+        {
+            int mine = Mine();
+            object leader = Leader(out int top);
+            if (mine >= top) Win("VICTORY", "The salvage is yours: " + mine + " kills.");
+            else Lose("DEFEAT", NameOf(leader) + " takes the salvage with " + top + " kills. You scored " + mine + ".");
+        }
+
+        string NameOf(object key) => key != null && names.TryGetValue(key, out var n) ? n : "";
+
+        /// <summary>The top scorer; the player wins ties for the lead display.</summary>
+        object Leader(out int top)
         {
             top = -1;
-            string who = "";
+            object who = null;
             foreach (var kv in score)
-                if (kv.Value > top) { top = kv.Value; who = kv.Key; }
+                if (kv.Value > top || (kv.Value == top && kv.Key == playerKey)) { top = kv.Value; who = kv.Key; }
             return who;
         }
 
@@ -752,12 +829,11 @@ namespace RobotArena
 
         void UpdateText()
         {
-            string you = M.Player != null ? M.Player.displayName : "";
-            score.TryGetValue(you, out int mine);
-            string leader = Leader(out int top);
+            int mine = Mine();
+            object leader = Leader(out int top);
             Status = "YOU " + mine + "    LEAD " + top + "    " + Clock(clock);
             Objective = RespawnIn > 0f ? "Respawning in " + Mathf.CeilToInt(RespawnIn)
-                : leader == you || top <= mine ? "You lead. First to " + KillsToWin + " kills wins" : leader + " leads. First to " + KillsToWin + " kills wins";
+                : leader == playerKey || top <= mine ? "You lead. First to " + KillsToWin + " kills wins" : NameOf(leader) + " leads. First to " + KillsToWin + " kills wins";
         }
     }
 }

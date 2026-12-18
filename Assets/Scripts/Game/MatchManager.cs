@@ -486,6 +486,30 @@ namespace RobotArena
             Destroy(d.gameObject);
         }
 
+        /// <summary>
+        /// A respawning robot's wreck: it stops counting as a robot of the match now (lists,
+        /// network) but stays on the field burning for 20 s before it is cleared, so the
+        /// death fire never pops out of existence on screen. "?wreck=0" clears at once.
+        /// </summary>
+        public void RetireWreck(Damageable d)
+        {
+            if (d == null) return;
+            if (PerfStats.Param("wreck") == "0") { RemoveWreck(d); return; }
+            net.Unregister(d);
+            Allies.Remove(d);
+            Enemies.Remove(d);
+            types.Remove(d);
+            remoteHumans.Remove(d);
+            if (d == Player) Player = null;
+            StartCoroutine(ClearRetired(d, 20f));
+        }
+
+        IEnumerator ClearRetired(Damageable d, float delay)
+        {
+            yield return new WaitForSeconds(delay);
+            if (d != null && d.IsDead) Destroy(d.gameObject);
+        }
+
         /// <summary>Rebuilds fallen teammates at the base (between survival waves).</summary>
         public void ReviveAllies()
         {

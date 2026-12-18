@@ -10,20 +10,15 @@ namespace RobotArena
         public float range = 240f;
         public Transform[] spinners = new Transform[0];
         float spinSpeed;
-        AudioSource fireLoop;
+        GameAudio.LoopVoice fireLoop;
 
         protected override void Start()
         {
             base.Start();
-            fireLoop = gameObject.AddComponent<AudioSource>();
-            GameAudio.Configure3D(fireLoop, 25f, 380f);
-            fireLoop.clip = GameAudio.GatlingLoop();
-            fireLoop.loop = true;
-            fireLoop.volume = 0f;
-            fireLoop.Play();
+            fireLoop = GameAudio.Loop3D(gameObject, Sfx.GatlingLoop);
         }
 
-        void OnDisable() { if (fireLoop != null) fireLoop.volume = 0f; }
+        void OnDisable() { if (fireLoop != null) fireLoop.Stop(); }
 
         protected override void Update()
         {
@@ -33,7 +28,7 @@ namespace RobotArena
             spinSpeed = Mathf.MoveTowards(spinSpeed, shooting ? 1440f : 0f, Time.deltaTime * 1800f);
             foreach (var s in spinners) if (s != null) s.Rotate(0f, 0f, spinSpeed * Time.deltaTime, Space.Self);
             bool firing = shooting && spinSpeed >= 700f;
-            if (fireLoop != null) fireLoop.volume = Mathf.MoveTowards(fireLoop.volume, firing ? 0.75f : 0f, Time.deltaTime * (firing ? 12f : 6f));
+            if (fireLoop != null) fireLoop.Drive(firing ? 0.75f : 0f, firing ? 12f : 6f);
             if (shooting && spinSpeed < 700f) return; // spinning up
             base.Update();
         }
@@ -62,6 +57,7 @@ namespace RobotArena
             Beam.Spawn(from, to, 0.22f, new Color(1f, 0.85f, 0.4f), 0.05f);
             Fx.MuzzleFlash(from, dir, 0.45f);
             if (IsPlayer) FollowCamera.Shake(0.03f, from, 40f);
+            ShotWeight(muzzle, 0.05f, 0.03f, 0f, 0f);
         }
     }
 
@@ -83,8 +79,9 @@ namespace RobotArena
             m.speed = 95f;
             m.turnRate = 0f;
             Fx.MuzzleFlash(muzzle.position, dir, 0.7f);
-            GameAudio.Play(Sfx.MissileLaunch, muzzle.position, 0.7f, Random.Range(1.1f, 1.3f));
+            GameAudio.Play(Sfx.RocketPodLaunch, muzzle.position, 0.7f, Random.Range(1.1f, 1.3f));
             if (IsPlayer) FollowCamera.Shake(0.06f, muzzle.position, 50f);
+            ShotWeight(muzzle, 0.15f, 0.05f, 0.03f, 0f);
         }
     }
 
@@ -118,8 +115,9 @@ namespace RobotArena
                 shell.radius = 9f;
                 shell.fxSize = 1.6f;
                 Fx.MuzzleFlash(from, v.normalized, 1.2f);
-                GameAudio.Play(Sfx.Cannon, from, 0.8f, Random.Range(1.2f, 1.35f));
+                GameAudio.Play(Sfx.MortarFire, from, 0.8f, Random.Range(1.2f, 1.35f));
                 if (IsPlayer) FollowCamera.Shake(0.12f, from, 60f);
+                ShotWeight(muzzle, 0.3f, 0f, 0.08f, 0f);
                 yield return new WaitForSeconds(0.16f);
             }
         }
@@ -151,7 +149,7 @@ namespace RobotArena
         {
             charging = true;
             chargeStart = Time.time;
-            GameAudio.Play(Sfx.RailCharge, transform.position, 0.6f, 1.4f);
+            GameAudio.Play(Sfx.TeslaCharge, transform.position, 0.6f, 1.4f);
         }
 
         void Discharge()
@@ -161,8 +159,12 @@ namespace RobotArena
             var muzzle = muzzles.Length > 0 ? muzzles[0] : transform;
             Vector3 from = muzzle.position;
 
-            // First target: the locked one, else whatever is under the aim point.
+            // First target: the locked one, else whatever is under the aim point. The player's
+            // "locked" enemy is simply whatever is under the crosshair out to 1500 m, so it only
+            // counts inside the storm's range and with a clear line to it (no sniping through walls).
             Damageable first = turret != null ? turret.Target : null;
+            if (first != null && (first.IsDead || Vector3.Distance(from, first.Center) > range + first.size * 3f || !InSight(from, first)))
+                first = null;
             if (first == null)
             {
                 Vector3 dir = AimDirection(muzzle);
@@ -174,7 +176,8 @@ namespace RobotArena
                 else Bolt(from, from + dir * range);
             }
 
-            var hitList = new System.Collections.Generic.List<Damageable>();
+            var hitList = HitList;
+            hitList.Clear();
             Damageable current = first;
             Vector3 p = from;
             while (current != null && hitList.Count < maxTargets)
@@ -189,9 +192,21 @@ namespace RobotArena
             }
 
             Fx.EnergyBurst(from, color, 1.4f);
-            GameAudio.Play(Sfx.Tesla, from, 1f);
-            GameAudio.Play(Sfx.Sizzle, p, 0.9f);
+            GameAudio.Play(Sfx.TeslaDischarge, from, 1f);
+            GameAudio.Play(Sfx.TeslaArcHit, p, 0.9f);
             FollowCamera.Shake(IsPlayer ? 0.4f : 0.15f, from, 120f);
+        }
+
+        static readonly System.Collections.Generic.List<Damageable> HitList = new System.Collections.Generic.List<Damageable>();
+
+        /// <summary>A clear line from the coil to the robot: the first thing in the way is that robot.</summary>
+        bool InSight(Vector3 from, Damageable d)
+        {
+            Vector3 to = d.Center - from;
+            float len = to.magnitude;
+            if (len < 1f) return true;
+            if (!HitScan(from, to / len, len, out RaycastHit hit)) return true;
+            return hit.collider.GetComponentInParent<Damageable>() == d;
         }
 
         Damageable NextInChain(Vector3 from, System.Collections.Generic.List<Damageable> done)
@@ -227,6 +242,7 @@ namespace RobotArena
             }
         }
 
+        protected override void CancelCharge() { charging = false; }
         void OnDisable() { charging = false; }
     }
 
@@ -237,7 +253,7 @@ namespace RobotArena
         public float range = 42f;
         public float coneAngle = 16f;
         ParticleSystem[] flames;
-        AudioSource roar;
+        GameAudio.LoopVoice roar;
         bool wasOn;
         float fuelUsed;
         static readonly Collider[] Hits = new Collider[64];
@@ -261,13 +277,7 @@ namespace RobotArena
                     shape.angle = coneAngle * 0.6f;
                 }
             }
-            roar = gameObject.AddComponent<AudioSource>();
-            GameAudio.Configure3D(roar, 20f, 200f);
-            roar.clip = GameAudio.FlameLoop();
-            roar.loop = true;
-            roar.volume = 0f;
-            roar.pitch = 1f;
-            roar.Play();
+            roar = GameAudio.Loop3D(gameObject, Sfx.FlameLoop);
         }
 
         protected override void Update()
@@ -284,7 +294,7 @@ namespace RobotArena
             if (on && !wasOn && muzzles.Length > 0) GameAudio.Play(Sfx.FlameStart, muzzles[0].position, 0.8f);
             wasOn = on;
             if (flames != null) foreach (var f in flames) Fx.SetRate(f, on ? 140f : 0f);
-            if (roar != null) roar.volume = Mathf.MoveTowards(roar.volume, on ? 0.8f : 0f, Time.deltaTime * 5f);
+            if (roar != null) roar.Drive(on ? 0.8f : 0f, 5f);
             if (!on || muzzles.Length == 0) return;
 
             lastFire = Time.time;
@@ -300,6 +310,7 @@ namespace RobotArena
                 if (d == null || d == owner || d.IsDead || !seen.Add(d)) continue;
                 Vector3 to = d.Center - from;
                 if (Vector3.Angle(dir, to) > coneAngle + 10f || to.magnitude > range + d.size * 3f) continue;
+                if (!FlameReaches(from, to, d)) continue;
                 d.TakeDamage(damagePerSecond * Time.deltaTime, d.Center, owner);
             }
             if (IsPlayer) FollowCamera.Shake(0.015f, from, 30f);
@@ -307,10 +318,23 @@ namespace RobotArena
 
         protected override void Fire() { }
 
+        // Flame doesn't go through walls: one ray per target every 0.1 s, remembered between.
+        readonly System.Collections.Generic.Dictionary<Damageable, Vector2> sight = new System.Collections.Generic.Dictionary<Damageable, Vector2>();
+
+        bool FlameReaches(Vector3 from, Vector3 to, Damageable d)
+        {
+            if (sight.TryGetValue(d, out Vector2 s) && Time.time - s.x < 0.1f) return s.y > 0f;
+            float len = to.magnitude;
+            bool clear = len < 1f || !HitScan(from, to / len, len, out RaycastHit hit) || hit.collider.GetComponentInParent<Damageable>() == d;
+            if (sight.Count > 32) sight.Clear();
+            sight[d] = new Vector2(Time.time, clear ? 1f : 0f);
+            return clear;
+        }
+
         void OnDisable()
         {
             if (flames != null) foreach (var f in flames) Fx.SetRate(f, 0f);
-            if (roar != null) roar.volume = 0f;
+            if (roar != null) roar.Stop();
         }
     }
 }

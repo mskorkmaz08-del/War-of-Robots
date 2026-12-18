@@ -10,7 +10,33 @@ namespace RobotArena
     {
         static bool applied;
 
-        public static bool IsPhone => Application.isMobilePlatform;
+        /// <summary>
+        /// A phone or tablet. iPadOS Safari reports a Mac, so in the browser the page's own
+        /// check (touch points on a "Macintosh") counts too: iPads get the phone settings.
+        /// </summary>
+        public static bool IsPhone
+        {
+            get
+            {
+                if (Application.isMobilePlatform) return true;
+#if UNITY_WEBGL && !UNITY_EDITOR
+                if (webMobile < 0)
+                {
+                    webMobile = 0;
+                    try { webMobile = WorIsMobile(); } catch (System.Exception) { }
+                }
+                return webMobile == 1;
+#else
+                return false;
+#endif
+            }
+        }
+
+#if UNITY_WEBGL && !UNITY_EDITOR
+        static int webMobile = -1;
+        [System.Runtime.InteropServices.DllImport("__Internal")]
+        static extern int WorIsMobile();
+#endif
 
         public static void Apply()
         {
@@ -24,7 +50,8 @@ namespace RobotArena
 #else
             Application.targetFrameRate = 60;
 #endif
-            QualitySettings.vSyncCount = 0;
+            // vSync / steady-30 mode (GRAPHICS > FRAME RATE).
+            FramePacing.Apply();
 
             if (applied) return;
             applied = true;
@@ -101,8 +128,11 @@ namespace RobotArena
                     break;
                 default:
                     QualitySettings.shadows = ShadowQuality.All;
-                    QualitySettings.shadowResolution = IsPhone ? ShadowResolution.Medium : ShadowResolution.High;
-                    QualitySettings.shadowCascades = IsPhone ? 1 : 2;
+                    // One cascade everywhere: the web build reads the shadow map directly in each
+                    // surface's pass (no screen-space shadow pass, see CIBuild), which has no
+                    // cascades. PC keeps near-shadow sharpness with a 4096 map instead.
+                    QualitySettings.shadowResolution = IsPhone ? ShadowResolution.Medium : ShadowResolution.VeryHigh;
+                    QualitySettings.shadowCascades = 1;
                     QualitySettings.shadowDistance = IsPhone ? 130f : 170f;
                     QualitySettings.pixelLightCount = IsPhone ? 2 : 3;
                     QualitySettings.lodBias = 1f;
@@ -132,7 +162,46 @@ namespace RobotArena
             return probe;
         }
 
-        /// <summary>Camera settings: the fog hides everything past ~650 m anyway.</summary>
+        static ReflectionProbe worldProbe;
+
+        /// <summary>
+        /// The battle's reflection probe: covers every map whole (4 km box, lowest importance so
+        /// the hangar's own probe still wins there). Renders the menu scene now and is rendered
+        /// again for each map by RefreshReflections, so armour, puddles and water reflect the
+        /// map's own sky and ground instead of the menu's.
+        /// </summary>
+        public static ReflectionProbe AddWorldReflections(Transform parent)
+        {
+            worldProbe = AddReflections(parent, new Vector3(0f, 20f, 0f), new Vector3(4000f, 1000f, 4000f));
+            worldProbe.importance = 0;
+            worldProbe.farClipPlane = 1000f;
+            // Shots never end up in the reflection.
+            worldProbe.cullingMask = ~(1 << Shell.ShotLayer);
+            return worldProbe;
+        }
+
+        /// <summary>
+        /// Re-renders the battle probe once the map, its light and its sky are in place (robots
+        /// come later). One 6-face render at 128 px during loading; nothing per frame.
+        /// </summary>
+        public static void RefreshReflections()
+        {
+            if (worldProbe == null) return;
+            float y = 0f;
+            RaycastHit hit;
+            if (Physics.Raycast(new Vector3(0f, 1500f, 0f), Vector3.down, out hit, 3000f, ~(1 << Shell.ShotLayer), QueryTriggerInteraction.Ignore))
+                y = hit.point.y;
+            worldProbe.transform.position = new Vector3(0f, y + 25f, 0f);
+            worldProbe.refreshMode = UnityEngine.Rendering.ReflectionProbeRefreshMode.ViaScripting;
+            worldProbe.RenderProbe();
+        }
+
+        /// <summary>
+        /// Camera settings: the fog hides everything past ~650 m anyway.
+        /// HDR stays off on the camera itself: on Medium/High PostFx renders the scene into its
+        /// own R11G11B10 float texture (same 32 bits a pixel), which keeps light above 1.0 without
+        /// Unity adding a half-float intermediate. Low stays plain LDR straight to the screen.
+        /// </summary>
         public static void TuneCamera(Camera cam)
         {
             if (cam == null) return;

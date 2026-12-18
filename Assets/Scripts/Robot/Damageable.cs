@@ -70,6 +70,17 @@ namespace RobotArena
         public event System.Action<Damageable> Died;
         public event System.Action<float, Vector3> Damaged;
 
+        /// <summary>
+        /// Every hit on every robot, from any weapon (shells, splash, beams, flame, missiles,
+        /// tesla, EMP, rams, superpowers): victim, attacker (may be null), the damage that
+        /// actually came off its health after shields, armour powers and buffs, and where.
+        /// The amount is 0 when the spawn shield or an absorbing shield stopped all of it
+        /// (so the HUD can say "BLOCKED"). victim.IsDead is already true
+        /// when the hit killed it. Never raised for friendly fire, which does nothing. On
+        /// an online client it comes from the host's health updates, with no attacker.
+        /// </summary>
+        public static event System.Action<Damageable, Damageable, float, Vector3> AnyDamaged;
+
         int partsDetached;
         ParticleSystem damageSmoke;
         ParticleSystem damageFire;
@@ -108,10 +119,46 @@ namespace RobotArena
                 ApplyDamage(Health + maxHealth, p, null, true);
         }
 
-        public void TakeDamage(float amount, Vector3 point, Damageable attacker = null)
+        Turret turretCache;
+        bool turretKnown;
+        /// <summary>The robot's turret (upper body), if it has one. Cached.</summary>
+        public Turret Turret
         {
-            if (NetClient) return;
-            ApplyDamage(amount, point, attacker);
+            get
+            {
+                if (!turretKnown) { turretCache = GetComponent<Turret>(); turretKnown = true; }
+                return turretCache;
+            }
+        }
+        BoxCollider torsoBox;
+        bool torsoKnown;
+        /// <summary>
+        /// Walkers with a separate chest box (the highest of the hull's boxes): hits on it are
+        /// judged against the way the upper body faces. Null for everything else.
+        /// </summary>
+        public BoxCollider TorsoBox
+        {
+            get
+            {
+                if (torsoKnown) return torsoBox;
+                torsoKnown = true;
+                if (!IsWalker) return null;
+                var boxes = GetComponents<BoxCollider>();
+                if (boxes.Length < 2) return null;
+                foreach (var b in boxes)
+                    if (!b.isTrigger && (torsoBox == null || b.center.y > torsoBox.center.y)) torsoBox = b;
+                return torsoBox;
+            }
+        }
+        bool? isWalker;
+        /// <summary>A legged robot: its upper body turns on the hips (armour faces follow it).</summary>
+        public bool IsWalker => isWalker ??= GetComponent<WalkerLocomotion>() != null;
+
+        /// <summary>Deals damage; returns what actually came off the robot's health (0 if blocked).</summary>
+        public float TakeDamage(float amount, Vector3 point, Damageable attacker = null)
+        {
+            if (NetClient) return 0f;
+            return ApplyDamage(amount, point, attacker);
         }
 
         /// <summary>Superpowers: incoming damage is multiplied by this (shields, fortress mode).</summary>
@@ -129,18 +176,18 @@ namespace RobotArena
             if (health < Health - 0.01f) ApplyDamage(Health - Mathf.Max(0f, health), Center, null, true);
         }
 
-        void ApplyDamage(float amount, Vector3 point, Damageable attacker, bool raw = false)
+        float ApplyDamage(float amount, Vector3 point, Damageable attacker, bool raw = false)
         {
-            if (IsDead || amount <= 0f) return;
-            if (attacker != null && attacker.team == team && attacker != this) return;
-            if (!raw && Shielded) return;
+            if (IsDead || amount <= 0f) return 0f;
+            if (attacker != null && attacker.team == team && attacker != this) return 0f;
+            if (!raw && Shielded) { AnyDamaged?.Invoke(this, attacker, 0f, point); return 0f; }
             if (!raw && team == 0 && attacker != null && attacker.team != 0) amount *= EnemyDamageToPlayer;
             if (!raw)
             {
                 if (attacker != null && attacker != this) amount *= attacker.DamageDealtMul;
                 amount *= DamageTakenMul;
                 if (Absorb != null) amount = Absorb(amount, point);
-                if (amount <= 0f) return;
+                if (amount <= 0f) { AnyDamaged?.Invoke(this, attacker, 0f, point); return 0f; }
             }
             if (attacker != null && attacker != this)
             {
@@ -173,6 +220,9 @@ namespace RobotArena
             }
 
             if (Health <= 0f) Die();
+            // After the death check, so a listener can read victim.IsDead for a kill.
+            AnyDamaged?.Invoke(this, attacker, amount, point);
+            return amount;
         }
 
         void BlowOff(Transform part, Vector3 hitPoint, bool ownBlast = true)
@@ -189,7 +239,7 @@ namespace RobotArena
             if (col == null)
             {
                 var box = part.gameObject.AddComponent<BoxCollider>();
-                var renderers = part.GetComponentsInChildren<Renderer>();
+                var renderers = part.GetComponentsInChildren<MeshRenderer>();   // not a fire's particle plume
                 if (renderers.Length > 0)
                 {
                     Bounds b = renderers[0].bounds;
@@ -207,15 +257,41 @@ namespace RobotArena
                 if (own != col) Physics.IgnoreCollision(col, own, true);
             var rb = part.gameObject.GetComponent<Rigidbody>();
             if (rb == null) rb = part.gameObject.AddComponent<Rigidbody>();
-            rb.mass = Mathf.Max(200f, part.lossyScale.x * part.lossyScale.y * part.lossyScale.z * 400f);
+            rb.mass = PartMass(part, col);
+            if (!PhysicsSetup.Legacy) rb.collisionDetectionMode = CollisionDetectionMode.ContinuousSpeculative;
             Compat.SetVelocity(rb, Body != null ? Compat.GetVelocity(Body) : Vector3.zero);
             Vector3 away = (part.position - hitPoint).normalized + Vector3.up;
             rb.AddForce(away.normalized * 14f, ForceMode.VelocityChange);
             rb.AddTorque(Random.insideUnitSphere * 6f, ForceMode.VelocityChange);
             Fx.Sparks(part.position, away, ownBlast ? 30 : 14, 25f, 90f);
             if (ownBlast) Fx.Explosion(part.position, 0.6f * size);
-            GameAudio.Play(Sfx.MetalHit, part.position, 1f, 0.7f);
+            GameAudio.Play(Sfx.PartTornOff, part.position, 1f, 0.7f);
             Destroy(part.gameObject, 12f);
+        }
+
+        /// <summary>
+        /// A torn-off part's weight from its size: hollow armour and machinery, about 300 kg per
+        /// cubic metre of its bounding box, 0.3-4.5 t. (The sculpted parts are unit-scale meshes,
+        /// so the old guess from the transform's scale gave every one of them 400 kg.) Kept under
+        /// 5 t so robots still treat it as loose debris (Unstuck).
+        /// </summary>
+        static float PartMass(Transform part, Collider col)
+        {
+            if (PhysicsSetup.Legacy) return Mathf.Max(200f, part.lossyScale.x * part.lossyScale.y * part.lossyScale.z * 400f);
+            // The renderers' bounds are always current (a collider just added or moved may not be
+            // synced to the physics scene yet).
+            // (Meshes only: a fire burning on the part has a particle renderer with a huge plume.)
+            var renderers = part.GetComponentsInChildren<MeshRenderer>();
+            Vector3 size;
+            if (renderers.Length > 0)
+            {
+                Bounds b = renderers[0].bounds;
+                foreach (var r in renderers) b.Encapsulate(r.bounds);
+                size = b.size * 0.8f;   // the parts are rounded and tapered, not boxes
+            }
+            else size = col.bounds.size;
+            float volume = size.x * size.y * size.z;
+            return Mathf.Clamp(volume * 300f, 300f, 4500f);
         }
 
         void Die()
@@ -363,7 +439,7 @@ namespace RobotArena
 
             // Heavy things grinding together: sparks and a clang.
             Fx.Sparks(contact.point, contact.normal, Mathf.RoundToInt(Mathf.Clamp(speed * 2f, 8f, 60f)), speed, 100f);
-            GameAudio.Play(Sfx.MetalHit, contact.point, Mathf.Clamp01(speed / 25f), Random.Range(0.6f, 0.9f));
+            GameAudio.Play(Sfx.CollisionClang, contact.point, Mathf.Clamp01(speed / 25f), Random.Range(0.6f, 0.9f));
             FollowCamera.Shake(Mathf.Clamp01(speed / 40f) * 0.5f, contact.point, 80f);
 
             if (speed < impactThreshold) return;
@@ -414,8 +490,7 @@ namespace RobotArena
             }
             Fx.Explosion(pos, fxSize, onMachine);
             WorldDetail.Blast(pos, radius, damage);
-            GameAudio.Play(fxSize > 1.5f ? Sfx.BigExplosion : Sfx.Explosion, pos, 1f, Random.Range(0.85f, 1.1f));
-            if (fxSize >= 1f) GameAudio.Play(Sfx.Debris, pos, 0.7f, Random.Range(0.9f, 1.1f));
+            GameAudio.Play(fxSize > 1.5f ? Sfx.ExplosionLarge : fxSize >= 1f ? Sfx.ExplosionMedium : Sfx.ExplosionSmall, pos, 1f, Random.Range(0.85f, 1.1f));
             FollowCamera.Shake(0.35f * fxSize, pos, 120f);
 
             var hitRobots = HitRobots;
@@ -433,6 +508,17 @@ namespace RobotArena
             }
 
             ApplyForce(pos, radius * 1.3f, force, attacker);
+        }
+
+        /// <summary>
+        /// How hard a push moves a robot compared with a 50 t Titan (which stays exactly as
+        /// tuned): sqrt(50000 / mass), so a 22 t Strider rocks about 1.5x as much and the
+        /// 220 t Goliath about half. Clamped so nothing gets silly.
+        /// </summary>
+        public static float RobotPush(Rigidbody rb)
+        {
+            if (rb == null || rb.mass <= 0f) return 1f;
+            return Mathf.Clamp(Mathf.Sqrt(50000f / rb.mass), 0.35f, 1.6f);
         }
 
         /// <summary>Physics push only. Force is roughly the speed change (m/s) at the centre.</summary>
@@ -455,7 +541,11 @@ namespace RobotArena
                 {
                     // Robots rock a little but don't get thrown about: softer push,
                     // applied closer to the centre of mass so it spins them less.
-                    massScale *= 0.45f;
+                    // Every robot from 37.5 t up used to sit at the 0.08 floor, so a 220 t Goliath
+                    // took the same shove as a 50 t Titan: scale by weight above that (the Titan
+                    // unchanged); light robots keep their old, already lighter-is-pushed-more value.
+                    float byWeight = 0.08f * RobotPush(rb);
+                    massScale = (rb.mass < 50000f ? Mathf.Max(massScale, byWeight) : byWeight) * 0.45f;
                     at = Vector3.Lerp(at, rb.worldCenterOfMass, 0.6f);
                 }
                 rb.AddForceAtPosition(dir.normalized * force * falloff * massScale, at, ForceMode.VelocityChange);

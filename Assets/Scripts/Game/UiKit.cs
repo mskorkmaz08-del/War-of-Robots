@@ -116,6 +116,33 @@ namespace RobotArena
         public static Sprite VGrad => vgrad != null ? vgrad : vgrad =
             MakeSprite("VGrad", 64, (x, y, s) => 1f - y / s, Vector4.zero);
 
+        static Sprite hgrad;
+
+        /// <summary>Horizontal fade: opaque at the right, clear at the left.</summary>
+        public static Sprite HGrad => hgrad != null ? hgrad : hgrad =
+            MakeSprite("HGrad", 64, (x, y, s) => x / s, Vector4.zero);
+
+        /// <summary>
+        /// A soft dark edge over a scrolling list that shows there is more (bottom or right),
+        /// gone once the list is at its end.
+        /// </summary>
+        public static void ScrollHint(ScrollRect scroll, bool horizontal, Color color)
+        {
+            var view = (RectTransform)scroll.transform;
+            var rt = horizontal
+                ? Rect("MoreRight", view, new Vector2(1f, 0f), new Vector2(1f, 1f), new Vector2(-45f, 0f), new Vector2(90f, 0f))
+                : Rect("MoreBelow", view, new Vector2(0f, 0f), new Vector2(1f, 0f), new Vector2(0f, 35f), new Vector2(0f, 70f));
+            var img = Image(rt, horizontal ? HGrad : VGrad, color);
+            System.Action<Vector2> refresh = p =>
+            {
+                bool more = horizontal ? scroll.content.rect.width > view.rect.width + 1f && p.x < 0.99f
+                                       : scroll.content.rect.height > view.rect.height + 1f && p.y > 0.01f;
+                if (img.enabled != more) img.enabled = more;
+            };
+            scroll.onValueChanged.AddListener(v => refresh(v));
+            rt.gameObject.AddComponent<ScrollHintRefresh>().refresh = () => refresh(scroll.normalizedPosition);
+        }
+
         /// <summary>L-shaped corner bracket (decorates panels and the crosshair).</summary>
         public static Sprite Corner => corner != null ? corner : corner =
             MakeSprite("Corner", 64, (x, y, s) => (x < 6f || y > s - 6f) && x < s * 0.75f + 0.5f && y > s * 0.25f ? 1f : 0f, Vector4.zero);
@@ -162,6 +189,24 @@ namespace RobotArena
             if (!icons.TryGetValue(name, out var sp)) icons[name] = sp = Resources.Load<Sprite>("UI/Icons/" + name);
             return sp;
         }
+
+        static Sprite arc;
+
+        /// <summary>
+        /// A 50-degree piece of a ring at the top of the square, soft towards the centre and
+        /// crisp at the outside: the damage-direction marker (rotate it towards the attacker).
+        /// </summary>
+        public static Sprite Arc => arc != null ? arc : arc =
+            MakeSprite("Arc", 256, (x, y, s) =>
+            {
+                Vector2 p = new Vector2(x, y) - Vector2.one * s * 0.5f;
+                float r = p.magnitude / (s * 0.5f);
+                float ang = Mathf.Abs(Mathf.Atan2(p.x, p.y)) * Mathf.Rad2Deg;
+                float across = Mathf.Clamp01((25f - ang) / 9f);
+                float inner = Mathf.Clamp01((r - 0.8f) / 0.16f);
+                float outer = Mathf.Clamp01((1f - r) * s * 0.5f);
+                return across * inner * inner * outer;
+            }, Vector4.zero);
 
         public static Sprite Triangle => triangle != null ? triangle : triangle =
             MakeSprite("Triangle", 64, (x, y, s) =>
@@ -259,8 +304,20 @@ namespace RobotArena
         /// <summary>Spreads capitals out ("RADAR" -> "R A D A R") for small captions.</summary>
         public static string Spaced(string s) => string.Join(" ", s.ToCharArray());
 
+        /// <summary>
+        /// Smallest text size (layout units, before the 1.1 below): about 10 pt on a phone held
+        /// sideways, where one unit is about 0.32-0.36 pt. "?txt=0" in the address turns the floor off.
+        /// </summary>
+        public static int MinText => minText >= 0 ? minText : minText = PerfStats.Param("txt") == "0" ? 0 : 26;
+        /// <summary>Smallest size for sentences in the wider Barlow face (multiplied by 0.92).</summary>
+        public static int MinBody => MinText > 0 ? 28 : 0;
+        /// <summary>Lowest real font size best-fit text may shrink to.</summary>
+        public static int MinFitPx => MinText > 0 ? 24 : 14;
+        static int minText = -1;
+
         public static Text Label(Transform parent, string text, int size, Color color, TextAnchor anchor = TextAnchor.MiddleCenter, bool bold = false)
         {
+            size = Mathf.Max(size, MinText);
             var go = new GameObject("Text", typeof(RectTransform), typeof(Text));
             go.transform.SetParent(parent, false);
             var t = go.GetComponent<Text>();
@@ -281,6 +338,20 @@ namespace RobotArena
             return t;
         }
 
+        /// <summary>
+        /// Text drawn straight over the 3D world (sight readouts, weapon, name tags): a dark
+        /// outline instead of the drop shadow, so it reads on sand and sky as well as on rock.
+        /// </summary>
+        public static Text Outlined(Text t)
+        {
+            var sh = t.GetComponent<Shadow>();
+            if (sh != null) sh.enabled = false;
+            var o = t.gameObject.AddComponent<Outline>();
+            o.effectColor = new Color(0f, 0f, 0f, 0.7f);
+            o.effectDistance = new Vector2(1.5f, -1.5f);
+            return t;
+        }
+
         /// <summary>Big heading (Barlow Condensed Bold).</summary>
         public static Text Title(Transform parent, string text, int size, Color color)
         {
@@ -295,7 +366,7 @@ namespace RobotArena
         {
             var t = Label(parent, text, size, color, anchor);
             t.font = BodyFont;
-            t.fontSize = Mathf.RoundToInt(size * 0.92f);
+            t.fontSize = Mathf.RoundToInt(Mathf.Max(size, MinBody) * 0.92f);
             t.lineSpacing = 1f;
             return t;
         }
@@ -348,18 +419,34 @@ namespace RobotArena
             c.normalColor = Color.white;
             c.highlightedColor = new Color(1.12f, 1.12f, 1.12f);
             c.pressedColor = new Color(0.78f, 0.78f, 0.78f);
+            c.selectedColor = new Color(1.25f, 1.25f, 1.25f); // gamepad focus
             c.fadeDuration = 0.06f;
             btn.colors = c;
             btn.onClick.AddListener(() => GameAudio.Play2D(Sfx.UiClick));
             if (onClick != null) btn.onClick.AddListener(onClick);
             rt.gameObject.AddComponent<PressBounce>();
+            if (style == ButtonStyle.Primary) Primaries.Add(btn);
             return btn;
         }
+
+        /// <summary>Every primary (orange) button: a gamepad starts on the one that is showing.</summary>
+        public static readonly System.Collections.Generic.List<Button> Primaries = new System.Collections.Generic.List<Button>();
+
+        /// <summary>Smallest touch target in layout units (44 pt at about 0.34 pt per unit).</summary>
+        public const float TouchMin = 130f;
 
         /// <summary>Square cut-corner icon button (pause, arrows).</summary>
         public static Button IconButton(Transform parent, Sprite icon, string fallbackText, Vector2 anchor, Vector2 pos, float size, UnityEngine.Events.UnityAction onClick)
         {
             var rt = Rect("IconButton", parent, anchor, pos, new Vector2(size, size));
+            // An invisible margin makes the touch target at least 130 units (about 44 pt on a phone)
+            // while the plate keeps its drawn size.
+            if (size < TouchMin)
+            {
+                var hit = Fill("Hit", rt);
+                Stretch(hit, -(TouchMin - size) * 0.5f);
+                Image(hit, null, new Color(0f, 0f, 0f, 0f), true);
+            }
             var img = Image(rt, Chamfer, Steel, true);
             Child(rt, "Edge", ChamferOutline, new Color(0.949f, 0.937f, 0.902f, 0.3f));
             if (icon != null) Child(rt, "Icon", icon, TextBright, size * 0.24f);
@@ -404,6 +491,21 @@ namespace RobotArena
         }
     }
 
+    /// <summary>Re-checks a scroll hint when its list is shown or refilled.</summary>
+    public class ScrollHintRefresh : MonoBehaviour
+    {
+        public System.Action refresh;
+        int frames;
+        void OnEnable() => frames = 2;
+        void LateUpdate()
+        {
+            if (frames <= 0) return;
+            frames--;
+            refresh?.Invoke();
+        }
+        public void Again() => frames = 2;
+    }
+
     /// <summary>Squashes a button a little while it's held, for a satisfying tap.</summary>
     public class PressBounce : MonoBehaviour, IPointerDownHandler, IPointerUpHandler, IPointerExitHandler
     {
@@ -423,20 +525,23 @@ namespace RobotArena
         void Update()
         {
             if (Mathf.Approximately(scale, target)) return;
-            scale = Mathf.MoveTowards(scale, target, Time.unscaledDeltaTime * 2.5f);
+            scale = Mathf.MoveTowards(scale, target, Time.unscaledDeltaTime * 8f);
             transform.localScale = new Vector3(scale, scale, 1f);
         }
     }
 
     /// <summary>Simple horizontal slider: drag or tap along the track.</summary>
-    public class UiSlider : MonoBehaviour, IPointerDownHandler, IDragHandler
+    public class UiSlider : MonoBehaviour, IPointerDownHandler, IDragHandler, IPointerUpHandler
     {
         public RectTransform track;
         public RectTransform fill;
         public RectTransform knob;
         public float min = 0f, max = 1f;
         public System.Action<float> onChanged;
+        /// <summary>The finger let go: the moment to save (onChanged runs on every drag step).</summary>
+        public System.Action onReleased;
         float value;
+        bool held;
 
         public float Value
         {
@@ -451,8 +556,18 @@ namespace RobotArena
             }
         }
 
-        public void OnPointerDown(PointerEventData e) => Set(e);
+        public void OnPointerDown(PointerEventData e) { held = true; Set(e); }
         public void OnDrag(PointerEventData e) => Set(e);
+        public void OnPointerUp(PointerEventData e) => Release();
+
+        void OnDisable() => Release();
+
+        void Release()
+        {
+            if (!held) return;
+            held = false;
+            onReleased?.Invoke();
+        }
 
         void Set(PointerEventData e)
         {

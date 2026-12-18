@@ -14,7 +14,11 @@ namespace RobotArena
         public float height = 8f;
         public bool visible = true;
 
-        public bool Active => visible && (target == null || !target.IsDead);
+        /// <summary>
+        /// A marker that never had a target uses its position. One whose target was destroyed
+        /// (a cleared wreck) hides for good instead of falling back to position (0,0,0).
+        /// </summary>
+        public bool Active => visible && (ReferenceEquals(target, null) || (target != null && !target.IsDead));
         public Vector3 WorldPos => (target != null ? target.Center : position) + Vector3.up * height;
     }
 
@@ -32,6 +36,8 @@ namespace RobotArena
 
         /// <summary>-1 neutral, 0 your team, 1 enemy team.</summary>
         public int Owner { get; private set; } = -1;
+        /// <summary>The team that held the point before it last went neutral (-1: never held).</summary>
+        public int LastHolder { get; private set; } = -1;
         /// <summary>-1..1; positive leans to your team.</summary>
         public float Progress { get; private set; }
         public int Count0 { get; private set; }
@@ -45,6 +51,7 @@ namespace RobotArena
 
         public void NetSet(int owner, float progress)
         {
+            if (owner != Owner && Owner >= 0) LastHolder = Owner;
             Owner = owner;
             Progress = progress;
             Refresh();
@@ -269,11 +276,12 @@ namespace RobotArena
             else if (Owner == 1 && Progress >= 0f) owner = -1;
             if (owner != Owner)
             {
+                if (Owner >= 0) LastHolder = Owner;
                 Owner = owner;
                 if (owner >= 0)
                 {
                     Captured?.Invoke(this, owner);
-                    GameAudio.Play(Sfx.Confirm, p, 1f, 1f);
+                    GameAudio.Play(owner == 0 ? Sfx.ZoneCaptured : Sfx.ZoneLost, p);
                 }
             }
             Refresh();
@@ -331,7 +339,8 @@ namespace RobotArena
             // One big fuel tank: a single, obvious target that auto-aim locks onto squarely.
             var a = GameAssets.Get();
             var go = new GameObject("Fuel Depot");
-            go.transform.SetPositionAndRotation(pos, Quaternion.Euler(0f, yaw, 0f));
+            // On the ground: layout spots carry y = 0, but the maps' terrain doesn't.
+            go.transform.SetPositionAndRotation(new Vector3(pos.x, BattleGround.HeightAt(pos.x, pos.z), pos.z), Quaternion.Euler(0f, yaw, 0f));
             var t = go.transform;
             var concrete = a.floorMat != null ? a.floorMat : a.Paint(new Color(0.4f, 0.4f, 0.4f), 0f, 0.3f, false);
             var tank = a.Paint(new Color(0.62f, 0.24f, 0.12f), 0.6f, 0.45f);
@@ -364,7 +373,7 @@ namespace RobotArena
         {
             var a = GameAssets.Get();
             var go = new GameObject("Reactor");
-            go.transform.position = pos;
+            go.transform.position = new Vector3(pos.x, BattleGround.HeightAt(pos.x, pos.z), pos.z);
             var t = go.transform;
             var steel = a.Paint(new Color(0.24f, 0.27f, 0.3f), 0.85f, 0.5f);
             var plate = a.Paint(new Color(0.75f, 0.76f, 0.72f), 0.4f, 0.5f);

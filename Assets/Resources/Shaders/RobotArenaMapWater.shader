@@ -16,20 +16,27 @@ Shader "RobotArena/MapWater"
         LOD 200
 
         CGPROGRAM
-        #pragma surface surf Standard fullforwardshadows
+        #pragma surface surf Standard finalcolor:AtmFinal nofog
         #pragma target 3.0
         #include "MapCommon.cginc"
+        #include "Atmos.cginc"
 
         half4 _Color, _Scum;
         half _ScumAmount, _Ripple;
 
         struct Input { float3 worldPos; };
 
+        ATM_FINAL(SurfaceOutputStandard, worldPos)
+
         half H(float2 uv) { return tex2D(_MapNoise, uv).g; }
 
         void surf(Input IN, inout SurfaceOutputStandard o)
         {
             float2 p = IN.worldPos.xz;
+            float3 toCam = _WorldSpaceCameraPos.xyz - IN.worldPos;
+            float dist = length(toCam);
+            // Ripples calm down with distance: far off they only made the reflection sparkle.
+            half calm = saturate(1.0 - (dist - 60.0) / 240.0);
             float t = _Time.y;
             half scum = Range(tex2D(_MapNoise, p * 0.09 / 8).r * 0.66 + tex2D(_MapNoise, p * 0.19 / 8 + 3.7).r * 0.34, 0.6, 0.7) * _ScumAmount;
             float2 a = p * 0.11 + float2(t * 0.013, t * 0.007);
@@ -37,8 +44,13 @@ Shader "RobotArena/MapWater"
             const float e = 0.02;
             half dx = (H(a + float2(e, 0)) - H(a - float2(e, 0))) + (H(b + float2(e, 0)) - H(b - float2(e, 0))) * 0.5;
             half dz = (H(a + float2(0, e)) - H(a - float2(0, e))) + (H(b + float2(0, e)) - H(b - float2(0, e))) * 0.5;
-            o.Normal = normalize(half3(-dx * _Ripple * (1 - scum), -dz * _Ripple * (1 - scum), 1));
-            o.Albedo = FromLin(lerp(_Color.rgb, _Scum.rgb, scum));
+            half rip = _Ripple * (1 - scum) * lerp(0.25, 1.0, calm);
+            o.Normal = normalize(half3(-dx * rip, -dz * rip, 1));
+            // Fresnel: the water's own colour shows looking down into it and gives way to the
+            // reflection at grazing angles (Standard adds both in full, which turned far water milky).
+            half nv = saturate(toCam.y / max(dist, 1e-3));
+            half fr = 0.02 + 0.98 * pow(1.0 - nv, 5.0);
+            o.Albedo = FromLin(lerp(_Color.rgb, _Scum.rgb, scum) * lerp(1.0 - fr, 1.0, scum));
             o.Metallic = 0;
             o.Smoothness = lerp(0.95, 0.4, scum);
             o.Alpha = 1;

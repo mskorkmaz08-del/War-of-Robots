@@ -165,7 +165,25 @@ namespace RobotArena
         {
             Ray ray = aimCamera.AimRay;
             Damageable under = null;
-            if (Gunnery.Cast(ray.origin, ray.direction, 1500f, self != null ? self.Body : null, out RaycastHit hit))
+            // The camera sits a robot-length behind: a lamp post, tree or crate between it and the
+            // robot must not become the aim point (the guns would swing round backwards). Look
+            // past small things that are nearer than the robot; walls, buildings and robots
+            // there still count.
+            Rigidbody ownBody = self != null ? self.Body : null;
+            float near = self != null ? Mathf.Max(0f, Vector3.Dot(self.Center - ray.origin, ray.direction) - 4f) : 0f;
+            Vector3 from = ray.origin;
+            float left = 1500f;
+            bool found = Gunnery.Cast(from, ray.direction, left, ownBody, out RaycastHit hit);
+            for (int i = 0; i < 3 && found; i++)
+            {
+                float along = Vector3.Dot(hit.point - ray.origin, ray.direction);
+                if (along >= near || !SmallProp(hit.collider)) break;
+                float step = hit.distance + 0.05f;
+                from += ray.direction * step;
+                left -= step;
+                found = Gunnery.Cast(from, ray.direction, left, ownBody, out hit);
+            }
+            if (found)
             {
                 AimPoint = hit.point;
                 under = hit.collider.GetComponentInParent<Damageable>();
@@ -196,11 +214,22 @@ namespace RobotArena
             else if (Target != null && (Target.IsDead || Time.time > keepLockUntil)) Target = null;
         }
 
+        /// <summary>Something small enough to look past when it is between the camera and the robot.</summary>
+        static bool SmallProp(Collider c)
+        {
+            if (c == null || c.GetComponentInParent<Damageable>() != null) return false;
+            // By footprint, whatever the height: tall trees and lamp posts are thin.
+            Vector3 e = c.bounds.extents;
+            return Mathf.Max(e.x, e.z) < 4f;
+        }
+
         /// <summary>
         /// Where an AI pilot aims: the enemy's centre, led by its own guess of the shell's
         /// flight time, plus an error that wanders and shrinks while it holds the same enemy
         /// (and grows while it walks).
         /// </summary>
+        static readonly bool AiRangeError = PerfStats.Param("aierr") != "0";
+
         Vector3 PilotAim(Damageable t, Vector3 origin)
         {
             if (t != errorFor) { errorFor = t; aimError = 1.6f; }
@@ -219,7 +248,9 @@ namespace RobotArena
                 Mathf.PerlinNoise(noiseSeed.x, tt) - 0.5f,
                 (Mathf.PerlinNoise(noiseSeed.y, tt) - 0.5f) * 0.7f,
                 Mathf.PerlinNoise(noiseSeed.z, tt) - 0.5f) * 2f;
-            return aim + wander * t.size * 3f * aimError * 0.6f;
+            // Error grows with range (x1 inside 80 m, x2.2 at 350 m+), so long shots reward the player's own aim. "?aierr=0" = flat.
+            float rangeErr = AiRangeError ? Mathf.Lerp(1f, 2.2f, Mathf.InverseLerp(80f, 350f, Vector3.Distance(origin, t.Center))) : 1f;
+            return aim + wander * t.size * 3f * aimError * 0.6f * rangeErr;
         }
 
         Damageable FindTarget()

@@ -43,6 +43,7 @@ namespace RobotArena
             var c = btn.colors;
             c.highlightedColor = new Color(1.12f, 1.12f, 1.12f);
             c.pressedColor = new Color(0.8f, 0.8f, 0.8f);
+            c.selectedColor = new Color(1.3f, 1.3f, 1.3f); // gamepad focus
             c.fadeDuration = 0.06f;
             btn.colors = c;
             btn.onClick.AddListener(() => GameAudio.Play2D(Sfx.UiClick));
@@ -75,7 +76,7 @@ namespace RobotArena
 
         static string Thousands(int n) => n.ToString("N0", System.Globalization.CultureInfo.InvariantCulture).Replace(',', ' ');
 
-        static string CreditsText() => "<color=#FFC857>" + Thousands(Upgrades.Credits) + "</color>  <size=22><color=#F2EFE6B8>CREDITS</color></size>";
+        static string CreditsText() => "<color=#FFC857>" + Thousands(Upgrades.Credits) + "</color>  <size=28><color=#F2EFE6B8>CREDITS</color></size>";
 
         // =====================================================================
         // Hangar (home)
@@ -84,6 +85,7 @@ namespace RobotArena
         int hangarIndex;
         Loadout hLoadout;
         WeaponId hFocus;
+        Text hDesc;
         Text hName, hRole, hCredits, hModeName, hModeMap, hMain, hSpecial, hPower, navMissionsSub;
         readonly RectTransform[] hStatFill = new RectTransform[4];
         readonly Text[] hStatVal = new Text[4];
@@ -145,7 +147,7 @@ namespace RobotArena
             // What BATTLE will start, and BATTLE itself.
             var modeBtn = PlateButton(root, new Vector2(1f, 0f), new Vector2(-400f, 416f), new Vector2(720f, 100f), ShowChooseBattle, out _, out _);
             hModeName = Txt(modeBtn.transform, mid, new Vector2(-80f, 16f), new Vector2(500f, 44f), "", 36, UiKit.TextBright, TextAnchor.MiddleLeft, 1);
-            hModeMap = Txt(modeBtn.transform, mid, new Vector2(-80f, -24f), new Vector2(500f, 30f), "", 21, UiKit.TextDim, TextAnchor.MiddleLeft);
+            hModeMap = Txt(modeBtn.transform, mid, new Vector2(-80f, -26f), new Vector2(500f, 30f), "", 26, UiKit.TextDim, TextAnchor.MiddleLeft);
             Txt(modeBtn.transform, mid, new Vector2(255f, 0f), new Vector2(150f, 40f), "CHANGE", 26, UiKit.Accent, TextAnchor.MiddleRight);
             UiKit.Button(root, "BATTLE", new Vector2(1f, 0f), new Vector2(-400f, 270f), new Vector2(720f, 160f), UiKit.ButtonStyle.Primary,
                 () => match.StartMatch(RobotCatalog.All[hangarIndex].type), 100);
@@ -160,6 +162,17 @@ namespace RobotArena
             hName.resizeTextForBestFit = true;
             hName.resizeTextMinSize = 60;
             hName.resizeTextMaxSize = hName.fontSize;
+            // Maker and role on one line (shrinks to fit), and a short description under the name.
+            hRole.resizeTextForBestFit = true;
+            hRole.resizeTextMinSize = 16;
+            hRole.resizeTextMaxSize = hRole.fontSize;
+            hDesc = Txt(root, new Vector2(0f, 0f), new Vector2(940f, 196f), new Vector2(800f, 54f), "", 22, UiKit.TextDim, TextAnchor.UpperLeft, 2);
+            var descBox = (RectTransform)hDesc.transform.parent;
+            descBox.anchorMin = new Vector2(0f, 0f); descBox.anchorMax = new Vector2(1f, 0f);
+            descBox.offsetMin = new Vector2(540f, 170f); descBox.offsetMax = new Vector2(-790f, 224f);
+            hDesc.resizeTextForBestFit = true;
+            hDesc.resizeTextMinSize = 14;
+            hDesc.resizeTextMaxSize = hDesc.fontSize;
 
             // Every robot in one strip along the bottom: swipe, tap to pick.
             var view = UiKit.Rect("Roster", root, new Vector2(0f, 0f), new Vector2(1f, 0f), new Vector2(0f, 100f), new Vector2(-80f, 140f));
@@ -171,10 +184,11 @@ namespace RobotArena
                 int idx = i;
                 var card = PlateButton(content, new Vector2(0f, 1f), new Vector2(i * 316f + 150f, -70f), new Vector2(300f, 140f), () => SelectRobot(idx), out var bg, out var edge);
                 Txt(card.transform, mid, new Vector2(0f, 26f), new Vector2(250f, 46f), all[i].name, 36, UiKit.TextBright, TextAnchor.MiddleLeft, 1);
-                var role = Txt(card.transform, mid, new Vector2(0f, -32f), new Vector2(250f, 30f), all[i].role, 20, UiKit.TextDim, TextAnchor.MiddleLeft);
+                var role = Txt(card.transform, mid, new Vector2(0f, -32f), new Vector2(250f, 30f), all[i].role, 26, UiKit.TextDim, TextAnchor.MiddleLeft);
                 role.horizontalOverflow = HorizontalWrapMode.Overflow;
                 rosterCards.Add((bg, edge));
             }
+            UiKit.ScrollHint(rosterScroll, true, new Color(0.03f, 0.038f, 0.05f, 0.9f));
         }
 
         static Text NavItem(Transform root, int i, string icon, string title, string sub, UnityEngine.Events.UnityAction act)
@@ -191,7 +205,7 @@ namespace RobotArena
             Txt(plate, mid, new Vector2(-230f, y), new Vector2(200f, 40f), label, 26, UiKit.TextDim, TextAnchor.MiddleLeft);
             var t = Txt(plate, mid, new Vector2(90f, y), new Vector2(480f, 40f), "", 28, UiKit.TextBright, TextAnchor.MiddleRight);
             t.resizeTextForBestFit = true;
-            t.resizeTextMinSize = 16;
+            t.resizeTextMinSize = UiKit.MinFitPx;
             t.resizeTextMaxSize = t.fontSize;
             return t;
         }
@@ -202,14 +216,15 @@ namespace RobotArena
             var info = RobotCatalog.All[index];
             FillHangar(info);
             match.PreviewRobot(info);
-            GameAudio.Play2D(Sfx.Servo, 0.12f);
+            GameAudio.Play2D(Sfx.UiSelectRobot, 0.12f);
         }
 
         void FillHangar(RobotInfo info)
         {
             hangarIndex = Mathf.Max(0, RobotCatalog.All.IndexOf(info));
             hName.text = info.name;
-            hRole.text = UiKit.Spaced(info.role);
+            hRole.text = string.IsNullOrEmpty(info.brand) ? UiKit.Spaced(info.role) : UiKit.Spaced(info.brand) + "   ·   " + UiKit.Spaced(info.role);
+            if (hDesc != null) hDesc.text = info.description;
             hLoadout = Loadout.ForPlayer(info.type);
             int hp = Mathf.RoundToInt(Balance.Health(info.type));
             float[] v = { hp / 4000f, info.speed, info.firepower, info.range };
@@ -277,8 +292,9 @@ namespace RobotArena
                 if (info.mode == GameMode.Mission) continue;
                 var m = info.mode;
                 var b = PlateButton(root, new Vector2(0f, 1f), new Vector2(270f, -205f - row * 98f), new Vector2(460f, 86f), () => { MatchSetup.Mode = m; lastSkirmish = m; RefreshBattle(); }, out var bg, out var edge);
-                Txt(b.transform, mid, new Vector2(-40f, 0f), new Vector2(330f, 44f), info.name, 32, UiKit.TextBright, TextAnchor.MiddleLeft, 1);
-                var tag = Txt(b.transform, mid, new Vector2(110f, 0f), new Vector2(200f, 30f), info.tagline, 18, UiKit.TextDim, TextAnchor.MiddleRight);
+                // Name over tagline (side by side they collided once the tagline was readable).
+                Txt(b.transform, mid, new Vector2(-15f, 14f), new Vector2(380f, 40f), info.name, 32, UiKit.TextBright, TextAnchor.MiddleLeft, 1);
+                var tag = Txt(b.transform, mid, new Vector2(-15f, -24f), new Vector2(380f, 30f), info.tagline, 26, UiKit.TextDim, TextAnchor.MiddleLeft);
                 tag.horizontalOverflow = HorizontalWrapMode.Overflow;
                 cbModes.Add((m, bg, edge));
                 row++;
@@ -310,11 +326,13 @@ namespace RobotArena
                 }
                 var shade = UiKit.Rect("Shade", card, new Vector2(0f, 0f), new Vector2(1f, 0.5f), Vector2.zero, Vector2.zero);
                 UiKit.Image(shade, UiKit.VGrad, new Color(0.02f, 0.025f, 0.03f, 0.92f));
-                Txt(card, new Vector2(0f, 0f), new Vector2(330f, 46f), new Vector2(600f, 54f), info.name, 44, UiKit.TextBright, TextAnchor.MiddleLeft, 1);
+                Txt(card, new Vector2(0f, 0f), new Vector2(330f, 70f), new Vector2(600f, 54f), info.name, 44, UiKit.TextBright, TextAnchor.MiddleLeft, 1);
+                // The place's name in the story, small under the map name.
+                Txt(card, new Vector2(0f, 0f), new Vector2(330f, 28f), new Vector2(600f, 30f), UiKit.Spaced(info.site ?? ""), 21, UiKit.TextDim, TextAnchor.MiddleLeft);
                 var edge = UiKit.Child(card, "Edge", UiKit.ChamferOutline, PlateLine);
                 var tag = UiKit.Rect("Tag", card, new Vector2(1f, 1f), new Vector2(-84f, -34f), new Vector2(140f, 36f));
                 UiKit.Image(tag, null, UiKit.Accent);
-                UiKit.Label(tag, "SELECTED", 20, UiKit.Ink, TextAnchor.MiddleCenter, true).GetComponent<Shadow>().enabled = false;
+                UiKit.Label(tag, "SELECTED", 26, UiKit.Ink, TextAnchor.MiddleCenter, true).GetComponent<Shadow>().enabled = false;
                 var btn = card.gameObject.AddComponent<Button>();
                 btn.targetGraphic = bg;
                 var map = info.map;
@@ -325,7 +343,7 @@ namespace RobotArena
             var desc = UiKit.Rect("Desc", root, new Vector2(0f, 0f), new Vector2(1f, 0f), Vector2.zero, Vector2.zero);
             desc.offsetMin = new Vector2(540f, 40f);
             desc.offsetMax = new Vector2(-720f, 170f);
-            cbDesc = UiKit.Body(desc, "", 25, UiKit.TextDim, TextAnchor.MiddleLeft);
+            cbDesc = UiKit.Body(desc, "", 28, UiKit.TextDim, TextAnchor.MiddleLeft);
             UiKit.Button(root, "RANDOM MAP", new Vector2(1f, 0f), new Vector2(-570f, 105f), new Vector2(240f, 110f), UiKit.ButtonStyle.Secondary,
                 () => { MatchSetup.Map = maps[Random.Range(0, maps.Count)].map; RefreshBattle(); }, 30);
             UiKit.Button(root, "DEPLOY", new Vector2(1f, 0f), new Vector2(-235f, 105f), new Vector2(390f, 110f), UiKit.ButtonStyle.Primary,
@@ -378,7 +396,7 @@ namespace RobotArena
 
             UiKit.IconButton(root, UiKit.Icon("back"), "<", new Vector2(0f, 1f), new Vector2(85f, -80f), 90f, () => ShowMenu());
             Txt(root, new Vector2(0f, 1f), new Vector2(560f, -66f), new Vector2(800f, 70f), "WORKSHOP", 50, UiKit.TextBright, TextAnchor.MiddleLeft, 1);
-            wsSub = Txt(root, new Vector2(0f, 1f), new Vector2(560f, -112f), new Vector2(800f, 30f), "", 20, UiKit.TextDim, TextAnchor.MiddleLeft);
+            wsSub = Txt(root, new Vector2(0f, 1f), new Vector2(560f, -116f), new Vector2(800f, 30f), "", 26, UiKit.TextDim, TextAnchor.MiddleLeft);
             var cr = UiKit.Plate("Credits", root, new Vector2(1f, 1f), new Vector2(-210f, -80f), new Vector2(340f, 90f), 0.82f);
             wsCredits = Txt(cr, mid, Vector2.zero, new Vector2(320f, 60f), "", 34, UiKit.TextBright, TextAnchor.MiddleCenter);
 
@@ -388,17 +406,17 @@ namespace RobotArena
             {
                 int idx = i;
                 var b = PlateButton(root, new Vector2(0f, 1f), new Vector2(270f, -225f - i * 128f), new Vector2(460f, 112f), () => { wsSlot = idx; RefreshWorkshop(); }, out var bg, out var edge);
-                Txt(b.transform, mid, new Vector2(0f, 28f), new Vector2(400f, 26f), slots[i], 19, UiKit.AccentSoft, TextAnchor.MiddleLeft);
+                Txt(b.transform, mid, new Vector2(0f, 28f), new Vector2(400f, 26f), slots[i], 26, UiKit.AccentSoft, TextAnchor.MiddleLeft);
                 wsSlotValue[i] = Txt(b.transform, mid, new Vector2(0f, -14f), new Vector2(400f, 46f), "", 36, UiKit.TextBright, TextAnchor.MiddleLeft, 1);
                 wsSlotValue[i].resizeTextForBestFit = true;
-                wsSlotValue[i].resizeTextMinSize = 18;
+                wsSlotValue[i].resizeTextMinSize = UiKit.MinFitPx;
                 wsSlotValue[i].resizeTextMaxSize = wsSlotValue[i].fontSize;
                 wsSlotPlate[i] = (bg, edge);
             }
 
             // Upgrade the weapon in the picked slot with credits earned in battle.
             var up = UiKit.Plate("Upgrade", root, new Vector2(0f, 0f), new Vector2(270f, 185f), new Vector2(460f, 290f), 0.86f);
-            wsUpTitle = Txt(up, mid, new Vector2(0f, 110f), new Vector2(400f, 30f), "", 20, UiKit.TextDim, TextAnchor.MiddleLeft);
+            wsUpTitle = Txt(up, mid, new Vector2(0f, 110f), new Vector2(400f, 30f), "", 26, UiKit.TextDim, TextAnchor.MiddleLeft);
             wsUpStats = Txt(up, mid, new Vector2(0f, 30f), new Vector2(400f, 120f), "", 27, UiKit.TextBright, TextAnchor.MiddleLeft);
             wsUpStats.lineSpacing = 1.05f;
             wsUpButton = UiKit.Button(up, "UPGRADE", mid, new Vector2(0f, -92f), new Vector2(400f, 80f), UiKit.ButtonStyle.Secondary, BuyUpgrade, 30);
@@ -406,11 +424,12 @@ namespace RobotArena
             wsUpLabel.color = UiKit.Accent;
 
             // Everything that fits the picked slot.
-            wsListHead = Txt(root, new Vector2(1f, 1f), new Vector2(-380f, -160f), new Vector2(680f, 30f), "", 20, UiKit.TextDim, TextAnchor.MiddleLeft);
+            wsListHead = Txt(root, new Vector2(1f, 1f), new Vector2(-380f, -152f), new Vector2(680f, 30f), "", 26, UiKit.TextDim, TextAnchor.MiddleLeft);
             var view = UiKit.Rect("List", root, new Vector2(1f, 0f), new Vector2(1f, 1f), Vector2.zero, Vector2.zero);
             view.offsetMin = new Vector2(-720f, 185f);
-            view.offsetMax = new Vector2(-40f, -185f);
+            view.offsetMax = new Vector2(-40f, -195f);
             wsContent = Scroller(view, false, out wsScroll);
+            UiKit.ScrollHint(wsScroll, false, new Color(0.03f, 0.038f, 0.05f, 0.85f));
 
             UiKit.Button(root, "DONE", new Vector2(1f, 0f), new Vector2(-235f, 100f), new Vector2(390f, 110f), UiKit.ButtonStyle.Primary, () => ShowMenu(), 58);
         }
@@ -437,6 +456,8 @@ namespace RobotArena
             for (int i = 0; i < 3; i++) Pick(wsSlotPlate[i].bg, wsSlotPlate[i].edge, i == wsSlot);
 
             for (int i = wsContent.childCount - 1; i >= 0; i--) Destroy(wsContent.GetChild(i).gameObject);
+            var more = wsScroll.GetComponentInChildren<ScrollHintRefresh>(true);
+            if (more != null) more.Again();
             var mid = new Vector2(0.5f, 0.5f);
             bool isPower = wsSlot == 2;
             wsUpButton.gameObject.SetActive(!isPower);
@@ -456,18 +477,19 @@ namespace RobotArena
             var fitted = special ? hLoadout.special : hLoadout.primary;
             hFocus = fitted;
             wsListHead.text = (special ? "SPECIALS" : "MAIN GUNS") + "  ·  " + list.Count;
-            const float rowH = 138f, gap = 12f;
+            const float rowH = 168f, gap = 12f;
             for (int i = 0; i < list.Count; i++)
             {
                 var id = list[i];
                 var w = Loadout.Info(id);
                 var b = PlateButton(wsContent, new Vector2(0f, 1f), new Vector2(340f, -(i * (rowH + gap) + rowH * 0.5f)), new Vector2(680f, rowH), () => FitWeapon(special, id), out var bg, out var edge);
                 Pick(bg, edge, id == fitted);
-                Txt(b.transform, mid, new Vector2(-70f, 40f), new Vector2(500f, 40f), w.name, 32, UiKit.TextBright, TextAnchor.MiddleLeft, 1);
-                Txt(b.transform, mid, new Vector2(230f, 42f), new Vector2(180f, 26f), id == fitted ? "FITTED" : "LEVEL " + (Upgrades.Level(id) + 1), 18, id == fitted ? UiKit.Accent : UiKit.TextDim, TextAnchor.MiddleRight);
-                var blurb = UiKit.Body(UiKit.Rect("T", b.transform, mid, new Vector2(0f, -2f), new Vector2(640f, 34f)), w.blurb, 21, UiKit.TextDim, TextAnchor.MiddleLeft);
+                // Name, two lines of blurb, then the three bars (row 168 high: +52 / +2 / -54).
+                Txt(b.transform, mid, new Vector2(-70f, 52f), new Vector2(500f, 40f), w.name, 32, UiKit.TextBright, TextAnchor.MiddleLeft, 1);
+                Txt(b.transform, mid, new Vector2(230f, 54f), new Vector2(180f, 30f), id == fitted ? "FITTED" : "LEVEL " + (Upgrades.Level(id) + 1), 26, id == fitted ? UiKit.Accent : UiKit.TextDim, TextAnchor.MiddleRight);
+                var blurb = UiKit.Body(UiKit.Rect("T", b.transform, mid, new Vector2(0f, 2f), new Vector2(640f, 64f)), w.blurb, 28, UiKit.TextDim, TextAnchor.MiddleLeft);
                 blurb.resizeTextForBestFit = true;
-                blurb.resizeTextMinSize = 14;
+                blurb.resizeTextMinSize = UiKit.MinFitPx - 2;
                 blurb.resizeTextMaxSize = blurb.fontSize;
                 MiniBar(b.transform, "DMG", -320f, w.damage);
                 MiniBar(b.transform, "RATE", -100f, w.rate);
@@ -490,8 +512,8 @@ namespace RobotArena
         static void MiniBar(Transform row, string label, float x, float value)
         {
             var mid = new Vector2(0.5f, 0.5f);
-            Txt(row, mid, new Vector2(x + 30f, -44f), new Vector2(60f, 22f), label, 15, UiKit.TextDim, TextAnchor.MiddleLeft);
-            var fill = UiKit.Bar(row, mid, new Vector2(x + 125f, -44f), new Vector2(120f, 5f), UiKit.TextBright, out _);
+            Txt(row, mid, new Vector2(x + 32f, -54f), new Vector2(64f, 30f), label, 26, UiKit.TextDim, TextAnchor.MiddleLeft);
+            var fill = UiKit.Bar(row, mid, new Vector2(x + 127f, -54f), new Vector2(116f, 6f), UiKit.TextBright, out _);
             SetFill(fill, value);
         }
 
@@ -501,7 +523,7 @@ namespace RobotArena
             if (special) hLoadout.special = id; else hLoadout.primary = id;
             Loadout.SavePlayer(info.type, hLoadout);
             match.PreviewRobot(info);
-            GameAudio.Play2D(Sfx.Servo, 0.15f);
+            GameAudio.Play2D(Sfx.UiFitWeapon, 0.15f);
             float keep = wsScroll.verticalNormalizedPosition;
             RefreshWorkshop();
             wsScroll.verticalNormalizedPosition = keep;
@@ -511,7 +533,7 @@ namespace RobotArena
         {
             if (Upgrades.TryBuy(hFocus))
             {
-                GameAudio.Play2D(Sfx.Servo, 0.2f);
+                GameAudio.Play2D(Sfx.UiUpgrade, 0.2f);
                 Announce("UPGRADED " + Loadout.Info(hFocus).name, UiKit.Yellow);
             }
             RefreshWorkshop();

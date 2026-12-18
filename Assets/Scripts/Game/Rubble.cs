@@ -24,6 +24,8 @@ namespace RobotArena
             public Quaternion rot;
             public Vector3 scale;
             public float age, life, drag, gravity;
+            // A roof or bridge under where it was thrown from: it lands there while it stays over it.
+            public float floorY, floorX, floorZ, floorR;
             public byte tpl;
             public bool alive, resting;
         }
@@ -102,6 +104,21 @@ namespace RobotArena
         {
             if (instance == null || paletteCount <= 0) return;
             if (GameSettings.GraphicsQuality == GameSettings.Quality.Low) count = (count + 1) / 2;
+            // Thrown from up on a roof or a bridge (a robot landing or a shell hitting there): one ray
+            // finds that floor, so the pieces land on it instead of falling through to the ground.
+            // Only a surface close under the burst counts; a building breaking up is not its own floor.
+            instance.burstFloor = float.NegativeInfinity;
+            if (count > 0 && FloorProbe && !GroundOnly)
+            {
+                float reach = area.y + 2f;
+                if (GroundProbe.Cast(centre + Vector3.up * 0.5f, Vector3.down, reach + 0.5f, null, out RaycastHit hit, true)
+                    && hit.point.y > BattleGround.HeightAt(hit.point.x, hit.point.z) + 0.75f)
+                {
+                    instance.burstFloor = hit.point.y;
+                    instance.burstX = centre.x; instance.burstZ = centre.z;
+                    instance.burstR = Mathf.Max(area.x, area.z) + 2.5f;
+                }
+            }
             for (int i = 0; i < count; i++)
             {
                 Vector3 p = centre + Vector3.Scale(Random.insideUnitSphere, area);
@@ -122,6 +139,24 @@ namespace RobotArena
                 float k = Random.Range(0.8f, 1.05f);
                 c = new Color32((byte)Mathf.Min(255, c.r * k), (byte)Mathf.Min(255, c.g * k), (byte)Mathf.Min(255, c.b * k), c.a);
                 instance.Add(shape, p, v, size, c, 0f);
+            }
+            instance.burstFloor = float.NegativeInfinity;
+        }
+
+        float burstFloor = float.NegativeInfinity, burstX, burstZ, burstR;
+
+        /// <summary>Set while throwing pieces off a building that is collapsing: its roof (still solid
+        /// for a moment) must not become their floor.</summary>
+        public static bool GroundOnly;
+
+        /// <summary>?rubble=ground: pieces only ever land on the terrain (the old behaviour).</summary>
+        static int floorProbe = -1;
+        static bool FloorProbe
+        {
+            get
+            {
+                if (floorProbe < 0) floorProbe = PerfStats.Param("rubble") == "ground" ? 0 : 1;
+                return floorProbe == 1;
             }
         }
 
@@ -144,6 +179,7 @@ namespace RobotArena
             p.gravity = shape == Shape.Leaf ? 0.22f : 1f;
             p.alive = true;
             p.resting = false;
+            p.floorY = burstFloor; p.floorX = burstX; p.floorZ = burstZ; p.floorR = burstR;
             for (int k = 0; k < V; k++) cols[i * V + k] = col;
             colsDirty = true;
             Write(i);
@@ -187,7 +223,15 @@ namespace RobotArena
                 if (p.spin.sqrMagnitude > 1f)
                     p.rot = Quaternion.AngleAxis(p.spin.magnitude * dt, p.spin.normalized) * p.rot;
 
-                float ground = BattleGround.HeightAt(p.pos.x, p.pos.z) + p.scale.y * 0.35f;
+                float ground = BattleGround.HeightAt(p.pos.x, p.pos.z);
+                if (p.floorY > ground)
+                {
+                    // Over the roof it came from (and not already fallen past its edge): that is the floor.
+                    float fx = p.pos.x - p.floorX, fz = p.pos.z - p.floorZ;
+                    if (fx * fx + fz * fz < p.floorR * p.floorR && p.pos.y > p.floorY - 0.6f) ground = p.floorY;
+                    else p.floorY = float.NegativeInfinity;
+                }
+                ground += p.scale.y * 0.35f;
                 if (p.pos.y < ground)
                 {
                     p.pos.y = ground;

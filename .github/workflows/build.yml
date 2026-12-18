@@ -55,6 +55,8 @@ jobs:
     needs: check-secrets
     if: needs.check-secrets.outputs.ready == 'true'
     runs-on: ubuntu-latest
+    permissions:
+      contents: write
     steps:
       - uses: actions/checkout@v4
 
@@ -95,12 +97,30 @@ jobs:
           grep -n "var BUILD" build/WebGL/WarOfRobots/sw.js
 
       - uses: actions/upload-pages-artifact@v3
+        if: github.ref == 'refs/heads/main'
         with:
           path: build/WebGL/WarOfRobots
+
+      # Branch builds (Run workflow on a branch) are not published to Pages. They go to the
+      # "preview-webgl" release as <branch>.zip, so a change can be tried in the real WebGL
+      # build before it is merged.
+      - name: Publish a branch preview
+        if: github.ref != 'refs/heads/main'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          name=$(echo "${GITHUB_REF_NAME}" | tr '/' '-').zip
+          (cd build/WebGL/WarOfRobots && sudo zip -qr "$GITHUB_WORKSPACE/$name" .)
+          if ! gh release view preview-webgl --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            gh release create preview-webgl --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" \
+              --title "Branch previews (WebGL)" --notes "Test builds of unmerged branches. Not the live game." --prerelease --latest=false
+          fi
+          gh release upload preview-webgl "$name" --repo "$GITHUB_REPOSITORY" --clobber
 
   deploy-pages:
     name: Publish to GitHub Pages
     needs: webgl
+    if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     permissions:
       pages: write
@@ -115,7 +135,7 @@ jobs:
   ios-project:
     name: Export iOS project
     needs: check-secrets
-    if: needs.check-secrets.outputs.ready == 'true'
+    if: needs.check-secrets.outputs.ready == 'true' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     steps:
       - name: Free disk space
@@ -196,7 +216,7 @@ jobs:
   android:
     name: Build Android app (.apk)
     needs: check-secrets
-    if: needs.check-secrets.outputs.ready == 'true'
+    if: needs.check-secrets.outputs.ready == 'true' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     permissions:
       contents: write

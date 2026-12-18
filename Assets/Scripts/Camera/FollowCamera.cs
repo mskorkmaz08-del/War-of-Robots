@@ -6,7 +6,10 @@ namespace RobotArena
     /// Third-person chase camera for giant robots. It sits low and behind so the
     /// robot towers over the frame, follows heading smoothly, avoids walls,
     /// and shakes on footsteps, explosions and hits.
+    /// Its LateUpdate runs before everyone else's, so the HUD places the reticle on the view
+    /// as it is this frame (see Hud.LateUpdate).
     /// </summary>
+    [DefaultExecutionOrder(-100)]
     public class FollowCamera : MonoBehaviour
     {
         public static FollowCamera Main { get; private set; }
@@ -86,7 +89,11 @@ namespace RobotArena
                 yaw = target.eulerAngles.y + DevYaw;
                 pitch = float.IsNaN(DevPitch) ? defaultPitch : Mathf.Clamp(DevPitch, minPitch, maxPitch);
                 transform.position = target.position + Quaternion.Euler(0f, yaw, 0f) * new Vector3(shoulder, lookHeight + height, -distance);
+                aimPos = transform.position;
+                hasAimPose = true;
             }
+            kickRot = kickRotVel = Vector2.zero;
+            kickBack = kickBackVel = 0f;
         }
 
         /// <summary>
@@ -129,41 +136,97 @@ namespace RobotArena
             lastLookTime = Time.unscaledTime;
         }
 
-        float lastAssistTime = -999f;
-
-        /// <summary>
-        /// Aim assist: gently turns the view to keep a locked enemy under the crosshair,
-        /// so strafing or backing up doesn't slide the aim off it. Only pulls when the
-        /// enemy is already near the centre, so it never yanks the view around.
-        /// </summary>
-        /// <summary>Testing aid (DevCapture "?noassist"): the view never swings toward targets by itself.</summary>
+        /// <summary>Testing aid (DevCapture "?noassist"): kept for old links; there is no aim assist any more.</summary>
         public static bool AssistOff;
         /// <summary>Testing aid ("?campitch=" / "?camyaw="): starting view angle for filming the legs.</summary>
         public static float DevPitch = float.NaN, DevYaw;
         /// <summary>Testing aid ("?camlow"): frames the robot low and centred so the legs show.</summary>
         public static bool DevLow;
 
-        public void Assist(Vector3 point, float strength)
-        {
-            if (AssistOff) return;
-            Vector3 dir = point - transform.position;
-            if (dir.sqrMagnitude < 1f) return;
-            dir.Normalize();
-            float off = Vector3.Angle(transform.forward, dir);
-            if (off > 30f) return;
-            float wantedYaw = Mathf.Atan2(dir.x, dir.z) * Mathf.Rad2Deg;
-            float wantedPitch = Mathf.Clamp(-Mathf.Asin(Mathf.Clamp(dir.y, -1f, 1f)) * Mathf.Rad2Deg, minPitch, maxPitch);
-            float k = 1f - Mathf.Exp(-6f * strength * Time.unscaledDeltaTime);
-            yaw = Mathf.LerpAngle(yaw, wantedYaw, k);
-            pitch = Mathf.Lerp(pitch, wantedPitch, k * 0.6f);
-            lastAssistTime = Time.unscaledTime;
-        }
-
         /// <summary>The flat direction the camera faces; movement is relative to this.</summary>
         public Quaternion FlatRotation => Quaternion.Euler(0f, yaw, 0f);
 
-        /// <summary>The ray through the centre of the screen (the crosshair).</summary>
-        public Ray AimRay => new Ray(transform.position, transform.forward);
+        /// <summary>
+        /// The ray through the centre of the screen (the crosshair). Built from the camera's
+        /// pose before shake and firing kick are added (those only move the picture, never
+        /// the aim) and from the view angles as they are now, so look input made earlier this
+        /// frame already counts.
+        /// </summary>
+        public Ray AimRay => new Ray(hasAimPose ? aimPos : transform.position, Quaternion.Euler(pitch, yaw, 0f) * Vector3.forward);
+
+        Vector3 aimPos;
+        bool hasAimPose;
+
+        // =====================================================================
+        // Shot weight (?kick=0 turns it off for A/B testing)
+        // =====================================================================
+
+        static bool? shotWeight;
+        /// <summary>Firing kick on the view, torso recoil and the slow rumble of big blasts. Off with ?kick=0.</summary>
+        public static bool ShotWeight => shotWeight ??= PerfStats.Param("kick") != "0";
+
+        // Critically damped springs (no overshoot): the view jumps with the shot and settles.
+        const float KickOmega = 14f;
+        Vector2 kickRot, kickRotVel;       // degrees: x = pitch (negative = up), y = yaw
+        float kickBack, kickBackVel;       // metres pulled back along the view
+
+        /// <summary>
+        /// The player's own shot kicks the view: the muzzle climbs <paramref name="upDeg"/>
+        /// degrees, swings <paramref name="yawDeg"/> sideways and the view is shoved back
+        /// <paramref name="backM"/> metres, then all of it settles in about a quarter second.
+        /// Purely visual: the aim ray ignores it.
+        /// </summary>
+        public static void Kick(float upDeg, float yawDeg, float backM)
+        {
+            if (Main == null || !ShotWeight || !GameSettings.CameraShake) return;
+            // Zoomed in, the same kick would throw the narrow view far off.
+            float z = Mathf.Lerp(1f, 0.4f, Main.zoomK);
+            // For x(0)=0 a critically damped spring peaks at v0 / (omega * e).
+            float k = KickOmega * 2.71828f * z;
+            Main.kickRotVel += new Vector2(-upDeg, yawDeg) * k;
+            Main.kickBackVel += backM * k;
+        }
+
+        void ApplyKick(float dt)
+        {
+            if (kickRotVel.sqrMagnitude + kickRot.sqrMagnitude < 1e-6f && Mathf.Abs(kickBack) + Mathf.Abs(kickBackVel) < 1e-4f) return;
+            // Exact step of a critically damped spring: x(t) = (x0 + (v0 + w x0) t) e^(-w t).
+            float e = Mathf.Exp(-KickOmega * dt);
+            Vector2 b = kickRotVel + KickOmega * kickRot;
+            kickRot = (kickRot + b * dt) * e;
+            kickRotVel = (kickRotVel - KickOmega * b * dt) * e;
+            float bb = kickBackVel + KickOmega * kickBack;
+            kickBack = (kickBack + bb * dt) * e;
+            kickBackVel = (kickBackVel - KickOmega * bb * dt) * e;
+            transform.rotation *= Quaternion.Euler(kickRot.x, kickRot.y, 0f);
+            transform.position -= transform.forward * kickBack;
+        }
+
+        // =====================================================================
+        // Touch look response (?lookcurve=0 turns it off)
+        // =====================================================================
+
+        static bool? lookCurve;
+        public static bool LookCurveOn => lookCurve ??= PerfStats.Param("lookcurve") != "0";
+        float touchSpeed;
+
+        /// <summary>
+        /// Touch-drag aim response: slow, careful drags turn the view less (down to 55%) so
+        /// the thumb can put a small aiming circle on a far target; quick swipes and flicks
+        /// turn exactly as before. Not aim assist: nothing moves toward any target.
+        /// <paramref name="drag"/> is this frame's drag (pixels of a 1080-high screen).
+        /// </summary>
+        public Vector2 TouchLookCurve(Vector2 drag, float dt)
+        {
+            if (!LookCurveOn || dt <= 0f) return drag;
+            // Finger speed, smoothed over ~60 ms: touch events don't arrive every frame.
+            float speed = drag.magnitude / dt;
+            touchSpeed = Mathf.Lerp(touchSpeed, speed, 1f - Mathf.Exp(-dt / 0.06f));
+            float v = Mathf.Max(speed, touchSpeed);
+            float t = Mathf.InverseLerp(40f, 500f, v);
+            t = t * t * (3f - 2f * t);
+            return drag * Mathf.Lerp(0.55f, 1f, t);
+        }
 
         /// <summary>Adds screen shake. Strength fades with distance from the camera.</summary>
         public static void Shake(float amount, Vector3 source, float radius = 120f)
@@ -181,7 +244,7 @@ namespace RobotArena
 
             // Drift back behind the robot when the player stops looking around and drives.
             float speedNow = targetBody != null ? Compat.GetVelocity(targetBody).magnitude : 0f;
-            if (recenter && Time.unscaledTime - lastLookTime > recenterDelay && Time.unscaledTime - lastAssistTime > 1f && speedNow > 3f)
+            if (recenter && Time.unscaledTime - lastLookTime > recenterDelay && speedNow > 3f)
             {
                 Vector3 flatForward = Vector3.ProjectOnPlane(target.forward, Vector3.up);
                 if (flatForward.sqrMagnitude > 0.01f)
@@ -224,8 +287,14 @@ namespace RobotArena
             desired.y = Mathf.Max(desired.y, BattleGround.HeightAt(desired.x, desired.z) + 2.5f);
 
             // Zoomed, the sight sits tight on the robot (no lag that would smear the aim).
-            transform.position = Vector3.Lerp(transform.position, desired, 1f - Mathf.Exp(-Mathf.Lerp(followSharpness * 2f, 40f, zoomK) * dt));
+            // Follow from last frame's steady pose, not the shaken/kicked one, or each frame's
+            // offset would be kept and stacked by the smoothing.
+            Vector3 from = hasAimPose ? aimPos : transform.position;
+            transform.position = Vector3.Lerp(from, desired, 1f - Mathf.Exp(-Mathf.Lerp(followSharpness * 2f, 40f, zoomK) * dt));
             transform.rotation = rotation;
+            // The aim comes from here: shake and kick below only move the picture.
+            aimPos = transform.position;
+            hasAimPose = true;
 
             if (cam != null)
             {
@@ -235,7 +304,10 @@ namespace RobotArena
             }
 
             ApplyShake(dt);
+            ApplyKick(dt);
         }
+
+        float shakePhase;
 
         void ApplyShake(float dt)
         {
@@ -243,7 +315,11 @@ namespace RobotArena
             // Zoomed in, the same shake would throw the narrow view far off: damp it.
             float s = trauma * trauma * Mathf.Lerp(1f, 0.35f, zoomK);
             // Low-frequency rumble reads as something huge; fast jitter reads as a small toy.
-            float t = Time.time * 11f;
+            // Big blasts slow the shake to a heavy rumble (phase is accumulated, so changing
+            // the rate never makes the view jump).
+            float freq = ShotWeight ? Mathf.Lerp(11f, 4.5f, Mathf.InverseLerp(0.25f, 0.8f, trauma)) : 11f;
+            shakePhase += Time.deltaTime * freq;
+            float t = ShotWeight ? shakePhase : Time.time * 11f;
             float pitch = maxShakeAngle * s * (Mathf.PerlinNoise(seed, t) * 2f - 1f);
             float yawS = maxShakeAngle * s * (Mathf.PerlinNoise(seed + 1f, t) * 2f - 1f);
             float roll = maxShakeAngle * s * (Mathf.PerlinNoise(seed + 2f, t) * 2f - 1f);

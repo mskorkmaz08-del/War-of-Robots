@@ -55,6 +55,8 @@ namespace RobotArena.EditorTools
                 target = target,
                 options = BuildOptions.None
             };
+            // Web: ASTC textures (see ApplyWebGLPerformance). The build option wins over the editor setting.
+            if (target == BuildTarget.WebGL) options.subtarget = (int)WebGLTextureSubtarget.ASTC;
 
             BuildReport report = BuildPipeline.BuildPlayer(options);
             BuildSummary summary = report.summary;
@@ -87,6 +89,10 @@ namespace RobotArena.EditorTools
             PlayerSettings.allowedAutorotateToLandscapeRight = true;
             PlayerSettings.allowedAutorotateToPortrait = false;
             PlayerSettings.allowedAutorotateToPortraitUpsideDown = false;
+            // No "Made with Unity" logo before the game: optional for Unity Personal since Unity 6.
+            // (If a licence ever disallows it, Unity still shows the logo; nothing breaks.)
+            PlayerSettings.SplashScreen.show = false;
+            PlayerSettings.SplashScreen.showUnityLogo = false;
 
             // The game logo as the app icon (Unity makes every size from it).
             try
@@ -97,6 +103,10 @@ namespace RobotArena.EditorTools
                 Debug.Log("[CIBuild] App icon: " + (icon != null ? "set" : "missing"));
             }
             catch (Exception e) { Debug.LogWarning("[CIBuild] App icon skipped: " + e.Message); }
+
+            // No "Made with Unity" splash between our loading page and the hangar (optional on Unity 6 Personal).
+            try { PlayerSettings.SplashScreen.show = false; }
+            catch (Exception e) { Debug.LogWarning("[CIBuild] Splash setting skipped: " + e.Message); }
 
             if (target == BuildTarget.WebGL)
             {
@@ -116,6 +126,7 @@ namespace RobotArena.EditorTools
                 // The online packages make the WebAssembly link big; smaller generated
                 // code keeps the linker within the build machine's memory.
                 PlayerSettings.SetIl2CppCodeGeneration(NamedBuildTarget.WebGL, Il2CppCodeGeneration.OptimizeSize);
+                ApplyWebGLPerformance();
             }
             else if (target == BuildTarget.iOS)
             {
@@ -127,6 +138,45 @@ namespace RobotArena.EditorTools
             {
                 ApplyAndroidSettings();
             }
+        }
+
+        /// <summary>
+        /// Web speed settings (night of 2026-12-18, research/performance.md):
+        /// 1. Shadows without the screen-space path. With the built-in renderer's "Cascaded
+        ///    Shadows" tier setting on, every frame first draws the whole scene again into a
+        ///    camera depth texture (~440 draws, 2 M triangles on the Mine) only so a full-screen
+        ///    pass can gather the sun's shadow. Off, each surface reads the same shadow map
+        ///    directly in its own pass (Unity adds UNITY_NO_SCREENSPACE_SHADOWS), like phones'
+        ///    native builds do. Same map, same look; cascades are not possible this way, so
+        ///    PC High uses one sharper cascade (Performance.ApplyQuality).
+        /// 2. ASTC texture compression: iPhone (and nearly every Android) GPU reads it natively.
+        ///    The DXT textures before were unpacked to full size in memory on iPhone (Unity's
+        ///    software fallback); now PCs without ASTC get that fallback instead.
+        /// </summary>
+        static void ApplyWebGLPerformance()
+        {
+            try
+            {
+#pragma warning disable 618 // the BuildTargetGroup form exists in every Unity version
+                foreach (UnityEngine.Rendering.GraphicsTier tier in Enum.GetValues(typeof(UnityEngine.Rendering.GraphicsTier)))
+                {
+                    var ts = UnityEditor.Rendering.EditorGraphicsSettings.GetTierSettings(BuildTargetGroup.WebGL, tier);
+                    ts.cascadedShadowMaps = false;
+                    // SetTierSettings refuses "use player settings" here; the game renders forward.
+                    if (ts.renderingPath == RenderingPath.UsePlayerSettings) ts.renderingPath = RenderingPath.Forward;
+                    UnityEditor.Rendering.EditorGraphicsSettings.SetTierSettings(BuildTargetGroup.WebGL, tier, ts);
+                }
+#pragma warning restore 618
+                Debug.Log("[CIBuild] WebGL tiers: cascaded (screen-space) shadows off");
+            }
+            catch (Exception e) { Debug.LogWarning("[CIBuild] WebGL tier settings skipped: " + e.Message); }
+
+            EditorUserBuildSettings.webGLBuildSubtarget = WebGLTextureSubtarget.ASTC;
+            Debug.Log("[CIBuild] WebGL texture compression: ASTC");
+            // TextureImportRules sets the ASTC block size per texture kind (its GetVersion
+            // bump re-imports textures from an older cached Library once). Logged as proof.
+            TextureImportRules.LogWebGLFormat("Assets/Textures/Pbr/floor_albedo.jpg");
+            TextureImportRules.LogWebGLFormat("Assets/Textures/Pbr/floor_n.jpg");
         }
 
         static void ApplyAndroidSettings()

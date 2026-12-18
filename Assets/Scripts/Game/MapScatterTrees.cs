@@ -275,7 +275,7 @@ namespace RobotArena
             Vector3 foot = t.pos + Vector3.up * sc;
             if (g.bark != null)
                 Rubble.Burst(Rubble.Shape.Splinter, foot, new Vector3(0.6f, 0.6f, 0.6f) * sc, 6, g.bark, g.bark.Length, 0.4f * sc, 1.2f * sc, 4f, dir * 2f);
-            GameAudio.Play(Sfx.Debris, foot, 0.4f, Random.Range(1.15f, 1.35f));
+            GameAudio.Play(Sfx.TreeSnap, foot, 0.4f, Random.Range(1.15f, 1.35f));
         }
 
         void Animate(float dt)
@@ -315,7 +315,7 @@ namespace RobotArena
             if (pal != null)
                 Rubble.Burst(g.leaf != null ? Rubble.Shape.Leaf : Rubble.Shape.Splinter, crown + Vector3.up, new Vector3(3f, 1.5f, 3f), 18, pal, pal.Length, 0.25f, 0.6f, 5f, Vector3.up * 2f, 0.8f);
             Fx.Dust(crown, 1.4f + f.length * 0.05f);
-            GameAudio.Play(Sfx.Debris, crown, 0.7f, Random.Range(0.7f, 0.85f));
+            GameAudio.Play(Sfx.TreeFall, crown, 0.7f, Random.Range(0.7f, 0.85f));
             FollowCamera.Shake(0.04f, crown, 60f);
         }
 

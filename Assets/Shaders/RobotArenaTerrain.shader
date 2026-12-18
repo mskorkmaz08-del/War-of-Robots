@@ -36,8 +36,10 @@ Shader "RobotArena/Terrain"
         LOD 300
 
         CGPROGRAM
-        #pragma surface surf Standard fullforwardshadows vertex:vert
+        // No fullforwardshadows: no point or spot light casts shadows in this game.
+        #pragma surface surf Standard vertex:vert finalcolor:AtmFinal nofog
         #pragma target 3.0
+        #include "../Resources/Shaders/Atmos.cginc"
 
         sampler2D _BaseTex, _BaseMask, _BaseN, _PatchTex, _PatchMask, _PatchN, _RockTex, _RockMask, _RockN;
         fixed4 _BaseColor, _PatchColor, _RockColor;
@@ -50,6 +52,8 @@ Shader "RobotArena/Terrain"
             float4 color : COLOR;
             INTERNAL_DATA
         };
+
+        ATM_FINAL(SurfaceOutputStandard, worldPos)
 
         void vert(inout appdata_full v, out Input o)
         {

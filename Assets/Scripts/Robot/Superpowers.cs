@@ -283,8 +283,7 @@ namespace RobotArena
             Vector3 feet = transform.position + Vector3.down * (walker != null ? walker.standHeight : 2f);
             Fx.Dust(feet, 2.2f * Size);
             PowerFx.Shockwave(feet, 6f * Size, new Color(1f, 0.6f, 0.2f));
-            GameAudio.Impact(feet, 0.6f, 1f);
-            GameAudio.Play(Sfx.Hiss, transform.position, 0.15f, 0.7f);
+            GameAudio.Play(Sfx.FortressLock, feet);
             FollowCamera.Shake(0.35f, transform.position, 90f);
         }
 
@@ -302,7 +301,7 @@ namespace RobotArena
             if (self != null) { self.DamageTakenMul = 1f; self.DamageDealtMul = 1f; }
             if (loco != null) loco.moveScale = 1f;
             if (shell != null) shell.Dismiss();
-            GameAudio.Play(Sfx.Hiss, transform.position, 0.12f, 0.9f);
+            GameAudio.Play(Sfx.FortressUnlock, transform.position);
         }
 
         public override bool AiWants(Damageable target, float dist) => dist < 170f && HealthFraction < 0.85f;
@@ -332,8 +331,7 @@ namespace RobotArena
             }
             if (loco != null) loco.powerThrust = true;
             self.DamageTakenMul = armour;
-            GameAudio.Play(Sfx.Whoosh, transform.position, 1f, 0.8f);
-            GameAudio.Play(Sfx.MissileLaunch, transform.position, 0.7f, 0.6f);
+            GameAudio.Play(Sfx.RamIgnite, transform.position);
         }
 
         protected override void FixedTick(float dt)
@@ -367,8 +365,7 @@ namespace RobotArena
             if (rb != null) Compat.SetVelocity(rb, Compat.GetVelocity(rb) * keepSpeed);
             Fx.Sparks(at, -fwd, 60, speed, 110f);
             Fx.SmallBlast(at, 1.2f * Size);
-            GameAudio.Play(Sfx.MetalHit, at, 1f, 0.55f);
-            GameAudio.Play(Sfx.Debris, at, 0.8f, 0.8f);
+            GameAudio.Play(Sfx.RamSmash, at);
             FollowCamera.Shake(0.7f, at, 120f);
             WorldDetail.Blast(at, 6f * Size, dmg * 0.5f);
         }
@@ -464,8 +461,7 @@ namespace RobotArena
             rb.AddForce(want - v, ForceMode.VelocityChange);
             Vector3 feet = transform.position + Vector3.down * walker.standHeight;
             Fx.Dust(feet, 1.8f * Size);
-            GameAudio.Impact(feet, 0.3f, 1f);
-            GameAudio.Play(Sfx.Hiss, transform.position, 0.12f, 1.1f);
+            GameAudio.Play(Sfx.PounceLeap, feet);
         }
 
         protected override void FixedTick(float dt)
@@ -492,8 +488,7 @@ namespace RobotArena
             PowerFx.Shockwave(pos, radius, new Color(0.55f, 0.9f, 1f));
             Fx.Dust(pos, 3f * Size);
             WorldDetail.Blast(pos, radius, 300f);
-            GameAudio.Impact(pos, 1f, 1f);
-            GameAudio.Play(Sfx.Explosion, pos, 0.8f, 0.6f);
+            GameAudio.Play(Sfx.PounceSlam, pos);
             FollowCamera.Shake(0.8f, pos, 120f);
             Stop();
         }
@@ -521,7 +516,7 @@ namespace RobotArena
             float radius = 50f;
             foreach (var d in EnemiesNear(pos, radius))
             {
-                foreach (var w in d.GetComponents<Weapon>()) w.JammedUntil = Time.time + 4.5f;
+                foreach (var w in d.GetComponents<Weapon>()) w.Jam(Time.time + 4.5f); // also drops a charge in progress; never shortens a longer jam
                 d.TakeDamage(140f, d.Center, self);
                 Arc(pos, d.Center, c);
                 var jam = d.GetComponent<JammedFx>();
@@ -530,8 +525,7 @@ namespace RobotArena
             }
             Fx.EnergyBurst(pos, c, 2.2f * Size);
             PowerFx.Shockwave(pos + Vector3.down * 1.5f, radius, c, 0.45f);
-            GameAudio.Play(Sfx.Tesla, pos, 1f, 0.7f);
-            GameAudio.Play(Sfx.Sizzle, pos, 1f, 0.8f);
+            GameAudio.Play(Sfx.EmpBurst, pos);
             FollowCamera.Shake(0.4f, pos, 90f);
         }
 
@@ -596,7 +590,7 @@ namespace RobotArena
             airborne = false;
             loco.powerThrust = true;
             self.DamageDealtMul = 1.2f;
-            GameAudio.Play(Sfx.Whoosh, transform.position, 1f, 0.7f);
+            GameAudio.Play(Sfx.SkyPerchLift, transform.position, 1f, 0.7f);
         }
 
         protected override void FixedTick(float dt)
@@ -663,7 +657,7 @@ namespace RobotArena
             self.Absorb = Filter;
             Vector3 ext = HullExtents, c = HullCenter;
             shell = PowerFx.Wall(transform, new Vector3(0f, c.y - ext.y, c.z - ext.z * 0.2f), 120f, ext.z * 1.15f, ext.y * 2.4f, new Color(0.35f, 0.8f, 1f));
-            GameAudio.Play(Sfx.RailCharge, transform.position, 0.8f, 0.6f);
+            GameAudio.Play(Sfx.DozerShieldRaise, transform.position, 0.8f, 0.6f);
         }
 
         float Filter(float amount, Vector3 point)
@@ -712,7 +706,7 @@ namespace RobotArena
             pool = Capacity;
             self.Absorb = Soak;
             shell = PowerFx.Bubble(transform, HullCenter, WrapRadius, new Color(0.35f, 0.7f, 1f));
-            GameAudio.Play(Sfx.RailCharge, transform.position, 0.9f, 0.8f);
+            GameAudio.Play(Sfx.AegisCharge, transform.position, 0.9f, 0.8f);
         }
 
         float Soak(float amount, Vector3 point)
@@ -724,7 +718,7 @@ namespace RobotArena
             {
                 // The shield gives out with a crack.
                 Fx.EnergyBurst(self.Center, new Color(0.35f, 0.7f, 1f), 2f * Size);
-                GameAudio.Play(Sfx.Tesla, transform.position, 1f, 1.3f);
+                GameAudio.Play(Sfx.AegisPulse, transform.position, 1f, 1.3f);
                 Stop();
             }
             return amount - taken;
@@ -760,7 +754,7 @@ namespace RobotArena
             // Rear up: the front lifts as the hull heaves upward.
             rb.AddForce(Vector3.up * 5.5f, ForceMode.VelocityChange);
             rb.AddTorque(-transform.right * 0.6f, ForceMode.VelocityChange);
-            GameAudio.Play(Sfx.Hiss, transform.position, 0.15f, 0.6f);
+            GameAudio.Play(Sfx.QuakeWindup, transform.position, 0.15f, 0.6f);
         }
 
         protected override void FixedTick(float dt)
@@ -794,8 +788,7 @@ namespace RobotArena
             }
             WorldDetail.Blast(pos, radius, 420f);
             Explosions.ApplyForce(pos, radius, 6f, self);
-            GameAudio.Play(Sfx.BigExplosion, pos, 1f, 0.55f);
-            GameAudio.Impact(pos, 1f, 1f);
+            GameAudio.Play(Sfx.QuakeSlam, pos);
             FollowCamera.Shake(1.1f, pos, 160f);
         }
 
@@ -823,7 +816,7 @@ namespace RobotArena
             loco.powerThrust = true;
             self.DamageTakenMul = 0.65f;
             SetSpin(3f);
-            GameAudio.Play(Sfx.Whoosh, transform.position, 1f, 1.1f);
+            GameAudio.Play(Sfx.HunterSprint, transform.position, 1f, 1.1f);
         }
 
         protected override void End()
@@ -854,7 +847,7 @@ namespace RobotArena
             SetRate(1.5f);
             self.DamageDealtMul = 1.3f;
             SetSpin(3.5f);
-            GameAudio.Play(Sfx.RailCharge, transform.position, 1f, 0.5f);
+            GameAudio.Play(Sfx.ReactorOverdrive, transform.position, 1f, 0.5f);
             Fx.EnergyBurst(self.Center, new Color(1f, 0.45f, 0.15f), 1.5f * Size);
         }
 
@@ -904,7 +897,7 @@ namespace RobotArena
             across = Vector3.Cross(Vector3.up, Flat(aim - from).normalized);
             fired = 0;
             nextShell = Time.time + 0.6f;
-            GameAudio.Play(Sfx.RailCharge, transform.position, 1f, 0.45f);
+            GameAudio.Play(Sfx.SiegeBarrage, transform.position, 1f, 0.45f);
             Fx.EnergyBurst(self.Center + Vector3.up * 4f * Size, new Color(1f, 0.55f, 0.2f), 1.2f * Size);
         }
 
@@ -947,8 +940,7 @@ namespace RobotArena
         protected override void Begin()
         {
             self.DamageTakenMul = 0.85f;
-            GameAudio.Play(Sfx.Confirm, transform.position, 0.8f, 0.8f);
-            GameAudio.Play(Sfx.Sizzle, transform.position, 0.6f, 1.3f);
+            GameAudio.Play(Sfx.NanoRepair, transform.position);
         }
 
         protected override void Tick(float dt)

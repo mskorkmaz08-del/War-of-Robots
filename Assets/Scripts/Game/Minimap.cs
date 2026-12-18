@@ -20,6 +20,7 @@ namespace RobotArena
         readonly Dictionary<Damageable, RectTransform> dots = new Dictionary<Damageable, RectTransform>();
         readonly Dictionary<Damageable, (Image img, bool building)> dotInfo = new Dictionary<Damageable, (Image, bool)>();
         readonly List<Damageable> stale = new List<Damageable>();
+        readonly List<CaptureZone> staleZones = new List<CaptureZone>();
         readonly Dictionary<CaptureZone, (RectTransform rt, Image img, Text label)> zones = new Dictionary<CaptureZone, (RectTransform, Image, Text)>();
 
         public static Minimap Create(Transform parent, Vector2 anchor, Vector2 pos, float size)
@@ -66,8 +67,19 @@ namespace RobotArena
                 UiKit.Image(wall, null, new Color(0.949f, 0.937f, 0.902f, 0.35f));
             }
 
+            // Where the camera looks: the map turns with the view, so a fixed wedge pointing up.
+            var cone = UiKit.Rect("View", rt, new Vector2(0.5f, 0.5f), Vector2.zero, Vector2.one * size * 0.62f);
+            cone.localRotation = Quaternion.Euler(0f, 0f, 30f);
+            var coneImg = UiKit.Image(cone, UiKit.Circle, new Color(0.949f, 0.937f, 0.902f, 0.09f));
+            coneImg.type = Image.Type.Filled;
+            coneImg.fillMethod = Image.FillMethod.Radial360;
+            coneImg.fillOrigin = (int)Image.Origin360.Top;
+            coneImg.fillClockwise = true;
+            coneImg.fillAmount = 60f / 360f;
+
+            // You: bone white, so you never get lost among the blue allies.
             playerArrow = UiKit.Rect("Player", rt, new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(34f, 40f));
-            UiKit.Image(playerArrow, UiKit.Triangle, UiKit.Cyan);
+            UiKit.Image(playerArrow, UiKit.Triangle, UiKit.TextBright);
         }
 
         void LateUpdate()
@@ -106,6 +118,14 @@ namespace RobotArena
                 zr.img.color = zc;
                 zr.label.color = zc;
                 zr.label.rectTransform.localRotation = Quaternion.Euler(0f, 0f, -camYaw);
+            }
+            // Rings of zones that are gone (King of the Hill moves its hill) go with them.
+            staleZones.Clear();
+            foreach (var kv in zones) if (kv.Key == null) staleZones.Add(kv.Key);
+            foreach (var k in staleZones)
+            {
+                if (zones[k].rt != null) Destroy(zones[k].rt.gameObject);
+                zones.Remove(k);
             }
 
             foreach (var d in Damageable.All)

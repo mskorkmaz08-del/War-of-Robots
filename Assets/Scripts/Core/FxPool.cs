@@ -139,6 +139,27 @@ namespace RobotArena
         }
 
         /// <summary>
+        /// Deploy, behind the opaque deploying screen: lights one pooled flash in front of
+        /// the camera for a few frames so the map's and robots' point-light shader variants
+        /// (the extra per-light pass, or vertex lights on LOW) compile now, not at the first
+        /// muzzle flash in battle (a visible hitch on iPhone, where each new variant is
+        /// compiled by Safari on first use). Prewarm's flashes at y = -40 under the menu
+        /// never touch the map. "?warm=0" skips it for A/B tests.
+        /// </summary>
+        public static System.Collections.IEnumerator WarmLightShaders()
+        {
+            var cam = Camera.main;
+            if (cam == null || PerfStats.Param("warm") == "0") yield break;
+            var fade = AcquireFlash();
+            if (fade == null) yield break;
+            var t = cam.transform;
+            fade.transform.position = t.position + t.forward * 15f;
+            // Long enough to stay lit for the frames below, then fades out by itself.
+            fade.Begin(new Color(1f, 0.75f, 0.4f), 45f, 4f, 0.25f);
+            for (int i = 0; i < 3; i++) yield return null;
+        }
+
+        /// <summary>
         /// Plays every effect once out of sight while the menu is open, so the
         /// pools are filled and the shaders are compiled before the first fight.
         /// </summary>

@@ -164,7 +164,7 @@ namespace RobotArena
             // The killing hit shoves the hull and twists it a little.
             rb.AddForce(deathAway * 1.2f * Mathf.Sqrt(SizeScale), ForceMode.VelocityChange);
             rb.AddTorque(Vector3.up * Random.Range(-0.25f, 0.25f), ForceMode.VelocityChange);
-            GameAudio.Play(Sfx.MetalHit, rb.worldCenterOfMass, 1f, 0.55f);
+            GameAudio.Play(Sfx.DeathHullClang, rb.worldCenterOfMass, 1f, 0.55f);
         }
 
         // =====================================================================
@@ -308,8 +308,7 @@ namespace RobotArena
                 // The knee hits the ground with the whole machine behind it.
                 Vector3 knee = KneeOf(fail);
                 knee.y = groundY;
-                GameAudio.Impact(knee, 0.8f, Heavy);
-                GameAudio.Play(Sfx.MetalHit, knee, 1f, 0.5f);
+                GameAudio.Play(Sfx.KneeSlam, knee, Mathf.Lerp(0.8f, 1f, Heavy));
                 Fx.ImpactDust(knee, 1.2f * Mathf.Sqrt(SizeScale), 0.7f);
                 Fx.GroundCrack(knee, 2.2f * SizeScale);
                 Fx.Sparks(knee + Vector3.up * 0.4f, Vector3.up + failSide, 26, 18f, 120f);
@@ -325,8 +324,7 @@ namespace RobotArena
             Vector3 outward = (Flat(knee - rb.position).normalized + Vector3.up * 0.4f).normalized;
             Fx.Sparks(knee, outward, Mathf.RoundToInt(18 + 16 * severity), 16f, 100f);
             Fx.Spurt(knee, (outward + Random.insideUnitSphere * 0.3f).normalized, Mathf.Sqrt(SizeScale));
-            GameAudio.Play(Sfx.Hiss, knee, 0.8f * severity, Random.Range(0.6f, 0.75f));
-            GameAudio.Play(Sfx.MetalHit, knee, 0.9f, Random.Range(0.45f, 0.6f));
+            GameAudio.Play(Sfx.KneeBuckle, knee, Mathf.Lerp(0.6f, 1f, severity));
             FollowCamera.Shake(0.25f + 0.25f * severity, knee, 120f);
             // The hull drops before the next joint catches it.
             rb.AddForce(Vector3.down * (1.1f + 0.8f * severity) * Mathf.Sqrt(SizeScale), ForceMode.VelocityChange);
@@ -336,8 +334,7 @@ namespace RobotArena
         void Strain(float amount)
         {
             Vector3 p = rb.worldCenterOfMass;
-            GameAudio.Play(Sfx.Servo, p, 0.7f * amount, Random.Range(0.5f, 0.6f));
-            GameAudio.Play(Sfx.Hiss, p, 0.35f * amount, 0.55f);
+            GameAudio.Play(Sfx.DeathStrain, p, amount);
         }
 
         Vector3 KneeOf(Leg leg)
@@ -363,7 +360,7 @@ namespace RobotArena
                 if (lean.sqrMagnitude > 0.004f) fallDir = (lean.normalized * 0.6f + fallDir * 0.4f).normalized;
             }
             foreach (var leg in legs) { leg.swinging = false; leg.planted = true; leg.stepT = 1f; }
-            GameAudio.Play(Sfx.MetalHit, rb.worldCenterOfMass, 1f, 0.42f);
+            GameAudio.Play(Sfx.ToppleGroan, rb.worldCenterOfMass, 1f, 0.42f);
         }
 
         void HitGround()
@@ -373,9 +370,7 @@ namespace RobotArena
             Vector3 pos = rb.worldCenterOfMass;
             pos.y = groundY;
             float reach = Biped ? standHeight * 0.5f : standHeight * 0.25f;
-            GameAudio.Impact(pos, 1f, Heavy);
-            GameAudio.Play(Sfx.MetalHit, pos, 1f, 0.4f);
-            GameAudio.Play(Sfx.Debris, pos, 1f, 0.7f);
+            GameAudio.BodyFall(pos, Heavy);
             Fx.ImpactDust(pos, 1.8f * Mathf.Sqrt(SizeScale), 1f);
             Fx.Dust(pos + fallDir * reach, 4f * SizeScale);
             Fx.Dust(pos - fallDir * reach * 0.5f, 3f * SizeScale);
@@ -446,7 +441,7 @@ namespace RobotArena
                 brace.footPos = brace.stepTo;
                 brace.stepT = 1f;
                 Footfall(brace);
-                GameAudio.Impact(brace.footPos, 0.45f, Heavy);
+                GameAudio.Play(Sfx.DeathFootBrace, brace.footPos, Mathf.Lerp(0.8f, 1f, Heavy));
             }
 
             // The broken leg tries to follow: it can't lift, so the foot drags and scrapes.

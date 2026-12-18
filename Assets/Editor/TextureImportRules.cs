@@ -1,4 +1,5 @@
 using UnityEditor;
+using UnityEditor.Build;
 using UnityEngine;
 
 namespace RobotArena.EditorTools
@@ -9,10 +10,57 @@ namespace RobotArena.EditorTools
     /// </summary>
     public class TextureImportRules : AssetPostprocessor
     {
+        /// <summary>Raise when the rules change: Unity then re-imports the textures (also in a cached CI Library).</summary>
+        public override uint GetVersion() => 2;
+
+        /// <summary>Unity's own name for the Web platform in texture import overrides ("WebGL").</summary>
+        static string WebPlatform => NamedBuildTarget.WebGL.TargetName;
+
         void OnPreprocessTexture()
         {
             string p = assetPath.Replace('\\', '/');
             var ti = (TextureImporter)assetImporter;
+            ApplyRules(p, ti);
+            WebFormat(p, ti);
+        }
+
+        /// <summary>
+        /// Web build: ASTC block size per kind of texture (iPhone and Android GPUs read ASTC
+        /// natively; the build's default format is ASTC too, see CIBuild). Bits per pixel:
+        /// 6x6 = 3.6 (close to DXT1's 4), 5x5 = 5.1, 4x4 = 8 (like DXT5). Normal maps (DXT1
+        /// before) and the smoke/fire sheets get 5x5; cut-out alpha edges, UI and the sky
+        /// gradient 4x4 (DXT5-level). The download stays about the same size as with DXT.
+        /// </summary>
+        static void WebFormat(string p, TextureImporter ti)
+        {
+            TextureImporterFormat f;
+            if (p.StartsWith("Assets/Textures/Pbr/")) f = p.EndsWith("_n.jpg") ? TextureImporterFormat.ASTC_5x5 : TextureImporterFormat.ASTC_6x6;
+            else if (p.StartsWith("Assets/Resources/Fx/")) f = TextureImporterFormat.ASTC_5x5;
+            else if (p.StartsWith("Assets/Textures/Maps/") || p == "Assets/Textures/Sky.jpg") f = TextureImporterFormat.ASTC_4x4;
+            else if (p.StartsWith("Assets/Resources/UI/") && !p.Contains("/UI/Icons/")) f = TextureImporterFormat.ASTC_4x4;
+            else return; // uncompressed icons and everything else: build default (ASTC) or as imported
+            ti.SetPlatformTextureSettings(new TextureImporterPlatformSettings
+            {
+                name = WebPlatform,
+                overridden = true,
+                maxTextureSize = ti.maxTextureSize,
+                format = f,
+                compressionQuality = 50,
+                textureCompression = TextureImporterCompression.Compressed
+            });
+        }
+
+        /// <summary>Build log proof of the format a texture gets on the Web.</summary>
+        public static void LogWebGLFormat(string path)
+        {
+            var ti = AssetImporter.GetAtPath(path) as TextureImporter;
+            if (ti == null) { Debug.Log("[TextureImportRules] " + path + " not found"); return; }
+            var s = ti.GetPlatformTextureSettings(WebPlatform);
+            Debug.Log("[TextureImportRules] " + path + " on " + WebPlatform + ": " + (s.overridden ? s.format.ToString() : "build default") + ", max " + s.maxTextureSize);
+        }
+
+        static void ApplyRules(string p, TextureImporter ti)
+        {
             if (p.StartsWith("Assets/Textures/Pbr/"))
             {
                 bool data = p.EndsWith("_mask.jpg") || p.EndsWith("_n.jpg");

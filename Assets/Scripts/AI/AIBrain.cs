@@ -703,7 +703,13 @@ namespace RobotArena
                 stuckTimer = 0f;
                 repathTimer = 0f;
                 hasRoute = false;
-                if (power == null && walker && jumpCooldown <= 0f && locomotion != null && locomotion.Fuel01 > 0.5f)
+                if (power == null) power = GetComponent<Superpower>();
+                // Every robot carries a superpower, and boost fires it, so the old "jet over"
+                // only ever ran for robots without one (none). A robot whose power is a jump
+                // (Pounce, Sky Perch) uses it to get over; the rest back off and turn.
+                bool jumpPower = power is Pounce || power is SkyPerch;
+                bool canJump = power == null ? locomotion != null && locomotion.Fuel01 > 0.5f : jumpPower && power.IsReady;
+                if (walker && jumpCooldown <= 0f && canJump)
                 {
                     commands.boost = true;   // step up and over
                     jumpCooldown = 6f;

@@ -52,6 +52,8 @@
   </head>
   <body>
     <canvas id="unity-canvas" tabindex="-1"></canvas>
+    <!-- Safe-area probe: its box is the screen minus the notch / home bar; the game reads it (WorSafeInset). -->
+    <div id="wor-safe" style="position:fixed;left:env(safe-area-inset-left);right:env(safe-area-inset-right);top:env(safe-area-inset-top);bottom:env(safe-area-inset-bottom);visibility:hidden;pointer-events:none;z-index:-1"></div>
     <div id="loading">
       <div class="brand">
         <img src="TemplateData/logo-badge.png" alt="">
@@ -71,8 +73,19 @@
     </div>
     <script>
       var canvas = document.querySelector("#unity-canvas");
+      // Opaque game canvas: the game draws every pixel, so the browser need not blend it
+      // with the page (cheaper compositing on phones; Unity has no option for this).
+      // "?opaque=0" keeps the old see-through canvas for A/B tests.
+      if (!/[?&]opaque=0/.test(location.search)) (function (get) {
+        HTMLCanvasElement.prototype.getContext = function (type, attrs) {
+          if (this === canvas && /webgl/.test(type) && attrs) attrs.alpha = false;
+          return get.apply(this, arguments);
+        };
+      })(HTMLCanvasElement.prototype.getContext);
       var isMobile = /iPhone|iPad|iPod|Android/i.test(navigator.userAgent) ||
         (navigator.maxTouchPoints > 1 && /Macintosh/.test(navigator.userAgent));
+      // The game reads this (WorBridge.jslib WorIsMobile): iPads count as phones there too.
+      window.worIsMobile = isMobile;
 
       // Phones have very dense screens. Rendering at full density (3x on iPhone)
       // makes every frame up to 9 times more work, so render at 1.5x by default.
@@ -190,11 +203,12 @@
       var segs = document.querySelector("#segs"), segList = [];
       for (var i = 0; i < 24; i++) { var seg = document.createElement("i"); segs.appendChild(seg); segList.push(seg); }
       var tips = [
-        "Walkers can boost-jump over cover. Keep an eye on the fuel gauge.",
-        "Capture points win team battles faster than kills.",
-        "Every robot carries a special weapon. Fire it when it is charged.",
-        "Swap main and special weapons for each robot in the hangar.",
-        "Heavy robots are slow but hit hard. Fast ones should keep moving."
+        "Armour is thinnest at the back. Get behind a heavy robot before you fire.",
+        "The aiming circle shrinks when you stand still. Let it close, then shoot.",
+        "Shells drop over distance. Aim a little high at long range.",
+        "Change guns for each robot in the WORKSHOP.",
+        "The sky is closed: air defence keeps aircraft away. Machines fight the ground war.",
+        "Every war machine started as a work machine: mine, harbour, forest, dam."
       ];
       var tipEl = document.querySelector("#tip"), tipIndex = Math.floor(Math.random() * tips.length);
       function nextTip() { tipEl.textContent = tips[tipIndex++ % tips.length]; }

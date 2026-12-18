@@ -70,7 +70,7 @@ namespace RobotArena
             // ---- Controls ----
             var t = settingsTabs[0].transform;
             float y = -225f;
-            const float step = 80f;
+            const float step = 92f;
             SliderRow(t, y, "AIM SPEED", 0.3f, 2.5f, () => GameSettings.LookSensitivity, v => GameSettings.LookSensitivity = v, v => v.ToString("0.0")); y -= step;
             SliderRow(t, y, "AIM SPEED ZOOMED", 0.15f, 1.5f, () => GameSettings.ZoomSensitivity, v => GameSettings.ZoomSensitivity = v, v => v.ToString("0.0")); y -= step;
             SliderRow(t, y, "BUTTON SIZE", 0.7f, 1.4f, () => GameSettings.ButtonSize, v => { GameSettings.ButtonSize = v; RefreshLayoutEditor(); }, v => Mathf.RoundToInt(v * 100f) + " %"); y -= step;
@@ -98,6 +98,7 @@ namespace RobotArena
             t = settingsTabs[3].transform;
             y = -225f;
             Seg(t, y, "QUALITY", new[] { "LOW", "MEDIUM", "HIGH" }, () => (int)GameSettings.GraphicsQuality, i => GameSettings.GraphicsQuality = (GameSettings.Quality)i, 170f); y -= step;
+            Seg(t, y, "FRAME RATE", new[] { "AUTO", "60 MAX", "STEADY 30" }, () => (int)GameSettings.FrameMode, i => GameSettings.FrameMode = (GameSettings.FrameRate)i, 170f); y -= step;
             Seg(t, y, "SHOW FPS", new[] { "OFF", "ON" }, () => GameSettings.ShowFps ? 1 : 0, i => GameSettings.ShowFps = i == 1, 120f);
         }
 
@@ -109,8 +110,9 @@ namespace RobotArena
         void SliderRow(Transform tab, float y, string label, float min, float max, System.Func<float> get, System.Action<float> set, System.Func<float, string> show)
         {
             SettingLabel(tab, label, y);
-            var value = Txt(tab, new Vector2(0f, 1f), new Vector2(985f, y), new Vector2(110f, 50f), show(get()), 28, UiKit.TextBright, TextAnchor.MiddleRight);
+            var value = Txt(tab, new Vector2(0f, 1f), new Vector2(950f, y), new Vector2(110f, 50f), show(get()), 30, UiKit.TextBright, TextAnchor.MiddleRight);
             var slider = UiSlider.Create(tab, new Vector2(0f, 1f), new Vector2(680f, y), 480f, min, max, get(), v => { set(v); value.text = show(v); });
+            slider.onReleased = GameSettings.Commit;
             settingsRefresh.Add(() => { slider.Value = get(); value.text = show(get()); });
         }
 
@@ -118,51 +120,68 @@ namespace RobotArena
         void Seg(Transform tab, float y, string label, string[] options, System.Func<int> get, System.Action<int> set, float width)
         {
             SettingLabel(tab, label, y);
-            var parts = new (Image bg, Text label)[options.Length];
+            var parts = new (Image bg, Text label, Image edge)[options.Length];
             for (int i = 0; i < options.Length; i++)
             {
                 int idx = i;
-                var b = UiKit.Button(tab, options[i], new Vector2(0f, 1f), new Vector2(440f + width * 0.5f + i * (width + 6f), y), new Vector2(width, 62f), UiKit.ButtonStyle.Secondary, () => { set(idx); RefreshSettings(); }, 24);
-                parts[i] = (b.GetComponent<Image>(), b.GetComponentInChildren<Text>());
+                var b = UiKit.Button(tab, options[i], new Vector2(0f, 1f), new Vector2(440f + width * 0.5f + i * (width + 6f), y), new Vector2(width, 76f), UiKit.ButtonStyle.Secondary, () => { set(idx); GameSettings.Commit(); RefreshSettings(); }, 26);
+                var edgeT = b.transform.Find("Edge");
+                parts[i] = (b.GetComponent<Image>(), b.GetComponentInChildren<Text>(), edgeT != null ? edgeT.GetComponent<Image>() : null);
             }
             settingsRefresh.Add(() =>
             {
                 int on = get();
-                for (int i = 0; i < parts.Length; i++) Bright(parts[i].bg, parts[i].label, i == on);
+                for (int i = 0; i < parts.Length; i++) Bright(parts[i].bg, parts[i].label, parts[i].edge, i == on);
             });
         }
 
-        static void Bright(Image bg, Text label, bool on)
+        /// <summary>The picked option: same look as a picked plate in the menus (dark orange fill, orange edge).</summary>
+        static void Bright(Image bg, Text label, Image edge, bool on)
         {
-            bg.color = on ? UiKit.TextBright : new Color(0.09f, 0.105f, 0.12f, 0.9f);
-            label.color = on ? UiKit.Ink : UiKit.TextBright;
-            var sh = label.GetComponent<Shadow>();
-            if (sh != null) sh.enabled = !on;
+            bg.color = on ? PickFill : new Color(0.09f, 0.105f, 0.12f, 0.9f);
+            if (edge != null) edge.color = on ? UiKit.Accent : new Color(0.949f, 0.937f, 0.902f, 0.28f);
+            label.color = on ? UiKit.TextBright : UiKit.TextDim;
         }
 
         // A small picture of the fight screen: drag a control to move it in the real one.
         void BuildLayoutEditor(Transform tab)
         {
-            Txt(tab, new Vector2(1f, 1f), new Vector2(-560f, -200f), new Vector2(620f, 30f), "LAYOUT  ·  DRAG ANY BUTTON TO MOVE IT", 20, UiKit.TextDim, TextAnchor.MiddleLeft);
-            UiKit.Button(tab, "RESET LAYOUT", new Vector2(1f, 1f), new Vector2(-140f, -200f), new Vector2(200f, 54f), UiKit.ButtonStyle.Secondary, () => { GameSettings.ResetLayout(); RefreshLayoutEditor(); }, 22);
+            Txt(tab, new Vector2(1f, 1f), new Vector2(-560f, -200f), new Vector2(620f, 30f), "LAYOUT  ·  DRAG ANY BUTTON TO MOVE IT", 26, UiKit.TextDim, TextAnchor.MiddleLeft);
+            UiKit.Button(tab, "RESET LAYOUT", new Vector2(1f, 1f), new Vector2(-150f, -194f), new Vector2(220f, 76f), UiKit.ButtonStyle.Secondary, () => { GameSettings.ResetLayout(); RefreshLayoutEditor(); }, 26);
             var box = UiKit.Plate("Layout", tab, new Vector2(1f, 1f), new Vector2(-40f - LayoutW * 0.5f, -240f - LayoutH * 0.5f), new Vector2(LayoutW, LayoutH), 0.9f);
             box.gameObject.AddComponent<RectMask2D>();
             UiKit.Image(UiKit.Rect("Split", box, new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(2f, LayoutH - 30f)), null, new Color(0.949f, 0.937f, 0.902f, 0.12f));
+            // Each disc shows its button's own icon (text at this scale was 5 pt on a phone).
             string[] names = { "FIRE", "FIRE", "SPEC", "POWER", "ZOOM", "STICK" };
+            string[] icons = { "fire", "fire", "special", "power", "zoom", null };
             for (int i = 0; i < GameSettings.LayoutItems; i++)
             {
                 var d = UiKit.Rect(names[i], box, Vector2.zero, Vector2.zero, Vector2.one * 50f);
                 UiKit.Image(d, UiKit.Disc, new Color(0.04f, 0.05f, 0.063f, 0.9f), true);
                 Color ring = i == 0 || i == 1 || i == 2 ? UiKit.Accent : i == 3 ? UiKit.Cyan : UiKit.TextBright;
                 UiKit.Child(d, "Ring", UiKit.RingThin, ring);
-                UiKit.Label(d, names[i], 15, UiKit.TextBright, TextAnchor.MiddleCenter, true);
+                var icon = icons[i] != null ? UiKit.Icon(icons[i]) : null;
+                if (icon != null)
+                {
+                    var ic = UiKit.Rect("Icon", d, new Vector2(0.24f, 0.24f), new Vector2(0.76f, 0.76f), Vector2.zero, Vector2.zero);
+                    UiKit.Image(ic, icon, i == 1 ? UiKit.AccentSoft : UiKit.TextBright);
+                }
+                else if (i == 5)
+                {
+                    // The stick: a knob in the middle of its ring.
+                    var knob = UiKit.Rect("Knob", d, new Vector2(0.36f, 0.36f), new Vector2(0.64f, 0.64f), Vector2.zero, Vector2.zero);
+                    UiKit.Image(knob, UiKit.Disc, new Color(0.949f, 0.937f, 0.902f, 0.8f));
+                }
                 var drag = d.gameObject.AddComponent<LayoutDrag>();
                 drag.item = i;
                 drag.onMoved = RefreshLayoutEditor;
                 layoutDiscs[i] = d;
             }
             Txt(tab, new Vector2(1f, 1f), new Vector2(-40f - LayoutW * 0.5f, -240f - LayoutH - 50f), new Vector2(LayoutW, 60f),
-                "Left of the line your thumb moves the robot. Right of it, drag anywhere to aim. FIRE, SPECIAL, POWER and ZOOM keep aiming while you hold them.", 21, UiKit.TextDim, TextAnchor.UpperLeft, 2);
+                "Left of the line your thumb moves the robot. Right of it, drag anywhere to aim. FIRE, SPECIAL, POWER and ZOOM keep aiming while you hold them.", 28, UiKit.TextDim, TextAnchor.UpperLeft, 2);
+            Button hints = null;
+            hints = UiKit.Button(tab, "SHOW HINTS AGAIN", new Vector2(1f, 1f), new Vector2(-200f, -790f), new Vector2(320f, 76f), UiKit.ButtonStyle.Secondary,
+                () => { ResetCoach(); hints.GetComponentInChildren<Text>().text = "HINTS ARE BACK"; }, 26);
         }
 
         void RefreshLayoutEditor()
@@ -209,6 +228,7 @@ namespace RobotArena
 
         void CloseSettings()
         {
+            GameSettings.Commit();
             settingsPanel.SetActive(false);
             if (settingsReturn != null) settingsReturn.SetActive(true);
         }
@@ -221,6 +241,8 @@ namespace RobotArena
         readonly Text[] endTileValue = new Text[3];
         readonly Text[] endTileNote = new Text[3];
         readonly List<(GameObject go, Image bg, Text name, Text robot, Text damage, Text kills)> endRows = new List<(GameObject, Image, Text, Text, Text, Text)>();
+        /// <summary>Orange left edge on your own row (as on your kills in the kill feed).</summary>
+        readonly List<Image> endRowEdges = new List<Image>();
         Text endEnemyHead;
         GameObject endAgain;
         bool endNext;
@@ -245,14 +267,14 @@ namespace RobotArena
             for (int i = 0; i < 3; i++)
             {
                 var tile = UiKit.Plate("Tile", root, tl, new Vector2(180f + i * 295f, -490f), new Vector2(280f, 160f), 0.86f);
-                Txt(tile, mid, new Vector2(0f, 52f), new Vector2(230f, 26f), heads[i], 18, UiKit.TextDim, TextAnchor.MiddleLeft);
+                Txt(tile, mid, new Vector2(0f, 52f), new Vector2(230f, 26f), heads[i], 26, UiKit.TextDim, TextAnchor.MiddleLeft);
                 endTileValue[i] = Txt(tile, mid, new Vector2(0f, 2f), new Vector2(230f, 64f), "", 54, UiKit.TextBright, TextAnchor.MiddleLeft, 1);
-                endTileNote[i] = Txt(tile, mid, new Vector2(0f, -52f), new Vector2(230f, 26f), "", 17, UiKit.TextDim, TextAnchor.MiddleLeft);
+                endTileNote[i] = Txt(tile, mid, new Vector2(0f, -54f), new Vector2(230f, 30f), "", 26, UiKit.TextDim, TextAnchor.MiddleLeft);
             }
             var earned = UiKit.Plate("Earned", root, tl, new Vector2(475f, -670f), new Vector2(870f, 150f), 0.86f);
-            Txt(earned, mid, new Vector2(-255f, 38f), new Vector2(300f, 26f), "EARNED", 18, UiKit.TextDim, TextAnchor.MiddleLeft);
+            Txt(earned, mid, new Vector2(-255f, 38f), new Vector2(300f, 26f), "EARNED", 26, UiKit.TextDim, TextAnchor.MiddleLeft);
             endEarned = Txt(earned, mid, new Vector2(150f, 26f), new Vector2(510f, 60f), "", 46, UiKit.Yellow, TextAnchor.MiddleRight, 1);
-            endEarnedLine = Txt(earned, mid, new Vector2(0f, -36f), new Vector2(810f, 30f), "", 20, UiKit.TextDim, TextAnchor.MiddleLeft);
+            endEarnedLine = Txt(earned, mid, new Vector2(0f, -38f), new Vector2(810f, 30f), "", 26, UiKit.TextDim, TextAnchor.MiddleLeft);
 
             // Both teams, best damage first.
             var table = UiKit.Plate("Table", root, new Vector2(1f, 1f), new Vector2(-470f, -480f), new Vector2(860f, 800f), 0.86f);
@@ -269,15 +291,17 @@ namespace RobotArena
                 }
                 var row = UiKit.Rect("Row", table, mid, new Vector2(0f, y), new Vector2(820f, 46f));
                 var bg = UiKit.Image(row, null, Clear);
+                endRowEdges.Add(UiKit.Image(UiKit.Rect("Edge", row, new Vector2(0f, 0.5f), new Vector2(2f, 0f), new Vector2(4f, 36f)), null, Clear));
                 var name = Txt(row, mid, new Vector2(-220f, 0f), new Vector2(360f, 40f), "", 25, UiKit.TextBright, TextAnchor.MiddleLeft);
-                var robot = Txt(row, mid, new Vector2(60f, 0f), new Vector2(240f, 40f), "", 22, UiKit.TextDim, TextAnchor.MiddleLeft);
+                var robot = Txt(row, mid, new Vector2(60f, 0f), new Vector2(240f, 40f), "", 26, UiKit.TextDim, TextAnchor.MiddleLeft);
                 var dmg = Txt(row, mid, new Vector2(245f, 0f), new Vector2(150f, 40f), "", 25, UiKit.TextBright, TextAnchor.MiddleRight);
                 var kills = Txt(row, mid, new Vector2(360f, 0f), new Vector2(80f, 40f), "", 25, UiKit.TextBright, TextAnchor.MiddleRight);
                 endRows.Add((row.gameObject, bg, name, robot, dmg, kills));
                 y -= 50f;
             }
 
-            var again = UiKit.Button(root, "BATTLE AGAIN", new Vector2(0f, 0f), new Vector2(270f, 105f), new Vector2(460f, 115f), UiKit.ButtonStyle.Primary,
+            // Primary action on the right, under the thumb, as on every other screen.
+            var again = UiKit.Button(root, "BATTLE AGAIN", new Vector2(0f, 0f), new Vector2(590f, 105f), new Vector2(460f, 115f), UiKit.ButtonStyle.Primary,
                 () =>
                 {
                     ShowLoading();
@@ -287,7 +311,7 @@ namespace RobotArena
                 }, 54);
             endAgain = again.gameObject;
             endAgainText = again.GetComponentInChildren<Text>();
-            var menu = UiKit.Button(root, "HANGAR", new Vector2(0f, 0f), new Vector2(670f, 105f), new Vector2(300f, 115f), UiKit.ButtonStyle.Secondary,
+            var menu = UiKit.Button(root, "HANGAR", new Vector2(0f, 0f), new Vector2(190f, 105f), new Vector2(300f, 115f), UiKit.ButtonStyle.Secondary,
                 () =>
                 {
                     ShowLoading();
@@ -299,12 +323,12 @@ namespace RobotArena
         static Text TableHead(Transform table, float y, string team, bool columns)
         {
             var mid = new Vector2(0.5f, 0.5f);
-            var t = Txt(table, mid, new Vector2(-220f, y), new Vector2(360f, 30f), team, 18, UiKit.TextDim, TextAnchor.MiddleLeft);
+            var t = Txt(table, mid, new Vector2(-220f, y), new Vector2(360f, 30f), team, 26, UiKit.TextDim, TextAnchor.MiddleLeft);
             if (columns)
             {
-                Txt(table, mid, new Vector2(60f, y), new Vector2(240f, 30f), "ROBOT", 18, UiKit.TextDim, TextAnchor.MiddleLeft);
-                Txt(table, mid, new Vector2(245f, y), new Vector2(150f, 30f), "DAMAGE", 18, UiKit.TextDim, TextAnchor.MiddleRight);
-                Txt(table, mid, new Vector2(360f, y), new Vector2(80f, 30f), "KILLS", 18, UiKit.TextDim, TextAnchor.MiddleRight);
+                Txt(table, mid, new Vector2(60f, y), new Vector2(240f, 30f), "ROBOT", 26, UiKit.TextDim, TextAnchor.MiddleLeft);
+                Txt(table, mid, new Vector2(245f, y), new Vector2(150f, 30f), "DAMAGE", 26, UiKit.TextDim, TextAnchor.MiddleRight);
+                Txt(table, mid, new Vector2(360f, y), new Vector2(80f, 30f), "KILLS", 26, UiKit.TextDim, TextAnchor.MiddleRight);
             }
             return t;
         }
@@ -313,14 +337,17 @@ namespace RobotArena
         {
             HideAll();
             endPanel.SetActive(true);
-            GameAudio.Play2D(won ? Sfx.Victory : Sfx.Defeat, 1f);
-            GameAudio.StopMusic();
+            GameAudio.SetCue(MusicCue.Results, 1.5f);
 
             endCaption.text = UiKit.Spaced(SetupCaption().Replace("  /  ", "  ·  "));
             endTitle.text = title;
             endTitle.color = won ? UiKit.TextBright : UiKit.Red;
             endTitle.fontSize = title.Length > 9 ? 130 : 200;
             endSub.text = sub;
+            // Who finished you and from where: teaches armour angling without a tutorial.
+            var mePlayer = match.Player;
+            if (!won && mePlayer != null && mePlayer.IsDead && mePlayer.LastAttacker != null && mePlayer.LastAttacker != mePlayer)
+                endSub.text = sub + "\nDestroyed by " + mePlayer.LastAttacker.displayName + (lastHitSide != null ? ", hit in the " + lastHitSide.ToLowerInvariant() + "." : ".");
 
             // Rows: the player's side on top, the other side below, most damage first.
             var mine = new List<BattleStats.Row>();
@@ -344,6 +371,7 @@ namespace RobotArena
                 v.damage.text = Thousands(Mathf.RoundToInt(r.damage));
                 v.kills.text = r.kills.ToString();
                 v.bg.color = r.player ? new Color(1f, 0.478f, 0.102f, 0.16f) : Clear;
+                endRowEdges[i].color = r.player ? UiKit.Accent : Clear;
             }
             endEnemyHead.gameObject.SetActive(theirs.Count > 0);
 
@@ -359,8 +387,7 @@ namespace RobotArena
             endTileNote[2].text = "";
 
             endEarned.text = "+ " + Thousands(match.LastEarned) + " CREDITS";
-            endEarnedLine.text = (won ? "VICTORY " + Upgrades.PerWin : "BATTLE " + Upgrades.PerLoss) + "   ·   KILLS " + match.PlayerKills + " × " + Upgrades.PerKill
-                + "   ·   BALANCE " + Thousands(Upgrades.Credits);
+            endEarnedLine.text = match.EarnedLine + "   ·   BALANCE " + Thousands(Upgrades.Credits);
 
             endNext = nextMission;
             endAgainText.text = nextMission ? "NEXT MISSION" : "BATTLE AGAIN";

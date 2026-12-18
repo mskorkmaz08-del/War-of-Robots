@@ -23,10 +23,11 @@ Shader "RobotArena/MapSurface"
         LOD 200
 
         CGPROGRAM
-        #pragma surface surf Standard fullforwardshadows vertex:vert addshadow nolightmap nodynlightmap nodirlightmap
+        #pragma surface surf Standard vertex:vert addshadow nolightmap nodynlightmap nodirlightmap finalcolor:AtmFinal nofog
         #pragma multi_compile_instancing
         #pragma target 3.0
         #include "MapCommon.cginc"
+        #include "Atmos.cginc"
 
         sampler2D _MainTex, _MaskTex;
         half _Tiling, _Detail, _Weather, _WaterLevel;
@@ -47,6 +48,8 @@ Shader "RobotArena/MapSurface"
             o.color = v.color;
             o.extra = v.texcoord1.xy;
         }
+
+        ATM_FINAL(SurfaceOutputStandard, worldPos)
 
         void surf(Input IN, inout SurfaceOutputStandard o)
         {

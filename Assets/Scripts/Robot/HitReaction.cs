@@ -17,6 +17,9 @@ namespace RobotArena
         Turret turret;
         WalkerLocomotion walker;
         float cooldown;
+        bool isPlayer;
+        float pilotShake, lastPilotShake = -999f;
+        Vector3 pilotShakeAt;
 
         void Start()
         {
@@ -24,7 +27,10 @@ namespace RobotArena
             rb = GetComponent<Rigidbody>();
             turret = GetComponent<Turret>();
             walker = GetComponent<WalkerLocomotion>();
+            isPlayer = GetComponent<RobotInput>() != null;
             if (dmg != null) dmg.Damaged += OnDamaged;
+            // Shells can now strike the legs (trigger capsules that don't touch physics).
+            if (walker != null) LegHitboxes.Add(walker);
         }
 
         void OnDestroy()
@@ -35,6 +41,14 @@ namespace RobotArena
         void Update()
         {
             cooldown -= Time.deltaTime;
+            if (pilotShake > 0f && Time.time - lastPilotShake >= 0.1f) FlushPilotShake();
+        }
+
+        void FlushPilotShake()
+        {
+            lastPilotShake = Time.time;
+            FollowCamera.Shake(Mathf.Clamp(pilotShake / Mathf.Max(1f, dmg.maxHealth) * 5f, 0.03f, 0.35f), pilotShakeAt, 200f);
+            pilotShake = 0f;
         }
 
         void OnDamaged(float amount, Vector3 point)
@@ -42,6 +56,16 @@ namespace RobotArena
             if (dmg == null || dmg.IsDead || amount <= 0f) return;
             // 0..1.5: a hit worth ~8% of the robot's health is a solid 1.
             float severity = Mathf.Clamp(amount / Mathf.Max(1f, dmg.maxHealth) * 12f, 0f, 1.5f);
+            // The pilot feels every hit on their own machine, beams and bullets included
+            // (blasts already shake the view on their own). Part of shot weight (?kick=0).
+            // Gathered over 0.1 s so a flamethrower's per-frame ticks shake the same at any frame rate.
+            if (isPlayer && FollowCamera.ShotWeight)
+            {
+                pilotShake += amount;
+                pilotShakeAt = point;
+                // A big single hit shakes at once; small ticks wait for the window (see Update).
+                if (Time.time - lastPilotShake >= 0.1f || amount >= dmg.maxHealth * 0.02f) FlushPilotShake();
+            }
             if (severity < 0.05f) return;
             // Many small hits in a row (gatling) blend into a shudder instead of stacking up.
             if (cooldown > 0f) severity *= 0.35f;

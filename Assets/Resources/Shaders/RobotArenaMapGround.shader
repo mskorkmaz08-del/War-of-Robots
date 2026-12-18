@@ -31,13 +31,15 @@ Shader "RobotArena/MapGround"
         LOD 300
 
         CGPROGRAM
-        #pragma surface surf Standard fullforwardshadows vertex:vert
+        // No fullforwardshadows: no point or spot light ever casts shadows here (fewer variants).
+        #pragma surface surf Standard vertex:vert finalcolor:AtmFinal nofog
         #pragma target 3.0
         // PAINT_TEX: the battlefield ground reads its paint from two textures laid over the
         // 2 m height grid (texel = grid point, bilinear = the old per-vertex blend), so its
         // far chunks can drop vertices without losing paint. The far land keeps vertex paint.
         #pragma multi_compile_local __ PAINT_TEX
         #include "MapCommon.cginc"
+        #include "Atmos.cginc"
 
         sampler2D _BaseTex, _BaseN, _PatchTex, _RockTex, _Rock2Tex, _RoadTex, _ChurnTex, _IceTex;
         sampler2D _PaintCol, _PaintMask;
@@ -63,6 +65,14 @@ Shader "RobotArena/MapGround"
             o.m = float4(v.texcoord.xy, v.texcoord1.xy);
         }
 
+        half3 UnpackRock(half4 c, half s)
+        {
+            half3 t;
+            t.xy = (c.xy * 2 - 1) * s;
+            t.z = sqrt(saturate(1 - dot(t.xy, t.xy)));
+            return t;
+        }
+
         // A photo texture as detail around its own mean (Blender: texture * 0.5 / mean).
         half3 Norm(sampler2D t, float2 uv)
         {
@@ -70,6 +80,8 @@ Shader "RobotArena/MapGround"
             half3 avg = TexLin(tex2Dlod(t, float4(0.5, 0.5, 0, 12)).rgb);
             return c * (0.5 / max(dot(avg, half3(0.3333, 0.3333, 0.3333)), 0.04));
         }
+        ATM_FINAL(SurfaceOutputStandard, worldPos)
+
         half3 Lin(sampler2D t, float2 uv) { return TexLin(tex2D(t, uv).rgb); }
         half3 Tri(sampler2D t, float3 q, half3 w, bool norm)
         {
@@ -150,6 +162,33 @@ Shader "RobotArena/MapGround"
             half3 tn;
             tn.xy = (nt.xy * 2 - 1) * _BumpScale * (1 - rock * 0.6);
             tn.z = sqrt(saturate(1 - dot(tn.xy, tn.xy)));
+            // Rock faces: the top-down projection smears down cliffs, so where rock shows the
+            // normal map is projected from three sides at the rock's scale instead
+            // (whiteout blend in world space, then into the surface's tangent space).
+            // A real dynamic branch: only rock pixels pay the three extra samples. The texture
+            // gradients are taken outside it (explicit-gradient samples inside), otherwise the
+            // compiler flattens the branch and every ground pixel pays.
+            half rk = Range(rock, 0.3, 0.6);
+            float3 q = p / _RockTiling;
+            float2 gxZY = ddx(q.zy), gyZY = ddy(q.zy);
+            float2 gxXZ = ddx(q.xz), gyXZ = ddy(q.xz);
+            float2 gxXY = ddx(q.xy), gyXY = ddy(q.xy);
+            UNITY_BRANCH
+            if (rk > 0.001)
+            {
+                half bs = _BumpScale * 0.8;
+                half3 tX = UnpackRock(tex2Dgrad(_BaseN, q.zy, gxZY, gyZY), bs);
+                half3 tY = UnpackRock(tex2Dgrad(_BaseN, q.xz, gxXZ, gyXZ), bs);
+                half3 tZ = UnpackRock(tex2Dgrad(_BaseN, q.xy, gxXY, gyXY), bs);
+                tX = half3(tX.xy + n.zy, abs(tX.z) * n.x);
+                tY = half3(tY.xy + n.xz, abs(tY.z) * n.y);
+                tZ = half3(tZ.xy + n.xy, abs(tZ.z) * n.z);
+                half3 wn = normalize(tX.zyx * w.x + tY.xzy * w.y + tZ.xyz * w.z);
+                half3 t0 = WorldNormalVector(IN, half3(1,0,0));
+                half3 t1 = WorldNormalVector(IN, half3(0,1,0));
+                half3 rt = normalize(half3(dot(t0, wn), dot(t1, wn), dot(n, wn)));
+                tn = normalize(lerp(tn, rt, rk));
+            }
             o.Normal = tn;
             o.Albedo = FromLin(GradeCol(c));
             o.Metallic = 0;

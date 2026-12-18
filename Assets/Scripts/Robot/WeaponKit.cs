@@ -246,16 +246,15 @@ namespace RobotArena
                     break;
                 case WeaponId.RailRifle:
                     var rifle = c.root.AddComponent<PlasmaRailgun>();
-                    rifle.cooldown = 2.2f;
+                    // Damage and reload come from WeaponStats (applied after fitting).
                     rifle.chargeTime = 0.7f;
-                    rifle.damage = 240f;
                     rifle.chargeGlow = charge;
                     rifle.color = new Color(0.6f, 0.9f, 1f);
                     w = rifle;
                     break;
                 default:
                     var cannon = c.root.AddComponent<HeavyCannon>();
-                    cannon.cooldown = player ? 0.75f : 1.1f;
+                    // Damage and reload come from WeaponStats, the same for player and AI.
                     cannon.color = new Color(1f, 0.6f, 0.2f);
                     turret.projectileSpeed = cannon.shellSpeed;
                     turret.compensateGravity = true;

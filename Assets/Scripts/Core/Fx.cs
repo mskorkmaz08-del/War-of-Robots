@@ -64,6 +64,7 @@ namespace RobotArena
                 cm.startSize = new ParticleSystem.MinMaxCurve(4.5f * size, 7f * size);
                 cm.startColor = Core;
                 cm.startRotation = new ParticleSystem.MinMaxCurve(0f, Mathf.PI * 2f);
+                GroundFade(core, nearGround ? groundY : float.NaN, 1.2f * size);
                 SphereShape(core, 0.6f * size);
                 Burst(core, 5);
                 Play(core, 0.4f);
@@ -81,6 +82,7 @@ namespace RobotArena
             m.startColor = new ParticleSystem.MinMaxGradient(new Color(1f, 0.95f, 0.8f), new Color(1f, 0.75f, 0.4f));
             m.startRotation = new ParticleSystem.MinMaxCurve(0f, Mathf.PI * 2f);
             m.gravityModifier = -0.35f;
+            GroundFade(fire, nearGround ? groundY : float.NaN, 1.2f * size);
             SphereShape(fire, 0.9f * size);
             Burst(fire, high ? 34 : 18);
             Play(fire, 2f);
@@ -193,13 +195,14 @@ namespace RobotArena
                 m.startColor = new ParticleSystem.MinMaxGradient(new Color(0.16f, 0.15f, 0.14f, 0.9f), new Color(0.32f, 0.3f, 0.28f, 0.8f));
                 m.startRotation = new ParticleSystem.MinMaxCurve(0f, Mathf.PI * 2f);
                 m.gravityModifier = -0.14f;
+                GroundFade(smoke, nearGround ? groundY : float.NaN, 1.2f * size);
                 SphereShape(smoke, 1.1f * size);
                 Burst(smoke, high ? 20 : 11, 0.12f);
                 Play(smoke, 7f);
             }
 
             // 6. Dust skirt kicked out along the ground by the blast.
-            if (nearGround) Dust(new Vector3(pos.x, groundY, pos.z), size * 1.3f);
+            if (nearGround) Dust(new Vector3(pos.x, groundY, pos.z), size * 1.3f, true);
 
             Sparks(pos, Vector3.up, Mathf.RoundToInt(22 * Mathf.Clamp(size, 0.5f, 3f)), 26f * Mathf.Sqrt(size), 180f);
             Scorch(pos, size);
@@ -237,7 +240,7 @@ namespace RobotArena
                 yield return new WaitForSeconds(Random.Range(0.15f, 0.35f));
                 Vector3 p = pos + Vector3.Scale(Random.insideUnitSphere, new Vector3(1f, 0.6f, 1f)) * 1.3f * size;
                 SmallBlast(p, size * 0.5f);
-                GameAudio.Play(Sfx.Explosion, p, 0.7f, Random.Range(1f, 1.2f));
+                GameAudio.Play(Sfx.ExplosionAftershock, p, 0.7f, Random.Range(1f, 1.2f));
             }
         }
 
@@ -255,6 +258,7 @@ namespace RobotArena
             m.startColor = new ParticleSystem.MinMaxGradient(new Color(1f, 0.95f, 0.8f), new Color(1f, 0.75f, 0.4f));
             m.startRotation = new ParticleSystem.MinMaxCurve(0f, Mathf.PI * 2f);
             m.gravityModifier = -0.3f;
+            GroundFade(fire, float.NaN, 1f);
             SphereShape(fire, 0.6f * size);
             Burst(fire, 14);
             Play(fire, 1.5f);
@@ -519,7 +523,10 @@ namespace RobotArena
             Play(ps, 1f);
         }
 
-        public static void Dust(Vector3 pos, float size)
+        public static void Dust(Vector3 pos, float size) => Dust(pos, size, false);
+
+        /// <summary>Dust thrown up at pos (on the ground); intoGround: the puffs fade where they meet it.</summary>
+        public static void Dust(Vector3 pos, float size, bool intoGround)
         {
             var assets = GameAssets.Get();
             if (assets == null) return;
@@ -548,6 +555,7 @@ namespace RobotArena
             shape.radius = 0.8f * size;
             shape.rotation = new Vector3(-90f, 0f, 0f);
             shape.radiusThickness = 0f;
+            GroundFade(ps, intoGround ? pos.y : float.NaN, 0.6f * size);
             Burst(ps, 20);
             Play(ps, 3f);
         }
@@ -824,6 +832,30 @@ namespace RobotArena
         static void Place(ParticleSystem ps, Vector3 pos, Quaternion rot)
         {
             ps.transform.SetPositionAndRotation(pos, rot);
+        }
+
+        static MaterialPropertyBlock groundBlock;
+        static readonly int GroundYId = Shader.PropertyToID("_GroundY"), GroundSoftId = Shader.PropertyToID("_GroundSoft");
+
+        /// <summary>
+        /// Puffs fade out over soft metres above groundY instead of being cut by the ground
+        /// (RobotArena/Particle* shaders). NaN: no fade (the block is cleared, so pooled systems
+        /// reused in the air and systems that never need it keep batching together).
+        /// </summary>
+        static void GroundFade(ParticleSystem ps, float groundY, float soft)
+        {
+            var r = ps.GetComponent<ParticleSystemRenderer>();
+            if (r == null) return;
+            if (float.IsNaN(groundY))
+            {
+                if (r.HasPropertyBlock()) r.SetPropertyBlock(null);
+                return;
+            }
+            if (groundBlock == null) groundBlock = new MaterialPropertyBlock();
+            groundBlock.Clear();
+            groundBlock.SetFloat(GroundYId, groundY);
+            groundBlock.SetFloat(GroundSoftId, Mathf.Max(0.3f, soft));
+            r.SetPropertyBlock(groundBlock);
         }
 
         /// <summary>Baseline settings shared by every effect.</summary>

@@ -119,7 +119,8 @@ namespace RobotArena
                         {
                             float dealt = damage * falloff * r.mult;
                             // Count what really came off, for the HUD's number.
-                            if (dealt > 0f) total += d.TakeDamage(dealt, hit.point, owner);
+                            // (An online client can't know: the host applies it. Show the estimate.)
+                            if (dealt > 0f) total += Damageable.NetClient ? dealt : d.TakeDamage(dealt, hit.point, owner);
                             if (mainTarget == null || r.mult > best.mult) { mainTarget = d; best = r; }
                         }
                         if (hitOnce.Add(d) && d.Body != null && !d.Body.isKinematic)
@@ -405,6 +406,7 @@ namespace RobotArena
 
         static readonly List<Damageable> Targets = new List<Damageable>();
 
+        protected override void CancelCharge() { charging = false; }
         void OnDisable() { charging = false; }
     }
 
@@ -422,8 +424,7 @@ namespace RobotArena
             j.until = Mathf.Max(j.until, Time.time + seconds);
             // Jam the triggers. Switching the weapons off (as before) reloaded every magazine
             // when they came back on: an EMP handed its victims a free full reload.
-            foreach (var w in d.GetComponents<Weapon>())
-                w.JammedUntil = Mathf.Max(w.JammedUntil, j.until);
+            foreach (var w in d.GetComponents<Weapon>()) w.Jam(j.until);
         }
 
         void Update()

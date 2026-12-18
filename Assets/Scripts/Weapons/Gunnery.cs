@@ -201,7 +201,9 @@ namespace RobotArena
             if (owner != null && target.team == owner.team && target != owner) return r;
             float dealt = damage * r.mult;
             // Report what really came off (after spawn shield, fortress, shields, overdrive).
+            // An online client doesn't apply damage (the host does): it shows its estimate.
             float applied = dealt > 0f ? target.TakeDamage(dealt, hit.point, owner) : 0f;
+            if (Damageable.NetClient) applied = dealt;
             Report(owner, target, applied, r, big);
             return r;
         }

@@ -61,6 +61,16 @@ namespace RobotArena
         [System.NonSerialized] public float RateMul = 1f;
         public bool Jammed => Time.time < JammedUntil;
 
+        /// <summary>Jams the trigger until then (EMP) and kills a charge in progress. Never shortens a jam.</summary>
+        public void Jam(float until)
+        {
+            JammedUntil = Mathf.Max(JammedUntil, until);
+            CancelCharge();
+        }
+
+        /// <summary>Weapons that charge before they fire drop the charge (an EMP hit them mid-charge).</summary>
+        protected virtual void CancelCharge() { }
+
         protected bool Triggered => !Jammed && (slot == Slot.Primary ? commands.primary : commands.special);
 
         protected virtual void Update()

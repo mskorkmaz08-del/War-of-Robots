@@ -191,6 +191,8 @@ namespace RobotArena
             ShotWeight(muzzle, 1.6f, 0f, 0.5f, 22f);
         }
 
+        protected override void CancelCharge() { charging = false; }
+
         void OnDisable()
         {
             charging = false;

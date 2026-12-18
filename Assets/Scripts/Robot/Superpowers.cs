@@ -521,7 +521,7 @@ namespace RobotArena
             float radius = 50f;
             foreach (var d in EnemiesNear(pos, radius))
             {
-                foreach (var w in d.GetComponents<Weapon>()) w.JammedUntil = Mathf.Max(w.JammedUntil, Time.time + 4.5f); // never shortens a longer jam
+                foreach (var w in d.GetComponents<Weapon>()) w.Jam(Time.time + 4.5f); // also drops a charge in progress; never shortens a longer jam
                 d.TakeDamage(140f, d.Center, self);
                 Arc(pos, d.Center, c);
                 var jam = d.GetComponent<JammedFx>();

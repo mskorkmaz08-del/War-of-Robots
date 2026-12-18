@@ -287,7 +287,10 @@ namespace RobotArena
             desired.y = Mathf.Max(desired.y, BattleGround.HeightAt(desired.x, desired.z) + 2.5f);
 
             // Zoomed, the sight sits tight on the robot (no lag that would smear the aim).
-            transform.position = Vector3.Lerp(transform.position, desired, 1f - Mathf.Exp(-Mathf.Lerp(followSharpness * 2f, 40f, zoomK) * dt));
+            // Follow from last frame's steady pose, not the shaken/kicked one, or each frame's
+            // offset would be kept and stacked by the smoothing.
+            Vector3 from = hasAimPose ? aimPos : transform.position;
+            transform.position = Vector3.Lerp(from, desired, 1f - Mathf.Exp(-Mathf.Lerp(followSharpness * 2f, 40f, zoomK) * dt));
             transform.rotation = rotation;
             // The aim comes from here: shake and kick below only move the picture.
             aimPos = transform.position;

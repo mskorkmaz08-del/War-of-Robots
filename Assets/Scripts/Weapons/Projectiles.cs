@@ -297,12 +297,10 @@ namespace RobotArena
                     Vector3 dir = transform.forward;
                     if (collision.collider.Raycast(new Ray(p - dir * 4f, dir), out RaycastHit hit, 8f))
                     {
-                        // A glancing strike doesn't bounce a warhead away: it just bursts as before.
-                        if (!Gunnery.Evaluate(d, hit.collider, hit.normal, dir, Gunnery.Kind.Kinetic).ricochet)
-                        {
-                            Gunnery.Hit(owner, d, hit, dir, damage, Gunnery.Kind.Kinetic, damage >= 100f);
-                            direct = d;
-                        }
+                        // A shaped-charge warhead: the face it strikes decides (thin roof, thick
+                        // front), not the angle, and it never bounces off (Kind.Energy rules).
+                        Gunnery.Hit(owner, d, hit, dir, damage, Gunnery.Kind.Energy, damage >= 100f);
+                        direct = d;
                     }
                 }
             }

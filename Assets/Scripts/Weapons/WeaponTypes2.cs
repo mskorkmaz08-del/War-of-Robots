@@ -247,6 +247,7 @@ namespace RobotArena
             }
         }
 
+        protected override void CancelCharge() { charging = false; }
         void OnDisable() { charging = false; }
     }
 

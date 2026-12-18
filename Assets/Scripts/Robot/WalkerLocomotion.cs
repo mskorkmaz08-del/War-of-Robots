@@ -252,6 +252,33 @@ namespace RobotArena
         float LegLength => thighLength + shinLength;
 
         public override bool IsGrounded => grounded;
+        /// <summary>Falling, getting up, landing, crouching for a jump or dying: it can't walk now,
+        /// so not moving is not being stuck (Unstuck).</summary>
+        public bool Busy => dying || knock != Knock.None || landHold > 0f || landStun > 0f || jumpCrouch > 0f;
+        /// <summary>The ground speed it is trying to walk at this step (after hills, wading and stride limits).</summary>
+        public float ExpectedSpeed { get; private set; }
+
+        /// <summary>
+        /// Drive acceleration limit (m/s², off unless the page has ?wacc): with it on, a heavy machine
+        /// can't brake or change course at more than a few m/s², instead of the walk's own
+        /// up-to-3 g. ?wacc=1 uses the default (3.2 m/s² light .. 2.0 heavy, braking 1.4x);
+        /// ?wacc=&lt;number&gt; sets the light walkers' value (heavier ones get 5/8 of it).
+        /// </summary>
+        static float wacc = float.NaN;
+        static float WaccSetting
+        {
+            get
+            {
+                if (float.IsNaN(wacc))
+                {
+                    string v = PerfStats.Param("wacc");
+                    wacc = 0f;
+                    if (v != null && v != "0" && v != "off")
+                        wacc = v == "1" || v == "" || !float.TryParse(v, System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out float f) || f <= 1f ? 3.2f : f;
+                }
+                return wacc;
+            }
+        }
         /// <summary>Testing readout (?perf): the stance state.</summary>
         public string DebugState => "landHold " + landHold.ToString("F2") + " air " + airTime.ToString("F2") + " unsupported " + unsupported.ToString("F2") + " knock " + knock + " stand " + standHeight.ToString("F1") + " ground " + groundY.ToString("F1");
 
@@ -488,6 +515,7 @@ namespace RobotArena
                 wanted = Vector3.ClampMagnitude(wanted, strideSpeedCap);
             }
             wanted *= moveScale;
+            ExpectedSpeed = wanted.magnitude;
             float control = grounded ? acceleration : acceleration * 0.35f;
             // After a hard landing the legs are busy absorbing it: barely any drive for a moment.
             if (landStun > 0f) control *= 0.25f;
@@ -504,6 +532,13 @@ namespace RobotArena
             Vector3 flatRight = Vector3.Cross(Vector3.up, flatForward);
             if (swaying) wanted += flatRight * swayVel;
             Vector3 change = Vector3.ClampMagnitude(wanted - flatVel, 50f) * control;
+            float aLim = WaccSetting;
+            if (aLim > 0f && grounded)
+            {
+                // A heavy machine can't stop or swing round on the spot: cap the drive, braking a little harder.
+                float aMax = Mathf.Lerp(aLim, aLim * 0.625f, Heavy) * (Vector3.Dot(change, flatVel) < 0f ? 1.4f : 1f);
+                change = Vector3.ClampMagnitude(change, aMax);
+            }
             if (swaying) change += flatRight * swayAcc;
             rb.AddForce(change, ForceMode.Acceleration);
 
@@ -793,7 +828,7 @@ namespace RobotArena
             foreach (var leg in legs)
             {
                 if (leg.swinging) anySwing = true;
-                else if (Vector3.Distance(Flat(leg.footPos), Flat(FootHome(leg, Vector3.zero))) > strideLength * 0.3f) needSettle = true;
+                else if (Vector3.Distance(Flat(leg.footPos), FootHomeFlat(leg)) > strideLength * 0.3f) needSettle = true;
             }
 
             Vector3 lv = transform.InverseTransformDirection(flatVel);
@@ -1108,9 +1143,23 @@ namespace RobotArena
             // bouncy ones come down from higher and sink deeper).
             dipVel += (Biped ? 0.45f : 1f) * (0.35f + 0.4f * pace) * SizeScale * (1f + 0.2f * bounce) * Mathf.Lerp(1f, 0.6f, run01) * Mathf.Lerp(1f, 1.4f, backward01);
             Explosions.ApplyForce(p, 5f, 3f, GetComponent<Damageable>());
+            // The foot comes down on whatever is under it: a car, a lamp post, a fence.
+            if (Crushables.Instance != null) Crushables.Instance.StepOn(p, Mathf.Max(1.5f, 1.2f * SizeScale), rb.position);
         }
 
         Vector3 FootHome(Leg leg, Vector3 lead) => FootHome(leg, lead, out _);
+
+        /// <summary>Where the foot rests, flat (y = 0): the same x and z as FootHome with no lead,
+        /// without the ground ray (the ray only finds the height).</summary>
+        Vector3 FootHomeFlat(Leg leg)
+        {
+            Vector3 flatForward = Vector3.ProjectOnPlane(transform.forward, Vector3.up).normalized;
+            Vector3 flatRight = Vector3.Cross(Vector3.up, flatForward);
+            Vector3 offset = leg.footOffset == Vector3.zero
+                ? flatRight * leg.side * 0.4f
+                : flatRight * leg.footOffset.x + flatForward * leg.footOffset.z;
+            return Flat(leg.hip.position + offset);
+        }
 
         Vector3 FootHome(Leg leg, Vector3 lead, out Vector3 normal)
         {

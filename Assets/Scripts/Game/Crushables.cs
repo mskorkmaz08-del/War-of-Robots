@@ -85,6 +85,32 @@ namespace RobotArena
             return r;
         }
 
+        readonly Dictionary<Damageable, bool> walkers = new Dictionary<Damageable, bool>();
+
+        bool IsWalker(Damageable d)
+        {
+            if (!walkers.TryGetValue(d, out bool w)) walkers[d] = w = d.GetComponent<WalkerLocomotion>() != null;
+            return w;
+        }
+
+        /// <summary>Walkers crush with their feet (?crush=hull: the old wide circle round the hull instead).</summary>
+        static int feetCrush = -1;
+        static bool FeetCrush
+        {
+            get
+            {
+                if (feetCrush < 0) feetCrush = PerfStats.Param("crush") == "hull" ? 0 : 1;
+                return feetCrush == 1;
+            }
+        }
+
+        /// <summary>A walker's foot comes down at p: small things under it break, falling away from the body.</summary>
+        public void StepOn(Vector3 p, float radius, Vector3 body)
+        {
+            if (items == null || !FeetCrush) return;
+            Visit(p, radius, Step, body, 0f);
+        }
+
         static long Cell(float x, float z) => (long)(Mathf.FloorToInt(x / GridCell) + 10000) * 100000 + (Mathf.FloorToInt(z / GridCell) + 10000);
 
         Camera tunedCam;
@@ -103,7 +129,9 @@ namespace RobotArena
                     if (d == null || d.IsDead || d.Body == null || d.Body.isKinematic) continue;
                     if (!IsRobot(d)) continue; // robots only, not depots
                     Vector3 p = d.transform.position;
-                    float radius = Mathf.Max(3f, d.size * 1.9f);
+                    // Walkers crush with their feet (StepOn); the body only flattens what it
+                    // actually stands over. Wheels and hulls sweep the full width.
+                    float radius = Mathf.Max(3f, d.size * (FeetCrush && IsWalker(d) ? 1.1f : 1.9f));
                     // Walkers are tall: only what's under their feet, not what they jump over.
                     float ground = BattleGround.HeightAt(p.x, p.z);
                     if (p.y - ground > d.size * 9f) continue;

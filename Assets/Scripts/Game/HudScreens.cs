@@ -240,6 +240,8 @@ namespace RobotArena
         readonly Text[] endTileValue = new Text[3];
         readonly Text[] endTileNote = new Text[3];
         readonly List<(GameObject go, Image bg, Text name, Text robot, Text damage, Text kills)> endRows = new List<(GameObject, Image, Text, Text, Text, Text)>();
+        /// <summary>Orange left edge on your own row (as on your kills in the kill feed).</summary>
+        readonly List<Image> endRowEdges = new List<Image>();
         Text endEnemyHead;
         GameObject endAgain;
         bool endNext;
@@ -288,6 +290,7 @@ namespace RobotArena
                 }
                 var row = UiKit.Rect("Row", table, mid, new Vector2(0f, y), new Vector2(820f, 46f));
                 var bg = UiKit.Image(row, null, Clear);
+                endRowEdges.Add(UiKit.Image(UiKit.Rect("Edge", row, new Vector2(0f, 0.5f), new Vector2(2f, 0f), new Vector2(4f, 36f)), null, Clear));
                 var name = Txt(row, mid, new Vector2(-220f, 0f), new Vector2(360f, 40f), "", 25, UiKit.TextBright, TextAnchor.MiddleLeft);
                 var robot = Txt(row, mid, new Vector2(60f, 0f), new Vector2(240f, 40f), "", 26, UiKit.TextDim, TextAnchor.MiddleLeft);
                 var dmg = Txt(row, mid, new Vector2(245f, 0f), new Vector2(150f, 40f), "", 25, UiKit.TextBright, TextAnchor.MiddleRight);
@@ -368,6 +371,7 @@ namespace RobotArena
                 v.damage.text = Thousands(Mathf.RoundToInt(r.damage));
                 v.kills.text = r.kills.ToString();
                 v.bg.color = r.player ? new Color(1f, 0.478f, 0.102f, 0.16f) : Clear;
+                endRowEdges[i].color = r.player ? UiKit.Accent : Clear;
             }
             endEnemyHead.gameObject.SetActive(theirs.Count > 0);
 

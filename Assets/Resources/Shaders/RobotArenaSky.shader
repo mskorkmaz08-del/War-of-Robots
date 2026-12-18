@@ -38,6 +38,7 @@ Shader "RobotArena/Sky"
                 float4 pos : SV_POSITION;
                 float3 tex : TEXCOORD0;   // direction in the photo
                 float3 dir : TEXCOORD1;   // direction in the world
+                float4 scr : TEXCOORD2;   // screen position (dither)
                 UNITY_VERTEX_OUTPUT_STEREO
             };
 
@@ -58,6 +59,7 @@ Shader "RobotArena/Sky"
                 o.pos = UnityObjectToClipPos(float4(r, 1.0));
                 o.tex = v.vertex.xyz;
                 o.dir = r;
+                o.scr = ComputeScreenPos(o.pos);
                 return o;
             }
 
@@ -74,7 +76,9 @@ Shader "RobotArena/Sky"
                 // and a light veil over the whole sky.
                 half band = 1.0 - smoothstep(0.0, max(_AtmExtra.y, 1e-3), d.y);
                 half f = lerp(_AtmExtra.z, 1.0, band);
-                return half4(lerp(c, AtmColor(d), f), 1.0);
+                c = lerp(c, AtmColor(d), f);
+                c = AtmDither(c, i.scr.xy / max(i.scr.w, 1e-5) * _ScreenParams.xy);
+                return half4(c, 1.0);
             }
             ENDCG
         }

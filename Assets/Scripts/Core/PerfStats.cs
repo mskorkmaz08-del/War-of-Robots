@@ -125,30 +125,8 @@ namespace RobotArena
             return (wasm > 0 ? wasm.ToString() : "?") + "/" + (res > 0 ? res.ToString("0") : "?") + "/" + managed.ToString("0") + " MB";
         }
 
-        static System.Reflection.MemberInfo scaleMember;
-        static bool scaleLooked;
-
-        /// <summary>
-        /// The 3D render scale, if the camera code has one: a static "RenderScale" property or
-        /// field on PostFx (read by name so this file builds with or without it). "-" if none.
-        /// </summary>
-        static string RenderScale()
-        {
-            if (!scaleLooked)
-            {
-                scaleLooked = true;
-                var t = typeof(PerfStats).Assembly.GetType("RobotArena.PostFx");
-                const System.Reflection.BindingFlags f = System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Static;
-                if (t != null) scaleMember = (System.Reflection.MemberInfo)t.GetProperty("RenderScale", f) ?? t.GetField("RenderScale", f);
-            }
-            try
-            {
-                object v = scaleMember is System.Reflection.PropertyInfo p ? p.GetValue(null) : scaleMember is System.Reflection.FieldInfo fi ? fi.GetValue(null) : null;
-                if (v is float s) return s.ToString("0.00");
-            }
-            catch (System.Exception) { }
-            return "-";
-        }
+        /// <summary>The 3D render scale PostFx uses (dynamic resolution on phones).</summary>
+        static string RenderScale() => PostFx.CurrentScale.ToString("0.00");
 
         /// <summary>A number from the page address (e.g. ParamFloat("scale", 1f) for "&scale=0.7"), or the fallback.</summary>
         public static float ParamFloat(string name, float fallback)

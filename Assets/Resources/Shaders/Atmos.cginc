@@ -49,6 +49,17 @@ half AtmFog(float3 wpos, out half3 col)
     return 1.0 - saturate(z * unity_FogParams.z + unity_FogParams.w);
 }
 
+float _SceneDither;       // 1 while the scene renders into PostFx's R11G11B10 buffer (0: off, ?dith=0)
+
+// Relative dither against banding in the R11G11B10 scene buffer. Float formats quantise
+// relative to the value (6 mantissa bits red/green, 5 blue), so the noise is relative too:
+// about half a step at the bottom of each octave. px: pixel position on the target.
+half3 AtmDither(half3 c, float2 px)
+{
+    float n = frac(52.9829189 * frac(dot(floor(px), float2(0.06711056, 0.00583715)))) - 0.5;
+    return c * (1.0 + (half)(n * _SceneDither) * half3(1.0 / 64.0, 1.0 / 64.0, 1.0 / 32.0));
+}
+
 // Puts the haze over a shaded colour (the additive light pass only fades out).
 half3 AtmApply(half3 c, float3 wpos)
 {
@@ -57,7 +68,15 @@ half3 AtmApply(half3 c, float3 wpos)
 #ifdef UNITY_PASS_FORWARDADD
     return c * (1.0 - f);
 #else
-    return lerp(c, fc, f);
+    c = lerp(c, fc, f);
+    UNITY_BRANCH
+    if (_SceneDither > 0.5)
+    {
+        // The pixel this world position lands on (wpos is per pixel, so this is exact).
+        float4 cp = mul(UNITY_MATRIX_VP, float4(wpos, 1.0));
+        c = AtmDither(c, (cp.xy / cp.w * 0.5 + 0.5) * _ScreenParams.xy);
+    }
+    return c;
 #endif
 }
 

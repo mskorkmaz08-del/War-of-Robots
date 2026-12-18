@@ -29,6 +29,7 @@ Shader "Hidden/RobotArena/Post"
     float4 _Tone;      // on, shaper scale, shaper offset, dither
     float4 _Filter;    // sharpen, edge AA on, AA contrast threshold
     float4 _Out;       // output size in pixels
+    float4 _SrcRect;   // the rendered part of _MainTex (dynamic resolution): uv scale xy, last texel centre zw
 
     // Full-precision texture coordinates for the final pass (v2f_img's are half: on phones
     // that is about half a texel of error at screen width, which would smear the 1-texel taps).
@@ -56,9 +57,20 @@ Shader "Hidden/RobotArena/Post"
         return c * 0.25;
     }
 
+    // Like Box4, on the rendered part of the scene texture only.
+    half3 Box4Src(float2 uv)
+    {
+        float4 o = _MainTex_TexelSize.xyxy * float4(-1.0, -1.0, 1.0, 1.0);
+        half3 c = tex2D(_MainTex, min(uv + o.xy, _SrcRect.zw)).rgb;
+        c += tex2D(_MainTex, min(uv + o.zy, _SrcRect.zw)).rgb;
+        c += tex2D(_MainTex, min(uv + o.xw, _SrcRect.zw)).rgb;
+        c += tex2D(_MainTex, min(uv + o.zw, _SrcRect.zw)).rgb;
+        return c * 0.25;
+    }
+
     half4 FragPrefilter(v2f_img i) : SV_Target
     {
-        half3 c = min(Box4(i.uv, 1.0), 16.0);
+        half3 c = min(Box4Src((float2)i.uv * _SrcRect.xy), 16.0);
         half brightness = max(c.r, max(c.g, c.b));
         half soft = saturate((brightness - _Threshold) / max(0.0001, _Knee));
         return half4(c * soft * soft, 1.0);
@@ -76,7 +88,7 @@ Shader "Hidden/RobotArena/Post"
 
     half3 Fetch(float2 uv)
     {
-        return tex2Dlod(_MainTex, float4(uv, 0.0, 0.0)).rgb;
+        return tex2Dlod(_MainTex, float4(min(uv, _SrcRect.zw), 0.0, 0.0)).rgb;
     }
 
     // Luma squashed into 0..1, so edges in bright HDR areas are judged like dark ones.
@@ -165,7 +177,7 @@ Shader "Hidden/RobotArena/Post"
 
     half4 FragComposite(v2f_post i) : SV_Target
     {
-        half3 c = Resolve(i.uv);
+        half3 c = Resolve(i.uv * _SrcRect.xy);
         half3 b = tex2D(_BloomTex, i.uv).rgb;
         c = c + b * _Intensity;
         return half4(Finish(c, i.uv), 1.0);
@@ -173,7 +185,7 @@ Shader "Hidden/RobotArena/Post"
 
     half4 FragGrade(v2f_post i) : SV_Target
     {
-        return half4(Finish(Resolve(i.uv), i.uv), 1.0);
+        return half4(Finish(Resolve(i.uv * _SrcRect.xy), i.uv), 1.0);
     }
     ENDCG
 

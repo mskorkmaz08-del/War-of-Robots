@@ -84,6 +84,8 @@
       })(HTMLCanvasElement.prototype.getContext);
       var isMobile = /iPhone|iPad|iPod|Android/i.test(navigator.userAgent) ||
         (navigator.maxTouchPoints > 1 && /Macintosh/.test(navigator.userAgent));
+      // The game reads this (WorBridge.jslib WorIsMobile): iPads count as phones there too.
+      window.worIsMobile = isMobile;
 
       // Phones have very dense screens. Rendering at full density (3x on iPhone)
       // makes every frame up to 9 times more work, so render at 1.5x by default.

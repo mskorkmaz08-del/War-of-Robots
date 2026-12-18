@@ -10,7 +10,33 @@ namespace RobotArena
     {
         static bool applied;
 
-        public static bool IsPhone => Application.isMobilePlatform;
+        /// <summary>
+        /// A phone or tablet. iPadOS Safari reports a Mac, so in the browser the page's own
+        /// check (touch points on a "Macintosh") counts too: iPads get the phone settings.
+        /// </summary>
+        public static bool IsPhone
+        {
+            get
+            {
+                if (Application.isMobilePlatform) return true;
+#if UNITY_WEBGL && !UNITY_EDITOR
+                if (webMobile < 0)
+                {
+                    webMobile = 0;
+                    try { webMobile = WorIsMobile(); } catch (System.Exception) { }
+                }
+                return webMobile == 1;
+#else
+                return false;
+#endif
+            }
+        }
+
+#if UNITY_WEBGL && !UNITY_EDITOR
+        static int webMobile = -1;
+        [System.Runtime.InteropServices.DllImport("__Internal")]
+        static extern int WorIsMobile();
+#endif
 
         public static void Apply()
         {

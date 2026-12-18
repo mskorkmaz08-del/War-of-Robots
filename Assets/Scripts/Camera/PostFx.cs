@@ -11,13 +11,16 @@ namespace RobotArena
     /// scale, then one pass upscales it to the screen, smooths edges, sharpens, adds
     /// bloom (High), maps the light through Blender's AgX curve (the approved renders'
     /// look) and grades. The HUD draws afterwards at full resolution.
-    /// On phones the render scale follows the frame time between 0.7 and 1.0.
+    /// On phones the render scale follows the frame time between 0.7 and 1.0 (not while
+    /// the frame rate is held at 30). The scene texture stays at full size; a lower scale
+    /// renders into its lower-left part (camera viewport), so a step never re-allocates it.
     /// Low: nothing at all (the camera draws straight to the screen).
     ///
     /// Testing switches (page address): ?tm=0 old look (no AgX, no HDR), ?exp=-0.5
     /// exposure in stops, ?lut=base / ?lut=punchy, ?scale=0.8 fixed render scale, ?dres=0/1
     /// dynamic resolution off/on, ?aa=0 no edge smoothing, ?sharp=0.3 sharpen
-    /// strength, ?rs=0 the previous full-resolution pipeline exactly as before.
+    /// strength, ?dith=0 no banding dither in the HDR scene buffer, ?rs=0 the previous
+    /// full-resolution pipeline exactly as before.
     /// </summary>
     [RequireComponent(typeof(Camera))]
     public class PostFx : MonoBehaviour
@@ -65,6 +68,9 @@ namespace RobotArena
         static readonly int ToneId = Shader.PropertyToID("_Tone");
         static readonly int FilterId = Shader.PropertyToID("_Filter");
         static readonly int OutId = Shader.PropertyToID("_Out");
+        static readonly int SrcRectId = Shader.PropertyToID("_SrcRect");
+        static readonly int SceneDitherId = Shader.PropertyToID("_SceneDither");
+        static readonly Rect FullRect = new Rect(0f, 0f, 1f, 1f);
 
         const int LutSize = 32;
         // The LUT's input range, as baked by Tools/post/bake_agx_lut.py: 10 stops under to 6.5 over mid grey.
@@ -76,15 +82,19 @@ namespace RobotArena
         Camera presenter;
         RenderTexture sceneRt;
         bool renderedToRt;
+        // The part of sceneRt this frame rendered to: uv scale (xy) and the last texel centre (zw).
+        Vector4 srcRect = new Vector4(1f, 1f, 1f, 1f);
+        int srcW, srcH;
 
         // Switches and device abilities, read once.
-        bool legacy, toneSwitch = true, aaSwitch = true, hdrOk;
+        bool legacy, toneSwitch = true, aaSwitch = true, hdrOk, ditherSwitch = true;
         float forcedScale = -1f, forcedExposure = float.NaN, forcedSharpen = -1f;
         int dynSwitch = -1; // -1 auto (phones), 0 off, 1 on
         string forcedLut;
 
         Texture2D lut;
         string lutName;
+        string lutFailed;
 
         void Awake()
         {
@@ -98,6 +108,7 @@ namespace RobotArena
             legacy = PerfStats.Param("rs") == "0";
             toneSwitch = PerfStats.Param("tm") != "0";
             aaSwitch = PerfStats.Param("aa") != "0";
+            ditherSwitch = PerfStats.Param("dith") != "0";
             forcedScale = ParamFloat("scale", -1f);
             if (forcedScale > 0f) forcedScale = Mathf.Clamp(forcedScale, 0.3f, 1f);
             forcedExposure = ParamFloat("exp", float.NaN);
@@ -147,6 +158,9 @@ namespace RobotArena
 
         void Update()
         {
+            // A main-camera render aborted after OnPreCull would leave the camera on the scene
+            // texture (and its viewport) for scripts outside rendering: put it back.
+            if (cam != null && sceneRt != null && cam.targetTexture == sceneRt) { cam.targetTexture = null; cam.rect = FullRect; }
             if (presenter == null) return;
             bool on = Active;
             if (presenter.enabled != on) presenter.enabled = on;
@@ -165,10 +179,15 @@ namespace RobotArena
         void OnPreCull()
         {
             renderedToRt = false;
-            if (!Active || presenter == null || !presenter.enabled) return;
-            int w = Mathf.Max(16, Mathf.RoundToInt(UnityEngine.Screen.width * CurrentScale));
-            int h = Mathf.Max(16, Mathf.RoundToInt(UnityEngine.Screen.height * CurrentScale));
-            var fmt = Tonemap ? RenderTextureFormat.RGB111110Float : RenderTextureFormat.ARGB32;
+            if (!Active || presenter == null || !presenter.enabled) { Shader.SetGlobalFloat(SceneDitherId, 0f); return; }
+            // The texture is allocated at full size; the render scale only shrinks the viewport.
+            int w = Mathf.Max(16, UnityEngine.Screen.width);
+            int h = Mathf.Max(16, UnityEngine.Screen.height);
+            srcW = Mathf.Clamp(Mathf.RoundToInt(w * CurrentScale), 16, w);
+            srcH = Mathf.Clamp(Mathf.RoundToInt(h * CurrentScale), 16, h);
+            bool hdr = Tonemap;
+            var fmt = hdr ? RenderTextureFormat.RGB111110Float : RenderTextureFormat.ARGB32;
+            Shader.SetGlobalFloat(SceneDitherId, hdr && ditherSwitch ? 1f : 0f);
             if (sceneRt == null || sceneRt.width != w || sceneRt.height != h || sceneRt.format != fmt)
             {
                 if (sceneRt != null) { sceneRt.Release(); Destroy(sceneRt); }
@@ -178,13 +197,16 @@ namespace RobotArena
                 sceneRt.Create();
             }
             cam.targetTexture = sceneRt;
+            float sx = (float)srcW / w, sy = (float)srcH / h;
+            cam.rect = srcW < w || srcH < h ? new Rect(0f, 0f, sx, sy) : FullRect;
+            srcRect = new Vector4(sx, sy, sx - 0.5f / w, sy - 0.5f / h);
             renderedToRt = true;
         }
 
         void OnPostRender()
         {
             // Scripts outside rendering (aiming rays, HUD markers) keep seeing the screen.
-            if (renderedToRt) cam.targetTexture = null;
+            if (renderedToRt) { cam.targetTexture = null; cam.rect = FullRect; }
         }
 
         /// <summary>Called by the presenter camera: the one final pass onto the screen.</summary>
@@ -194,7 +216,7 @@ namespace RobotArena
             renderedToRt = false;
             var q = GameSettings.GraphicsQuality;
             bool tone = Tonemap && sceneRt.format == RenderTextureFormat.RGB111110Float;
-            SetCommon(tone, CurrentScale, aaSwitch, UnityEngine.Screen.width, UnityEngine.Screen.height);
+            SetCommon(tone, CurrentScale, aaSwitch, UnityEngine.Screen.width, UnityEngine.Screen.height, srcRect);
             if (q == GameSettings.Quality.High)
                 Composite(sceneRt, null, tone);
             else
@@ -210,7 +232,7 @@ namespace RobotArena
                 Graphics.Blit(src, dst);
                 return;
             }
-            SetCommon(false, 1f, false, src.width, src.height);
+            SetCommon(false, 1f, false, src.width, src.height, new Vector4(1f, 1f, 1f, 1f));
             if (q == GameSettings.Quality.Medium)
             {
                 Graphics.Blit(src, dst, material, 4);
@@ -219,8 +241,9 @@ namespace RobotArena
             Composite(src, dst, false);
         }
 
-        void SetCommon(bool tone, float scale, bool aa, int outW, int outH)
+        void SetCommon(bool tone, float scale, bool aa, int outW, int outH, Vector4 src)
         {
+            material.SetVector(SrcRectId, src);
             material.SetFloat(ContrastId, tone ? ToneContrast : contrast);
             material.SetFloat(SaturationId, tone ? ToneSaturation : saturation);
             material.SetFloat(VignetteId, vignette);
@@ -252,7 +275,10 @@ namespace RobotArena
             material.SetFloat(IntensityId, intensity);
 
             var fmt = src.format;
-            int w = src.width / 2, h = src.height / 2;
+            // The bloom chain follows the rendered part of the scene texture (the prefilter
+            // reads only that part and stretches it over the chain).
+            bool part = src == sceneRt;
+            int w = (part ? srcW : src.width) / 2, h = (part ? srcH : src.height) / 2;
             int count = 0;
             var current = RenderTexture.GetTemporary(w, h, 0, fmt);
             chain[count++] = current;
@@ -290,10 +316,13 @@ namespace RobotArena
             string want = forcedLut ?? MapLut;
             if (want != "punchy" && want != "base") want = "mhc";
             if (lut != null && lutName == want) return lut;
+            // A missing or broken table is looked for once, not twice a frame.
+            if (lutFailed == want) return lut;
             var asset = Resources.Load<TextAsset>("Post/agx_" + want);
             if (asset == null || asset.bytes.Length != LutSize * LutSize * LutSize * 4)
             {
                 if (asset != null) Resources.UnloadAsset(asset);
+                lutFailed = want;
                 return lut;
             }
             if (lut == null)
@@ -322,12 +351,21 @@ namespace RobotArena
         int stepState; // 0 steady, -1 just lowered, +1 just raised
         float lowerBlockedUntil, raiseBlockedUntil;
         int fastWindows;
+        int failedLowers;
 
         void SteerScale()
         {
             if (forcedScale > 0f) { CurrentScale = forcedScale; return; }
             bool dyn = dynSwitch == 1 || (dynSwitch == -1 && Performance.IsPhone);
             if (!dyn) { CurrentScale = MaxScale; return; }
+            // Held at 30 fps the frame time is the cap, not the pixels: steering would only
+            // see 33 ms and pump the scale. The GPU has headroom then, so full scale.
+            if (FramePacing.Steady)
+            {
+                winTime = 0f; winFrames = 0; stepState = 0; fastWindows = 0;
+                CurrentScale = MaxScale;
+                return;
+            }
 
             float dt = Time.unscaledDeltaTime;
             // Loading hitches and pauses say nothing about the GPU.
@@ -345,9 +383,12 @@ namespace RobotArena
                 // Lowering didn't help: the frame is held up by the CPU (draw calls), not by pixels.
                 if (ms > lastMs * 0.96f)
                 {
+                    // Each failed try waits twice as long as the last (20 s, 40 s, 80 s ... 640 s).
                     CurrentScale = Mathf.Min(MaxScale, CurrentScale + 0.05f);
-                    lowerBlockedUntil = now + 20f;
+                    lowerBlockedUntil = now + 20f * (1 << Mathf.Min(failedLowers, 5));
+                    failedLowers++;
                 }
+                else failedLowers = 0;
                 stepState = 0;
             }
             else if (stepState == 1)

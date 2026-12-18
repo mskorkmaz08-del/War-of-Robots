@@ -165,15 +165,21 @@ Shader "RobotArena/MapGround"
             // Rock faces: the top-down projection smears down cliffs, so where rock shows the
             // normal map is projected from three sides at the rock's scale instead
             // (whiteout blend in world space, then into the surface's tangent space).
-            // A dynamic branch: only rock pixels pay the three extra samples.
+            // A real dynamic branch: only rock pixels pay the three extra samples. The texture
+            // gradients are taken outside it (explicit-gradient samples inside), otherwise the
+            // compiler flattens the branch and every ground pixel pays.
             half rk = Range(rock, 0.3, 0.6);
+            float3 q = p / _RockTiling;
+            float2 gxZY = ddx(q.zy), gyZY = ddy(q.zy);
+            float2 gxXZ = ddx(q.xz), gyXZ = ddy(q.xz);
+            float2 gxXY = ddx(q.xy), gyXY = ddy(q.xy);
+            UNITY_BRANCH
             if (rk > 0.001)
             {
-                float3 q = p / _RockTiling;
                 half bs = _BumpScale * 0.8;
-                half3 tX = UnpackRock(tex2D(_BaseN, q.zy), bs);
-                half3 tY = UnpackRock(tex2D(_BaseN, q.xz), bs);
-                half3 tZ = UnpackRock(tex2D(_BaseN, q.xy), bs);
+                half3 tX = UnpackRock(tex2Dgrad(_BaseN, q.zy, gxZY, gyZY), bs);
+                half3 tY = UnpackRock(tex2Dgrad(_BaseN, q.xz, gxXZ, gyXZ), bs);
+                half3 tZ = UnpackRock(tex2Dgrad(_BaseN, q.xy, gxXY, gyXY), bs);
                 tX = half3(tX.xy + n.zy, abs(tX.z) * n.x);
                 tY = half3(tY.xy + n.xz, abs(tY.z) * n.y);
                 tZ = half3(tZ.xy + n.xy, abs(tZ.z) * n.z);

@@ -49,6 +49,16 @@ mergeInto(LibraryManager.library, {
     } catch (e) { return 0; }
   },
 
+  // 1 on a phone or tablet: the page's check (index.html sets window.worIsMobile), which
+  // also counts an iPad, whose Safari reports a Mac and so is not "mobile" to Unity.
+  WorIsMobile: function () {
+    try {
+      if (typeof window.worIsMobile === 'boolean') return window.worIsMobile ? 1 : 0;
+      var ua = navigator.userAgent || '';
+      return (/iPhone|iPad|iPod|Android/i.test(ua) || (navigator.maxTouchPoints > 1 && /Macintosh/.test(ua))) ? 1 : 0;
+    } catch (e) { return 0; }
+  },
+
   // Opens the browser's own install sheet. Called from a button press, which the
   // browser requires; Unity forwards it within the same tap.
   WorInstallPrompt: function () {

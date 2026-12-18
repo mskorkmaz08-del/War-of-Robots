@@ -7,7 +7,7 @@ Shader "RobotArena/ParticleAdditive"
     {
         _TintColor ("Tint Color", Color) = (0.5, 0.5, 0.5, 0.5)
         _MainTex ("Particle Texture", 2D) = "white" {}
-        _NearFade ("Near fade: start (m), length (m)", Vector) = (1.5, 4, 0, 0)
+        _NearFade ("Near fade: start (m), length (m)", Vector) = (0.5, 1.5, 0, 0)
         _GroundY ("Ground height", Float) = -100000
         _GroundSoft ("Ground fade (m)", Float) = 1.5
     }

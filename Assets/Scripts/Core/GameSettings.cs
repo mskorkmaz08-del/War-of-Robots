@@ -96,7 +96,7 @@ namespace RobotArena
                     layout[i] = new Vector2(PlayerPrefs.GetFloat("ctlx" + i, 0f), PlayerPrefs.GetFloat("ctly" + i, 0f));
                 frameRate = (FrameRate)Mathf.Clamp(PlayerPrefs.GetInt("frameRate", 0), 0, 2);
                 int q = PlayerPrefs.GetInt("quality", -1);
-                quality = q < 0 ? (Application.isMobilePlatform ? Quality.Medium : Quality.High) : (Quality)Mathf.Clamp(q, 0, 2);
+                quality = q < 0 ? (Performance.IsPhone ? Quality.Medium : Quality.High) : (Quality)Mathf.Clamp(q, 0, 2);
             }
             catch { }
         }

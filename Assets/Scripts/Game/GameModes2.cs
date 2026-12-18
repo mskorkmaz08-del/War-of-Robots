@@ -131,6 +131,7 @@ namespace RobotArena
             {
                 var z = CaptureZone.Create(L.zones[i], L.zoneRadius, letters[i]);
                 z.Captured += M.CreditCapture;
+                z.Captured += (zone, team) => Radio.Say(team == 0 ? "point_ours" : "point_lost");
                 z.Captured += (zone, team) => M.Announce((team == 0 ? "POINT " : "ENEMY TOOK ") + zone.label, team == 0 ? UiKit.Cyan : UiKit.Red);
                 zones.Add(z);
                 var mk = new WorldMarker { label = letters[i], position = z.transform.position, height = 16f };
@@ -333,6 +334,7 @@ namespace RobotArena
                 site++;
                 PlaceHill();
                 M.Announce("THE HILL HAS MOVED", UiKit.Orange);
+                Radio.Say("hill_move", null, true, 2f);
             }
             assignTimer -= dt;
             if (assignTimer <= 0f)
@@ -477,6 +479,7 @@ namespace RobotArena
         {
             if (Over) return;
             M.Announce(team == 0 ? "WE LOST A POWER CORE" : "ENEMY POWER CORE DESTROYED", team == 0 ? UiKit.Red : UiKit.Cyan);
+            Radio.Say(team == 0 ? "core_lost" : "core_hit", null, true, 2f);
             if (Alive(theirCores) == 0) Win("VICTORY", "Their base has lost all power.");
             else if (Alive(ourCores) == 0) Lose("DEFEAT", "Our base has lost all power. Fall back.");
             assignTimer = 0f;
@@ -621,6 +624,7 @@ namespace RobotArena
             if (Over || vip == null) return;
             // The walker advances while its escort is with it, and waits for them otherwise.
             bool go = EscortNear();
+            if (!go && moving > 0f) Radio.Say("vip_wait");
             moving = go ? 1f : 0f;
             if (wp < waypoints.Count && Vector3.Distance(Flat(vip.transform.position), Flat(waypoints[wp])) < 30f) wp++;
             // A waypoint it can't close on is skipped rather than stalling the match.

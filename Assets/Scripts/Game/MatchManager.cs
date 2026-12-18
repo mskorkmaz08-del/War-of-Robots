@@ -329,6 +329,8 @@ namespace RobotArena
             Current = State.Fighting;
             hud.ShowFight();
             hud.Announce(Rules.ModeName, UiKit.Orange);
+            // Radio: a map line or a general one once the big title has faded.
+            Radio.Say(Random.value < 0.5f ? "start_" + map : "start", null, true, 3.2f);
             GameAudio.Prewarm();
         }
 
@@ -622,10 +624,12 @@ namespace RobotArena
                 // No slow motion on kills: the fight keeps its pace.
             }
             if (d.team == 0) Announce(d.displayName + " DOWN", UiKit.Red);
+            if (d.team == 0 && d != Player && !remoteHumans.ContainsKey(d) && Locomotion(d)) Radio.Say("ally_down", d.displayName);
             if (d.team != 0 && Player != null && d.LastAttacker == Player)
             {
                 PlayerKills++;
                 ShowAnnouncement("+" + KillPay + " CREDITS", UiKit.Yellow);
+                Radio.Say("kill");
             }
             else if (d.team != 0 && hitByPlayer.Contains(d)) PlayerAssists++;
             hitByPlayer.Remove(d);
@@ -633,6 +637,8 @@ namespace RobotArena
             // Old enemy wrecks are cleared away so long fights don't fill up with scrap.
             if (d.team == 1) StartCoroutine(ClearWreck(d, 25f));
         }
+
+        static bool Locomotion(Damageable d) => d != null && d.GetComponent<RobotArena.Locomotion>() != null;
 
         IEnumerator ClearWreck(Damageable d, float delay)
         {
@@ -645,6 +651,7 @@ namespace RobotArena
         {
             if (Current != State.Fighting) return;
             Current = won ? State.Won : State.Lost;
+            Radio.Say(won ? "win" : "lose", null, true);
             int result = won ? Upgrades.PerWin : Upgrades.PerLoss;
             if (OldPay)
             {

@@ -290,6 +290,7 @@ namespace RobotArena
                     b.Hunt();
                 }
             M.Announce("ENEMY POSITIONS MARKED", UiKit.Orange);
+            Radio.Say("reveal", null, true);
         }
 
         /// <summary>Living strength of a side: the sum of health fractions (player included for team 0).</summary>
@@ -456,6 +457,7 @@ namespace RobotArena
                 cb.Defend(post, 30f, 140f, watchC.normalized);
                 cb.aggression = 0.8f;
                 Markers.Add(new WorldMarker { label = "WARLORD", color = UiKit.Red, target = commander, height = 9f });
+                Radio.Say("warlord", null, true, 8f);
                 yield return null;
             }
 
@@ -545,6 +547,7 @@ namespace RobotArena
                     b.Hunt();
                     b.startDelay = 2f;
                     Markers.Add(new WorldMarker { label = "ACE", color = UiKit.Red, target = e, height = 9f });
+                    Radio.Say("ace", null, true, 8f);
                     break;
                 default:
                     // Team battle: hunt the enemy, each coming in on its own line.
@@ -773,6 +776,7 @@ namespace RobotArena
             if (wave == waves) queue[0] = RobotType.Juggernaut;
             spawnTimer = 0f;
             M.Announce(wave == waves ? "FINAL WAVE" : "WAVE " + wave, UiKit.Red);
+            if (wave > 1) Radio.Say("wave", null, true, 2.5f);
         }
 
         public override void Tick(float dt)

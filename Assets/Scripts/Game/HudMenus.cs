@@ -84,6 +84,7 @@ namespace RobotArena
         int hangarIndex;
         Loadout hLoadout;
         WeaponId hFocus;
+        Text hDesc;
         Text hName, hRole, hCredits, hModeName, hModeMap, hMain, hSpecial, hPower, navMissionsSub;
         readonly RectTransform[] hStatFill = new RectTransform[4];
         readonly Text[] hStatVal = new Text[4];
@@ -160,6 +161,17 @@ namespace RobotArena
             hName.resizeTextForBestFit = true;
             hName.resizeTextMinSize = 60;
             hName.resizeTextMaxSize = hName.fontSize;
+            // Maker and role on one line (shrinks to fit), and a short description under the name.
+            hRole.resizeTextForBestFit = true;
+            hRole.resizeTextMinSize = 16;
+            hRole.resizeTextMaxSize = hRole.fontSize;
+            hDesc = Txt(root, new Vector2(0f, 0f), new Vector2(940f, 196f), new Vector2(800f, 54f), "", 22, UiKit.TextDim, TextAnchor.UpperLeft, 2);
+            var descBox = (RectTransform)hDesc.transform.parent;
+            descBox.anchorMin = new Vector2(0f, 0f); descBox.anchorMax = new Vector2(1f, 0f);
+            descBox.offsetMin = new Vector2(540f, 170f); descBox.offsetMax = new Vector2(-790f, 224f);
+            hDesc.resizeTextForBestFit = true;
+            hDesc.resizeTextMinSize = 14;
+            hDesc.resizeTextMaxSize = hDesc.fontSize;
 
             // Every robot in one strip along the bottom: swipe, tap to pick.
             var view = UiKit.Rect("Roster", root, new Vector2(0f, 0f), new Vector2(1f, 0f), new Vector2(0f, 100f), new Vector2(-80f, 140f));
@@ -209,7 +221,8 @@ namespace RobotArena
         {
             hangarIndex = Mathf.Max(0, RobotCatalog.All.IndexOf(info));
             hName.text = info.name;
-            hRole.text = UiKit.Spaced(info.role);
+            hRole.text = string.IsNullOrEmpty(info.brand) ? UiKit.Spaced(info.role) : UiKit.Spaced(info.brand) + "   ·   " + UiKit.Spaced(info.role);
+            if (hDesc != null) hDesc.text = info.description;
             hLoadout = Loadout.ForPlayer(info.type);
             int hp = Mathf.RoundToInt(Balance.Health(info.type));
             float[] v = { hp / 4000f, info.speed, info.firepower, info.range };
@@ -310,7 +323,9 @@ namespace RobotArena
                 }
                 var shade = UiKit.Rect("Shade", card, new Vector2(0f, 0f), new Vector2(1f, 0.5f), Vector2.zero, Vector2.zero);
                 UiKit.Image(shade, UiKit.VGrad, new Color(0.02f, 0.025f, 0.03f, 0.92f));
-                Txt(card, new Vector2(0f, 0f), new Vector2(330f, 46f), new Vector2(600f, 54f), info.name, 44, UiKit.TextBright, TextAnchor.MiddleLeft, 1);
+                Txt(card, new Vector2(0f, 0f), new Vector2(330f, 70f), new Vector2(600f, 54f), info.name, 44, UiKit.TextBright, TextAnchor.MiddleLeft, 1);
+                // The place's name in the story, small under the map name.
+                Txt(card, new Vector2(0f, 0f), new Vector2(330f, 28f), new Vector2(600f, 30f), UiKit.Spaced(info.site ?? ""), 21, UiKit.TextDim, TextAnchor.MiddleLeft);
                 var edge = UiKit.Child(card, "Edge", UiKit.ChamferOutline, PlateLine);
                 var tag = UiKit.Rect("Tag", card, new Vector2(1f, 1f), new Vector2(-84f, -34f), new Vector2(140f, 36f));
                 UiKit.Image(tag, null, UiKit.Accent);

@@ -211,6 +211,7 @@ namespace RobotArena
             UiKit.Label(Place(obj, 0.5f, 0.74f, 424f, 24f), "OBJECTIVE", 17, UiKit.AccentSoft, TextAnchor.MiddleLeft, true);
             objectiveText = UiKit.Label(Place(obj, 0.5f, 0.32f, 424f, 36f), "", 25, UiKit.TextBright, TextAnchor.MiddleLeft, true);
             objectiveText.horizontalOverflow = HorizontalWrapMode.Overflow;
+            Radio.BuildLine(fightPanel.transform);
 
             announceText = UiKit.Title(Place(fightPanel.transform, 0.5f, 0.74f, 1600f, 120f), "", 64, UiKit.Orange);
             respawnText = UiKit.Title(Place(fightPanel.transform, 0.5f, 0.6f, 1600f, 120f), "", 56, UiKit.TextBright);

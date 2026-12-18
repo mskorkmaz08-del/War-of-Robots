@@ -331,7 +331,8 @@ namespace RobotArena
             // One big fuel tank: a single, obvious target that auto-aim locks onto squarely.
             var a = GameAssets.Get();
             var go = new GameObject("Fuel Depot");
-            go.transform.SetPositionAndRotation(pos, Quaternion.Euler(0f, yaw, 0f));
+            // On the ground: layout spots carry y = 0, but the maps' terrain doesn't.
+            go.transform.SetPositionAndRotation(new Vector3(pos.x, BattleGround.HeightAt(pos.x, pos.z), pos.z), Quaternion.Euler(0f, yaw, 0f));
             var t = go.transform;
             var concrete = a.floorMat != null ? a.floorMat : a.Paint(new Color(0.4f, 0.4f, 0.4f), 0f, 0.3f, false);
             var tank = a.Paint(new Color(0.62f, 0.24f, 0.12f), 0.6f, 0.45f);
@@ -364,7 +365,7 @@ namespace RobotArena
         {
             var a = GameAssets.Get();
             var go = new GameObject("Reactor");
-            go.transform.position = pos;
+            go.transform.position = new Vector3(pos.x, BattleGround.HeightAt(pos.x, pos.z), pos.z);
             var t = go.transform;
             var steel = a.Paint(new Color(0.24f, 0.27f, 0.3f), 0.85f, 0.5f);
             var plate = a.Paint(new Color(0.75f, 0.76f, 0.72f), 0.4f, 0.5f);

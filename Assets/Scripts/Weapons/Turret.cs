@@ -228,6 +228,8 @@ namespace RobotArena
         /// flight time, plus an error that wanders and shrinks while it holds the same enemy
         /// (and grows while it walks).
         /// </summary>
+        static readonly bool AiRangeError = PerfStats.Param("aierr") != "0";
+
         Vector3 PilotAim(Damageable t, Vector3 origin)
         {
             if (t != errorFor) { errorFor = t; aimError = 1.6f; }
@@ -246,7 +248,9 @@ namespace RobotArena
                 Mathf.PerlinNoise(noiseSeed.x, tt) - 0.5f,
                 (Mathf.PerlinNoise(noiseSeed.y, tt) - 0.5f) * 0.7f,
                 Mathf.PerlinNoise(noiseSeed.z, tt) - 0.5f) * 2f;
-            return aim + wander * t.size * 3f * aimError * 0.6f;
+            // Error grows with range (x1 inside 80 m, x2.2 at 350 m+), so long shots reward the player's own aim. "?aierr=0" = flat.
+            float rangeErr = AiRangeError ? Mathf.Lerp(1f, 2.2f, Mathf.InverseLerp(80f, 350f, Vector3.Distance(origin, t.Center))) : 1f;
+            return aim + wander * t.size * 3f * aimError * 0.6f * rangeErr;
         }
 
         Damageable FindTarget()

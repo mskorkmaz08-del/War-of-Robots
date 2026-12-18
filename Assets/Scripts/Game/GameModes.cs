@@ -59,12 +59,22 @@ namespace RobotArena
 
         // ---- Helpers ----
 
-        protected static readonly string[] AllyNames = { "ATLAS", "RANGER", "BULWARK", "AEGIS", "NOMAD", "SENTRY" };
-        protected static readonly string[] EnemyNames = { "GOLIATH", "VIPER", "HAVOC", "MAULER", "WRAITH", "KRAKEN", "BRUTUS", "STINGER", "OGRE", "VENOM", "RAZOR", "DREAD" };
+        // Callsigns. None may match a robot model's name (the player's robot carries its
+        // model name) or ATLAS PRIME, or kill-feed lines become ambiguous.
+        protected static readonly string[] AllyNames = { "HARROW", "RANGER", "BULWARK", "AEGIS", "NOMAD", "SENTRY" };
+        protected static readonly string[] EnemyNames = { "HALBERD", "VISE", "COBALT", "SHALE", "TALON", "GRANITE", "MARROW", "CINDER", "RAMPART", "SLATE", "BARB", "KILN" };
         int enemyNameIndex = Random.Range(0, 100);
         int allyNameIndex;
 
-        protected string NextEnemyName() => EnemyNames[enemyNameIndex++ % EnemyNames.Length];
+        protected string NextEnemyName()
+        {
+            for (int k = 0; k < EnemyNames.Length; k++)
+            {
+                string n = EnemyNames[enemyNameIndex++ % EnemyNames.Length];
+                if (RobotCatalog.All.Find(r => r.name == n) == null) return n;
+            }
+            return EnemyNames[enemyNameIndex++ % EnemyNames.Length];
+        }
 
         protected static RobotType RandomType(params RobotType[] exclude)
         {
@@ -155,7 +165,56 @@ namespace RobotArena
             return bestP;
         }
 
-        static float NearestEnemy(Vector3 p, int team)
+        /// <summary>
+        /// Where reinforcements come in near a fight instead of a kilometre away at the
+        /// enemy base: 230-330 m from the focus, on open ground, at least 200 m from every
+        /// robot of the other team and out of sight of the focus (terrain or buildings in
+        /// between). Points on the enemy's side of the focus are preferred. Falls back to
+        /// SafeSpawn when nothing fits. "?ambush=0" turns it off (old base spawns).
+        /// </summary>
+        protected Vector3 Ambush(Vector3 focus, int team = 1, float rMin = 230f, float rMax = 330f)
+        {
+            if (PerfStats.Param("ambush") == "0") return SafeSpawn(team);
+            Vector3 eye = MatchManager.OnGround(new Vector3(focus.x, 0f, focus.z)) + Vector3.up * 12f;
+            Vector3 home = L.Base(team) - focus;
+            home.y = 0f;
+            float a0 = Random.value * 360f;
+            Vector3 fallback = Vector3.zero;
+            bool haveFallback = false;
+            for (int k = 0; k < 16; k++)
+            {
+                float a = (a0 + k * 22.5f) * Mathf.Deg2Rad;
+                float r = Random.Range(rMin, rMax);
+                var c = new Vector3(focus.x + Mathf.Sin(a) * r, 0f, focus.z + Mathf.Cos(a) * r);
+                if (Mathf.Abs(c.x) > Frontier.Half - 30f || Mathf.Abs(c.z) > Frontier.Half - 30f) continue;
+                if (!NavGrid.Walkable(c, 2)) continue;
+                if (NearestEnemy(c, team) < 200f) continue;
+                if (Occupied(c)) continue;
+                Vector3 ce = MatchManager.OnGround(c) + Vector3.up * 12f;
+                // Out of sight: something solid between the focus and the spot.
+                Vector3 dir = ce - eye;
+                if (!Blocked(eye, dir)) continue;
+                bool enemySide = Vector3.Dot(c - focus, home) > 0f;
+                if (enemySide) return c;
+                if (!haveFallback) { fallback = c; haveFallback = true; }
+            }
+            return haveFallback ? fallback : SafeSpawn(team);
+        }
+
+        static readonly RaycastHit[] losHits = new RaycastHit[8];
+
+        /// <summary>Terrain or a building (not a robot) lies along this line.</summary>
+        static bool Blocked(Vector3 from, Vector3 dir)
+        {
+            float len = dir.magnitude;
+            if (len < 1f) return false;
+            int n = Physics.RaycastNonAlloc(from, dir / len, losHits, len, ~(1 << 2), QueryTriggerInteraction.Ignore);
+            for (int i = 0; i < n; i++)
+                if (losHits[i].rigidbody == null || losHits[i].rigidbody.isKinematic) return true;
+            return false;
+        }
+
+        protected static float NearestEnemy(Vector3 p, int team)
         {
             float best = float.MaxValue;
             foreach (var d in Damageable.All)
@@ -197,6 +256,53 @@ namespace RobotArena
             return (s / 60) + ":" + (s % 60).ToString("00");
         }
 
+        // ---- Stall breaker ----
+        // When nobody has dealt any damage for a while (an enemy stuck behind a cliff, or
+        // both sides waiting), every remaining enemy is marked on the HUD and every AI robot
+        // goes hunting. "?stall=0" turns it off.
+        const float StallAfter = 40f;
+        float stallTimer, lastDamageSum;
+        readonly HashSet<Damageable> revealed = new HashSet<Damageable>();
+
+        protected void TickStall(float dt)
+        {
+            if (PerfStats.Param("stall") == "0") return;
+            float sum = 0f;
+            foreach (var r in BattleStats.Rows) sum += r.damage;
+            if (sum > lastDamageSum + 1f) { lastDamageSum = sum; stallTimer = 0f; return; }
+            stallTimer += dt;
+            // Before the first shot, allow for the walk to first contact.
+            if (stallTimer < (lastDamageSum <= 0f ? StallAfter * 2.25f : StallAfter)) return;
+            stallTimer = 0f;
+            bool any = false;
+            foreach (var e in M.Enemies)
+            {
+                if (e == null || e.IsDead) continue;
+                any = true;
+                if (revealed.Add(e) && !Markers.Exists(mk => mk.target == e)) Markers.Add(new WorldMarker { label = "ENEMY", color = UiKit.Red, target = e, height = 9f });
+            }
+            if (!any) return;
+            foreach (var list in new[] { M.Allies, M.Enemies })
+                foreach (var d in list)
+                {
+                    var b = Brain(d);
+                    if (b == null || d.IsDead || b.priorityTarget != null) continue;
+                    b.Hunt();
+                }
+            M.Announce("ENEMY POSITIONS MARKED", UiKit.Orange);
+            Radio.Say("reveal", null, true);
+        }
+
+        /// <summary>Living strength of a side: the sum of health fractions (player included for team 0).</summary>
+        protected float Strength(int team)
+        {
+            float s = 0f;
+            var list = team == 0 ? M.Allies : M.Enemies;
+            foreach (var d in list) if (d != null && !d.IsDead) s += d.HealthFraction;
+            if (team == 0 && M.Player != null && !M.Player.IsDead && !list.Contains(M.Player)) s += M.Player.HealthFraction;
+            return s;
+        }
+
         /// <summary>A human player's robot died: the match is lost once every human is down.</summary>
         protected bool HumanDown(Damageable d)
         {
@@ -207,7 +313,7 @@ namespace RobotArena
 
         protected void PlayerLost()
         {
-            Lose(IsMission ? "MISSION FAILED" : "DESTROYED", "Your machine has fallen. Rebuild and return.");
+            Lose(IsMission ? "MISSION FAILED" : "DESTROYED", "Your machine is down. The pilot is out, and the recovery crew is on the way.");
         }
     }
 
@@ -237,6 +343,10 @@ namespace RobotArena
         int reinforceIndex;
         int maxAlive;
         readonly List<float> reinforceQueue = new List<float>();
+        /// <summary>Elimination fights end after 9 minutes; the side with more health left wins.</summary>
+        const float EliminationLimit = 540f;
+        float clock = EliminationLimit;
+        bool Eliminate => goal == MissionGoal.EliminateAll || goal == MissionGoal.KillCommander || goal == MissionGoal.Duel;
 
         public override bool IsMission => missionIndex >= 0;
         public override string ModeName => IsMission ? MatchSetup.Missions[missionIndex].name : "TEAM BATTLE";
@@ -271,6 +381,7 @@ namespace RobotArena
                     {
                         var dep = Structures.FuelDepot(L.depots[i], i * 35f - 35f);
                         depots.Add(dep);
+                        M.WatchObjective(dep);
                         // Depots aren't robots, so listen for their destruction directly.
                         dep.Died += DepotDestroyed;
                         var depRef = dep;
@@ -281,7 +392,7 @@ namespace RobotArena
                     break;
                 case MissionGoal.DefendReactor:
                     reactor = Structures.Reactor(L.reactor);
-                    reactor.Died += _ => Lose("MISSION FAILED", "The reactor was destroyed.");
+                    reactor.Died += _ => Lose("MISSION FAILED", "The reactor is gone. The camp is dark.");
                     Markers.Add(new WorldMarker { label = "DEFEND", color = UiKit.Cyan, target = reactor, height = 14f });
                     timer = amount;
                     break;
@@ -294,6 +405,7 @@ namespace RobotArena
                     {
                         var core = Structures.PowerCore(NavGrid.OpenSpot(eb + fwd * 110f + side * s * 85f, 2), 1, Quaternion.LookRotation(fwd).eulerAngles.y);
                         cores.Add(core);
+                        M.WatchObjective(core);
                         var coreRef = core;
                         core.Died += _ => CoreDestroyed();
                         core.Damaged += (amt, at) => AlertGuards(coreRef);
@@ -309,6 +421,7 @@ namespace RobotArena
                 case MissionGoal.HoldUplink:
                     uplink = CaptureZone.Create(L.zones[1], 22f, "UPLINK");
                     uplink.captureTime = 6f;
+                    uplink.Captured += M.CreditCapture;
                     uplinkMarker = new WorldMarker { label = "UPLINK", position = uplink.transform.position, height = 18f };
                     Markers.Add(uplinkMarker);
                     break;
@@ -344,6 +457,7 @@ namespace RobotArena
                 cb.Defend(post, 30f, 140f, watchC.normalized);
                 cb.aggression = 0.8f;
                 Markers.Add(new WorldMarker { label = "WARLORD", color = UiKit.Red, target = commander, height = 9f });
+                Radio.Say("warlord", null, true, 8f);
                 yield return null;
             }
 
@@ -371,6 +485,14 @@ namespace RobotArena
                 // Guards stand in front of their depot.
                 var dep = depots[i % depots.Count].transform.position;
                 pos = dep + (Vector3.zero - dep).normalized * 26f;
+            }
+            else if (i == 99 && (goal == MissionGoal.DefendReactor || goal == MissionGoal.HoldUplink || goal == MissionGoal.Extraction))
+            {
+                // Reinforcements arrive near the fight, out of sight, not 1 km away at their base.
+                Vector3 focus = goal == MissionGoal.DefendReactor ? L.reactor
+                    : goal == MissionGoal.HoldUplink ? L.zones[1]
+                    : M.Player != null && !M.Player.IsDead ? M.Player.transform.position : extraction;
+                pos = Ambush(focus);
             }
             else if (i >= L.enemySpawns.Length || M.Enemies.Count > 0) pos = SafeSpawn(1);
 
@@ -425,6 +547,7 @@ namespace RobotArena
                     b.Hunt();
                     b.startDelay = 2f;
                     Markers.Add(new WorldMarker { label = "ACE", color = UiKit.Red, target = e, height = 9f });
+                    Radio.Say("ace", null, true, 8f);
                     break;
                 default:
                     // Team battle: hunt the enemy, each coming in on its own line.
@@ -437,6 +560,17 @@ namespace RobotArena
         public override void Tick(float dt)
         {
             if (Over) return;
+            if (Eliminate)
+            {
+                TickStall(dt);
+                clock -= dt;
+                if (clock <= 0f)
+                {
+                    if (Strength(0) >= Strength(1)) Win(IsMission ? "MISSION COMPLETE" : "VICTORY", "Time is up. Our side has more armour left.");
+                    else Lose(IsMission ? "MISSION FAILED" : "DEFEAT", "Time is up. They have more armour left.");
+                    return;
+                }
+            }
             // Reinforcements
             for (int i = reinforceQueue.Count - 1; i >= 0; i--)
             {
@@ -452,18 +586,18 @@ namespace RobotArena
             {
                 Vector3 off = M.Player.transform.position - extraction;
                 off.y = 0f;
-                if (off.magnitude < 45f) { Win("MISSION COMPLETE", "Extracted. The dropship is lifting off."); return; }
+                if (off.magnitude < 45f) { Win("MISSION COMPLETE", "Pickup confirmed. Every pilot is coming home."); return; }
             }
             if (goal == MissionGoal.DefendReactor)
             {
                 timer -= dt;
-                if (timer <= 0f) Win("MISSION COMPLETE", "Reinforcements have arrived. The reactor is safe.");
+                if (timer <= 0f) Win("MISSION COMPLETE", "The relief column is here. The reactor held.");
             }
             else if (goal == MissionGoal.HoldUplink && uplink != null)
             {
                 if (uplink.Owner == 0 && uplink.Count1 == 0) held += dt;
                 uplinkMarker.color = CaptureZone.TeamColor(uplink.Owner);
-                if (held >= amount) Win("MISSION COMPLETE", "Uplink secured. The data is through.");
+                if (held >= amount) Win("MISSION COMPLETE", "The uplink is ours. The valley net is back up.");
             }
             UpdateText();
         }
@@ -492,7 +626,7 @@ namespace RobotArena
                 }
             }
             M.Announce("FUEL TANK DESTROYED", UiKit.Orange);
-            if (Alive(depots) == 0) Win("MISSION COMPLETE", "The enemy fuel supply is burning.");
+            if (Alive(depots) == 0) Win("MISSION COMPLETE", "Their fuel is burning. They will be short of it for weeks.");
             UpdateText();
         }
 
@@ -500,7 +634,9 @@ namespace RobotArena
         {
             if (Over) return;
             M.Announce("POWER CORE DESTROYED", UiKit.Orange);
-            if (Alive(cores) == 0) Win("MISSION COMPLETE", "Their power is out. The base is ours.");
+            if (Alive(cores) == 0) Win("MISSION COMPLETE", missionIndex == MatchSetup.Missions.Count - 1
+                ? "The Concession has pulled out of Lower Meridian. The works crews are going home."
+                : "Their cores are dark. The position is ours.");
             UpdateText();
         }
 
@@ -558,6 +694,7 @@ namespace RobotArena
                     Status = "ENEMIES LEFT " + alive;
                     break;
             }
+            if (Eliminate && clock < 180f) Status += "   " + Clock(clock);
         }
 
         public override void RobotDied(Damageable d)
@@ -570,14 +707,14 @@ namespace RobotArena
             switch (goal)
             {
                 case MissionGoal.KillCommander:
-                    if (d == commander) Win("MISSION COMPLETE", "WARLORD is scrap metal. Their army is leaderless.");
+                    if (d == commander) Win("MISSION COMPLETE", "WARLORD is down. Their command net has gone quiet.");
                     break;
                 case MissionGoal.Duel:
-                    if (d == ace) Win("MISSION COMPLETE", "The ace is down. Nobody will challenge you again.");
+                    if (d == ace) Win("MISSION COMPLETE", "Their ace is down. Their pilots will remember this fight.");
                     break;
                 case MissionGoal.EliminateAll:
                     if (d.team == 1 && Alive(M.Enemies) == 0)
-                        Win(IsMission ? "MISSION COMPLETE" : "VICTORY", "Every enemy machine is scrap metal.");
+                        Win(IsMission ? "MISSION COMPLETE" : "VICTORY", "Every enemy machine is down. The site is ours for today.");
                     break;
             }
             UpdateText();
@@ -639,6 +776,7 @@ namespace RobotArena
             if (wave == waves) queue[0] = RobotType.Juggernaut;
             spawnTimer = 0f;
             M.Announce(wave == waves ? "FINAL WAVE" : "WAVE " + wave, UiKit.Red);
+            if (wave > 1) Radio.Say("wave", null, true, 2.5f);
         }
 
         public override void Tick(float dt)
@@ -651,10 +789,11 @@ namespace RobotArena
             }
             else
             {
+                TickStall(dt);
                 spawnTimer -= dt;
                 if (queue.Count > 0 && spawnTimer <= 0f && Alive(M.Enemies) < 4)
                 {
-                    var e = M.SpawnRobot(queue[0], 1, SafeSpawn(1), NextEnemyName());
+                    var e = M.SpawnRobot(queue[0], 1, Ambush(Focus()), NextEnemyName());
                     var eb = Brain(e);
                     eb.startDelay = 1.5f;
                     eb.Hunt();
@@ -667,10 +806,10 @@ namespace RobotArena
                     inWave = false;
                     if (wave >= waves)
                     {
-                        Win(IsMission ? "MISSION COMPLETE" : "SURVIVED", "All " + waves + " waves destroyed.");
+                        Win(IsMission ? "MISSION COMPLETE" : "SURVIVED", "All " + waves + " waves broken. The line held.");
                         return;
                     }
-                    breakTimer = 10f;
+                    breakTimer = 15f;
                     M.Announce("WAVE CLEARED", UiKit.Green);
                     // Patch up the team and bring back fallen teammates.
                     if (M.Player != null) M.Player.Heal(M.Player.maxHealth * 0.4f);
@@ -679,6 +818,14 @@ namespace RobotArena
                 }
             }
             UpdateText();
+        }
+
+        /// <summary>Where the waves come at: the player, else a living teammate, else the base.</summary>
+        Vector3 Focus()
+        {
+            if (M.Player != null && !M.Player.IsDead) return M.Player.transform.position;
+            foreach (var a in M.Allies) if (a != null && !a.IsDead) return a.transform.position;
+            return L.Base(0);
         }
 
         void UpdateText()

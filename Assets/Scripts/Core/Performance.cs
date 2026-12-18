@@ -132,7 +132,46 @@ namespace RobotArena
             return probe;
         }
 
-        /// <summary>Camera settings: the fog hides everything past ~650 m anyway.</summary>
+        static ReflectionProbe worldProbe;
+
+        /// <summary>
+        /// The battle's reflection probe: covers every map whole (4 km box, lowest importance so
+        /// the hangar's own probe still wins there). Renders the menu scene now and is rendered
+        /// again for each map by RefreshReflections, so armour, puddles and water reflect the
+        /// map's own sky and ground instead of the menu's.
+        /// </summary>
+        public static ReflectionProbe AddWorldReflections(Transform parent)
+        {
+            worldProbe = AddReflections(parent, new Vector3(0f, 20f, 0f), new Vector3(4000f, 1000f, 4000f));
+            worldProbe.importance = 0;
+            worldProbe.farClipPlane = 1000f;
+            // Shots never end up in the reflection.
+            worldProbe.cullingMask = ~(1 << Shell.ShotLayer);
+            return worldProbe;
+        }
+
+        /// <summary>
+        /// Re-renders the battle probe once the map, its light and its sky are in place (robots
+        /// come later). One 6-face render at 128 px during loading; nothing per frame.
+        /// </summary>
+        public static void RefreshReflections()
+        {
+            if (worldProbe == null) return;
+            float y = 0f;
+            RaycastHit hit;
+            if (Physics.Raycast(new Vector3(0f, 1500f, 0f), Vector3.down, out hit, 3000f, ~(1 << Shell.ShotLayer), QueryTriggerInteraction.Ignore))
+                y = hit.point.y;
+            worldProbe.transform.position = new Vector3(0f, y + 25f, 0f);
+            worldProbe.refreshMode = UnityEngine.Rendering.ReflectionProbeRefreshMode.ViaScripting;
+            worldProbe.RenderProbe();
+        }
+
+        /// <summary>
+        /// Camera settings: the fog hides everything past ~650 m anyway.
+        /// HDR stays off on the camera itself: on Medium/High PostFx renders the scene into its
+        /// own R11G11B10 float texture (same 32 bits a pixel), which keeps light above 1.0 without
+        /// Unity adding a half-float intermediate. Low stays plain LDR straight to the screen.
+        /// </summary>
         public static void TuneCamera(Camera cam)
         {
             if (cam == null) return;

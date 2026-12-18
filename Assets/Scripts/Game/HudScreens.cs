@@ -178,6 +178,9 @@ namespace RobotArena
             }
             Txt(tab, new Vector2(1f, 1f), new Vector2(-40f - LayoutW * 0.5f, -240f - LayoutH - 50f), new Vector2(LayoutW, 60f),
                 "Left of the line your thumb moves the robot. Right of it, drag anywhere to aim. FIRE, SPECIAL, POWER and ZOOM keep aiming while you hold them.", 28, UiKit.TextDim, TextAnchor.UpperLeft, 2);
+            Button hints = null;
+            hints = UiKit.Button(tab, "SHOW HINTS AGAIN", new Vector2(1f, 1f), new Vector2(-200f, -790f), new Vector2(320f, 76f), UiKit.ButtonStyle.Secondary,
+                () => { ResetCoach(); hints.GetComponentInChildren<Text>().text = "HINTS ARE BACK"; }, 26);
         }
 
         void RefreshLayoutEditor()

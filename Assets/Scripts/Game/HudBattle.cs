@@ -212,6 +212,7 @@ namespace RobotArena
             }
 
             BuildTouchControls();
+            BuildCoach();
 
             // Pause sits above the touch layer so a tap on it is never taken for aiming.
             var pauseBtn = UiKit.IconButton(fightPanel.transform, UiKit.Icon("pause") ?? UiKit.PauseIcon, "II", new Vector2(1f, 1f), new Vector2(-77f, -66f), 80f, () => Pause(true));
@@ -632,6 +633,7 @@ namespace RobotArena
             UpdateTargetMarker(p);
             UpdateAim(p);
             UpdateTeamHud();
+            UpdateCoach(p);
             UpdateFeed();
             UpdateFps();
         }

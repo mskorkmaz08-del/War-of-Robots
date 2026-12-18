@@ -314,6 +314,7 @@ namespace RobotArena
                     LeaveOnline();
                     yield break;
                 }
+                yield return FxPool.WarmLightShaders();
                 Current = State.Fighting;
                 hud.ShowFight();
                 hud.Announce(Rules.ModeName, UiKit.Orange);
@@ -325,6 +326,7 @@ namespace RobotArena
             Rules = CreateRules();
             Rules.Init(this, Layout);
             yield return Rules.Setup();
+            yield return FxPool.WarmLightShaders();
 
             Current = State.Fighting;
             hud.ShowFight();

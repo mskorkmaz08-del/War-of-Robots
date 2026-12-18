@@ -176,6 +176,7 @@ namespace RobotArena
                 role.horizontalOverflow = HorizontalWrapMode.Overflow;
                 rosterCards.Add((bg, edge));
             }
+            UiKit.ScrollHint(rosterScroll, true, new Color(0.03f, 0.038f, 0.05f, 0.9f));
         }
 
         static Text NavItem(Transform root, int i, string icon, string title, string sub, UnityEngine.Events.UnityAction act)
@@ -413,6 +414,7 @@ namespace RobotArena
             view.offsetMin = new Vector2(-720f, 185f);
             view.offsetMax = new Vector2(-40f, -195f);
             wsContent = Scroller(view, false, out wsScroll);
+            UiKit.ScrollHint(wsScroll, false, new Color(0.03f, 0.038f, 0.05f, 0.85f));
 
             UiKit.Button(root, "DONE", new Vector2(1f, 0f), new Vector2(-235f, 100f), new Vector2(390f, 110f), UiKit.ButtonStyle.Primary, () => ShowMenu(), 58);
         }
@@ -439,6 +441,8 @@ namespace RobotArena
             for (int i = 0; i < 3; i++) Pick(wsSlotPlate[i].bg, wsSlotPlate[i].edge, i == wsSlot);
 
             for (int i = wsContent.childCount - 1; i >= 0; i--) Destroy(wsContent.GetChild(i).gameObject);
+            var more = wsScroll.GetComponentInChildren<ScrollHintRefresh>(true);
+            if (more != null) more.Again();
             var mid = new Vector2(0.5f, 0.5f);
             bool isPower = wsSlot == 2;
             wsUpButton.gameObject.SetActive(!isPower);

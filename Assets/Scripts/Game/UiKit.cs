@@ -116,6 +116,33 @@ namespace RobotArena
         public static Sprite VGrad => vgrad != null ? vgrad : vgrad =
             MakeSprite("VGrad", 64, (x, y, s) => 1f - y / s, Vector4.zero);
 
+        static Sprite hgrad;
+
+        /// <summary>Horizontal fade: opaque at the right, clear at the left.</summary>
+        public static Sprite HGrad => hgrad != null ? hgrad : hgrad =
+            MakeSprite("HGrad", 64, (x, y, s) => x / s, Vector4.zero);
+
+        /// <summary>
+        /// A soft dark edge over a scrolling list that shows there is more (bottom or right),
+        /// gone once the list is at its end.
+        /// </summary>
+        public static void ScrollHint(ScrollRect scroll, bool horizontal, Color color)
+        {
+            var view = (RectTransform)scroll.transform;
+            var rt = horizontal
+                ? Rect("MoreRight", view, new Vector2(1f, 0f), new Vector2(1f, 1f), new Vector2(-45f, 0f), new Vector2(90f, 0f))
+                : Rect("MoreBelow", view, new Vector2(0f, 0f), new Vector2(1f, 0f), new Vector2(0f, 35f), new Vector2(0f, 70f));
+            var img = Image(rt, horizontal ? HGrad : VGrad, color);
+            System.Action<Vector2> refresh = p =>
+            {
+                bool more = horizontal ? scroll.content.rect.width > view.rect.width + 1f && p.x < 0.99f
+                                       : scroll.content.rect.height > view.rect.height + 1f && p.y > 0.01f;
+                if (img.enabled != more) img.enabled = more;
+            };
+            scroll.onValueChanged.AddListener(v => refresh(v));
+            rt.gameObject.AddComponent<ScrollHintRefresh>().refresh = () => refresh(scroll.normalizedPosition);
+        }
+
         /// <summary>L-shaped corner bracket (decorates panels and the crosshair).</summary>
         public static Sprite Corner => corner != null ? corner : corner =
             MakeSprite("Corner", 64, (x, y, s) => (x < 6f || y > s - 6f) && x < s * 0.75f + 0.5f && y > s * 0.25f ? 1f : 0f, Vector4.zero);
@@ -462,6 +489,21 @@ namespace RobotArena
             fillImage = Image(fill, null, color);
             return fill;
         }
+    }
+
+    /// <summary>Re-checks a scroll hint when its list is shown or refilled.</summary>
+    public class ScrollHintRefresh : MonoBehaviour
+    {
+        public System.Action refresh;
+        int frames;
+        void OnEnable() => frames = 2;
+        void LateUpdate()
+        {
+            if (frames <= 0) return;
+            frames--;
+            refresh?.Invoke();
+        }
+        public void Again() => frames = 2;
     }
 
     /// <summary>Squashes a button a little while it's held, for a satisfying tap.</summary>

@@ -262,7 +262,7 @@ namespace RobotArena
         /// Drive acceleration limit (m/s², off unless the page has ?wacc): with it on, a heavy machine
         /// can't brake or change course at more than a few m/s², instead of the walk's own
         /// up-to-3 g. ?wacc=1 uses the default (3.2 m/s² light .. 2.0 heavy, braking 1.4x);
-        /// ?wacc=&lt;number&gt; sets the light walkers' value (heavier ones get 5/8 of it).
+        /// ?wacc=&lt;number&gt; (any other value, m/s²) sets the light walkers' value (heavier ones get 5/8 of it).
         /// </summary>
         static float wacc = float.NaN;
         static float WaccSetting
@@ -274,7 +274,7 @@ namespace RobotArena
                     string v = PerfStats.Param("wacc");
                     wacc = 0f;
                     if (v != null && v != "0" && v != "off")
-                        wacc = v == "1" || v == "" || !float.TryParse(v, System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out float f) || f <= 1f ? 3.2f : f;
+                        wacc = v == "1" || v == "" || !float.TryParse(v, System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out float f) || f <= 0f ? 3.2f : f;
                 }
                 return wacc;
             }

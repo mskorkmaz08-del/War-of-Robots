@@ -98,6 +98,7 @@ namespace RobotArena
             t = settingsTabs[3].transform;
             y = -225f;
             Seg(t, y, "QUALITY", new[] { "LOW", "MEDIUM", "HIGH" }, () => (int)GameSettings.GraphicsQuality, i => GameSettings.GraphicsQuality = (GameSettings.Quality)i, 170f); y -= step;
+            Seg(t, y, "FRAME RATE", new[] { "AUTO", "60 MAX", "STEADY 30" }, () => (int)GameSettings.FrameMode, i => GameSettings.FrameMode = (GameSettings.FrameRate)i, 170f); y -= step;
             Seg(t, y, "SHOW FPS", new[] { "OFF", "ON" }, () => GameSettings.ShowFps ? 1 : 0, i => GameSettings.ShowFps = i == 1, 120f);
         }
 

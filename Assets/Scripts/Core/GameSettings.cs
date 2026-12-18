@@ -6,6 +6,8 @@ namespace RobotArena
     public static class GameSettings
     {
         public enum Quality { Low, Medium, High }
+        /// <summary>Frame pacing, see FramePacing.</summary>
+        public enum FrameRate { Auto, Max, Steady30 }
 
         static bool loaded;
         static float volume = 0.9f;
@@ -13,6 +15,7 @@ namespace RobotArena
         static float lookSensitivity = 1f;
         static bool cameraShake = true;
         static Quality quality = Quality.Medium;
+        static FrameRate frameRate = FrameRate.Auto;
         static bool showFps;
         static float cameraZoom = 1f;
         static float cameraHeight = 1f;
@@ -29,6 +32,7 @@ namespace RobotArena
         public static float LookSensitivity { get { Load(); return lookSensitivity; } set { lookSensitivity = Mathf.Clamp(value, 0.2f, 3f); Save(); } }
         public static bool CameraShake { get { Load(); return cameraShake; } set { cameraShake = value; Save(); } }
         public static Quality GraphicsQuality { get { Load(); return quality; } set { quality = value; Save(); } }
+        public static FrameRate FrameMode { get { Load(); return frameRate; } set { frameRate = value; Save(); } }
         /// <summary>Camera distance from the robot: below 1 closer, above 1 further back.</summary>
         public static float CameraZoom { get { Load(); return cameraZoom; } set { cameraZoom = Mathf.Clamp(value, 0.6f, 1.7f); Save(); } }
         /// <summary>How high the camera sits above the robot: above 1 looks down more steeply.</summary>
@@ -84,6 +88,7 @@ namespace RobotArena
                 invertY = PlayerPrefs.GetInt("invertY", 0) == 1;
                 for (int i = 0; i < LayoutItems; i++)
                     layout[i] = new Vector2(PlayerPrefs.GetFloat("ctlx" + i, 0f), PlayerPrefs.GetFloat("ctly" + i, 0f));
+                frameRate = (FrameRate)Mathf.Clamp(PlayerPrefs.GetInt("frameRate", 0), 0, 2);
                 int q = PlayerPrefs.GetInt("quality", -1);
                 quality = q < 0 ? (Application.isMobilePlatform ? Quality.Medium : Quality.High) : (Quality)Mathf.Clamp(q, 0, 2);
             }
@@ -102,6 +107,7 @@ namespace RobotArena
                 PlayerPrefs.SetFloat("camZoom", cameraZoom);
                 PlayerPrefs.SetFloat("camHeight", cameraHeight);
                 PlayerPrefs.SetInt("quality", (int)quality);
+                PlayerPrefs.SetInt("frameRate", (int)frameRate);
                 PlayerPrefs.SetFloat("lookZoom", zoomSensitivity);
                 PlayerPrefs.SetFloat("btnSize", buttonSize);
                 PlayerPrefs.SetFloat("btnAlpha", buttonOpacity);
@@ -127,6 +133,7 @@ namespace RobotArena
             Load();
             AudioListener.volume = volume;
             Performance.ApplyQuality(quality);
+            FramePacing.Apply();
         }
     }
 }

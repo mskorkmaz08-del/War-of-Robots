@@ -24,7 +24,8 @@ namespace RobotArena
 #else
             Application.targetFrameRate = 60;
 #endif
-            QualitySettings.vSyncCount = 0;
+            // vSync / steady-30 mode (GRAPHICS > FRAME RATE).
+            FramePacing.Apply();
 
             if (applied) return;
             applied = true;

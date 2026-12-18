@@ -87,6 +87,7 @@ namespace RobotArena
         public static System.Collections.IEnumerator BuildNewSteps(MapId map, MapLayout layout)
         {
             if (A == null) yield break;
+            hazeMap = map;
             RemoveOldEdge();
             BattleGround.Reset();
             var root = new GameObject("Arena").transform;
@@ -195,21 +196,33 @@ namespace RobotArena
             RenderSettings.ambientGroundColor = ground;
         }
 
+        static MapId hazeMap;
+
+        /// <summary>
+        /// The map's haze: Unity's linear fog (still used by Standard and legacy materials, and by
+        /// everything with ?atm=0), and the height fog with sun glow of our own shaders (Atmos).
+        /// </summary>
         static void Haze(Color c, float start, float end)
         {
             RenderSettings.fog = true;
             RenderSettings.fogColor = c;
             RenderSettings.fogStartDistance = start;
             RenderSettings.fogEndDistance = end;
+            Atmos.Apply(hazeMap, c, start, end);
         }
 
         static Material skyCopy;
 
-        /// <summary>The sky photo, tinted towards the map's weather.</summary>
+        /// <summary>
+        /// The sky photo, tinted towards the map's weather. With the height fog on, drawn by
+        /// RobotArena/Sky (same photo and sums, fading into the haze at the horizon).
+        /// </summary>
         static void Sky(Material sky, Color tint, float exposure)
         {
             if (sky == null) return;
-            if (skyCopy == null || skyCopy.shader != sky.shader) skyCopy = new Material(sky) { name = "MapSky" };
+            var shader = Atmos.SkyShader();
+            if (shader == null) shader = sky.shader.name == "RobotArena/Sky" ? Shader.Find("Skybox/Panoramic") ?? sky.shader : sky.shader;
+            if (skyCopy == null || skyCopy.shader != shader) skyCopy = new Material(sky) { name = "MapSky", shader = shader };
             if (skyCopy.HasProperty("_Tint")) skyCopy.SetColor("_Tint", tint);
             if (skyCopy.HasProperty("_Exposure")) skyCopy.SetFloat("_Exposure", exposure);
             RenderSettings.skybox = skyCopy;

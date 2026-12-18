@@ -18,7 +18,8 @@ Shader "RobotArena/Props"
         LOD 200
 
         CGPROGRAM
-        #pragma surface surf Standard fullforwardshadows vertex:vert
+        #pragma surface surf Standard vertex:vert finalcolor:AtmFinal nofog
+        #include "Atmos.cginc"
         #pragma target 3.0
 
         sampler2D _MainTex, _MaskTex;
@@ -38,6 +39,8 @@ Shader "RobotArena/Props"
             o.wNrm = UnityObjectToWorldNormal(v.normal);
             o.color = v.color;
         }
+
+        ATM_FINAL(SurfaceOutputStandard, wPos)
 
         void surf(Input IN, inout SurfaceOutputStandard o)
         {

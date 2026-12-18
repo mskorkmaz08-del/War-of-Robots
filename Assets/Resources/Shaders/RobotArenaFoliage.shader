@@ -22,9 +22,10 @@ Shader "RobotArena/Foliage"
         Cull Off
 
         CGPROGRAM
-        #pragma surface surf Lambert vertex:vert alphatest:_Cutoff addshadow
+        #pragma surface surf Lambert vertex:vert alphatest:_Cutoff addshadow finalcolor:AtmFinal nofog
         #pragma multi_compile_instancing
         #pragma target 3.0
+        #include "Atmos.cginc"
 
         sampler2D _MainTex;
         half _Wind, _Translucency;
@@ -36,7 +37,10 @@ Shader "RobotArena/Foliage"
             float2 uv_MainTex;
             float4 color : COLOR;
             float snow;
+            float3 worldPos;
         };
+
+        ATM_FINAL(SurfaceOutput, worldPos)
 
         void vert(inout appdata_full v, out Input o)
         {

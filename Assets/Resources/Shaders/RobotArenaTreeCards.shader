@@ -19,8 +19,9 @@ Shader "RobotArena/TreeCards"
         Cull Off
 
         CGPROGRAM
-        #pragma surface surf Lambert vertex:vert addshadow
+        #pragma surface surf Lambert vertex:vert addshadow finalcolor:AtmFinal nofog
         #pragma target 3.0
+        #include "Atmos.cginc"
 
         sampler2D _MainTex;
         half _Cutoff, _Near, _Band;
@@ -33,6 +34,8 @@ Shader "RobotArena/TreeCards"
             float3 worldPos;
             float4 screenPos;
         };
+
+        ATM_FINAL(SurfaceOutput, worldPos)
 
         void vert(inout appdata_full v, out Input o)
         {

@@ -378,13 +378,18 @@ namespace RobotArena
             c.normalColor = Color.white;
             c.highlightedColor = new Color(1.12f, 1.12f, 1.12f);
             c.pressedColor = new Color(0.78f, 0.78f, 0.78f);
+            c.selectedColor = new Color(1.25f, 1.25f, 1.25f); // gamepad focus
             c.fadeDuration = 0.06f;
             btn.colors = c;
             btn.onClick.AddListener(() => GameAudio.Play2D(Sfx.UiClick));
             if (onClick != null) btn.onClick.AddListener(onClick);
             rt.gameObject.AddComponent<PressBounce>();
+            if (style == ButtonStyle.Primary) Primaries.Add(btn);
             return btn;
         }
+
+        /// <summary>Every primary (orange) button: a gamepad starts on the one that is showing.</summary>
+        public static readonly System.Collections.Generic.List<Button> Primaries = new System.Collections.Generic.List<Button>();
 
         /// <summary>Smallest touch target in layout units (44 pt at about 0.34 pt per unit).</summary>
         public const float TouchMin = 130f;

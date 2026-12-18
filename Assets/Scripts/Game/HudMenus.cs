@@ -43,6 +43,7 @@ namespace RobotArena
             var c = btn.colors;
             c.highlightedColor = new Color(1.12f, 1.12f, 1.12f);
             c.pressedColor = new Color(0.8f, 0.8f, 0.8f);
+            c.selectedColor = new Color(1.3f, 1.3f, 1.3f); // gamepad focus
             c.fadeDuration = 0.06f;
             btn.colors = c;
             btn.onClick.AddListener(() => GameAudio.Play2D(Sfx.UiClick));

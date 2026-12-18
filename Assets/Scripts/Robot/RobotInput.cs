@@ -97,20 +97,20 @@ namespace RobotArena
                     LockCursor();
                 }
             }
-            var pad = Gamepad.current;
-            if (pad != null)
-            {
-                move += pad.leftStick.ReadValue();
-                Vector2 rs = pad.rightStick.ReadValue();
-                look += new Vector2(rs.x, -rs.y) * stickLookSpeed * Time.unscaledDeltaTime;
-                fire |= pad.rightTrigger.isPressed || pad.buttonSouth.isPressed;
-                special |= pad.leftTrigger.isPressed || pad.buttonWest.isPressed;
-                boost |= pad.leftShoulder.isPressed || pad.rightShoulder.isPressed || pad.buttonEast.isPressed;
-                zoomToggle |= pad.rightStickButton.wasPressedThisFrame || pad.buttonNorth.wasPressedThisFrame;
-            }
 #else
-            move.y += Input.GetAxisRaw("Vertical");
-            move.x += Input.GetAxisRaw("Horizontal");
+            if (PadInput.Present)
+            {
+                // The pad's left stick comes from PadInput below; the classic axes would add it twice.
+                if (Input.GetKey(KeyCode.W) || Input.GetKey(KeyCode.UpArrow)) move.y += 1f;
+                if (Input.GetKey(KeyCode.S) || Input.GetKey(KeyCode.DownArrow)) move.y -= 1f;
+                if (Input.GetKey(KeyCode.D) || Input.GetKey(KeyCode.RightArrow)) move.x += 1f;
+                if (Input.GetKey(KeyCode.A) || Input.GetKey(KeyCode.LeftArrow)) move.x -= 1f;
+            }
+            else
+            {
+                move.y += Input.GetAxisRaw("Vertical");
+                move.x += Input.GetAxisRaw("Horizontal");
+            }
             fire |= Input.GetKey(KeyCode.Space) || Input.GetKey(KeyCode.J);
             special |= Input.GetKey(KeyCode.E) || Input.GetKey(KeyCode.K);
             boost |= Input.GetKey(KeyCode.LeftShift) || Input.GetKey(KeyCode.L);
@@ -135,6 +135,18 @@ namespace RobotArena
                 }
             }
 #endif
+
+            // Gamepad (both input backends; see PadInput).
+            if (PadInput.Present)
+            {
+                move += PadInput.Move;
+                Vector2 rs = PadInput.Look;
+                look += new Vector2(rs.x, -rs.y) * stickLookSpeed * Time.unscaledDeltaTime;
+                fire |= PadInput.Fire;
+                special |= PadInput.Special;
+                boost |= PadInput.Boost;
+                zoomToggle |= PadInput.ZoomPressed;
+            }
 
             if (touch != null && touch.isActiveAndEnabled)
             {

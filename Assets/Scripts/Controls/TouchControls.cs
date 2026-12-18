@@ -53,6 +53,9 @@ namespace RobotArena
         /// <summary>Stick length at which a walker breaks into a run (drawn as the dashed ring).</summary>
         public const float RunAt = 0.7f;
 
+        /// <summary>Total aim drag this fight, in 1080-high pixels (for the first-battle hints).</summary>
+        public float LookTravel { get; private set; }
+
         public bool Held(Act a) { var b = buttons[(int)a]; return b != null && b.pointer != None; }
 
         public bool AnyActive
@@ -176,7 +179,9 @@ namespace RobotArena
             if (e.pointerId == stickPointer) { UpdateStick(Local(e)); return; }
             if (!lookPointers.Contains(e.pointerId)) return;
             // Same feel on every phone: measure the drag against a 1080-high screen.
-            look += e.delta * (1080f / Mathf.Max(1f, Screen.height));
+            Vector2 d = e.delta * (1080f / Mathf.Max(1f, Screen.height));
+            look += d;
+            LookTravel += d.magnitude;
         }
 
         public void OnPointerUp(PointerEventData e)
@@ -229,6 +234,12 @@ namespace RobotArena
                 b.scale = Mathf.MoveTowards(b.scale, target, dt * 1.6f);
                 b.rt.localScale = new Vector3(b.scale, b.scale, 1f);
             }
+        }
+
+        // Safari can drop a touchend during a system gesture: let go of everything when the page loses focus.
+        void OnApplicationFocus(bool focus)
+        {
+            if (!focus) OnDisable();
         }
 
         void OnDisable()

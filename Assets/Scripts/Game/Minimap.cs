@@ -67,8 +67,19 @@ namespace RobotArena
                 UiKit.Image(wall, null, new Color(0.949f, 0.937f, 0.902f, 0.35f));
             }
 
+            // Where the camera looks: the map turns with the view, so a fixed wedge pointing up.
+            var cone = UiKit.Rect("View", rt, new Vector2(0.5f, 0.5f), Vector2.zero, Vector2.one * size * 0.62f);
+            cone.localRotation = Quaternion.Euler(0f, 0f, 30f);
+            var coneImg = UiKit.Image(cone, UiKit.Circle, new Color(0.949f, 0.937f, 0.902f, 0.09f));
+            coneImg.type = Image.Type.Filled;
+            coneImg.fillMethod = Image.FillMethod.Radial360;
+            coneImg.fillOrigin = (int)Image.Origin360.Top;
+            coneImg.fillClockwise = true;
+            coneImg.fillAmount = 60f / 360f;
+
+            // You: bone white, so you never get lost among the blue allies.
             playerArrow = UiKit.Rect("Player", rt, new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(34f, 40f));
-            UiKit.Image(playerArrow, UiKit.Triangle, UiKit.Cyan);
+            UiKit.Image(playerArrow, UiKit.Triangle, UiKit.TextBright);
         }
 
         void LateUpdate()

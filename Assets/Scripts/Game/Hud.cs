@@ -34,6 +34,7 @@ namespace RobotArena
         public void Build(MatchManager m)
         {
             match = m;
+            UiKit.Primaries.RemoveAll(b => b == null);
             var go = new GameObject("HUD", typeof(Canvas), typeof(CanvasScaler), typeof(GraphicRaycaster));
             canvas = go.GetComponent<Canvas>();
             canvas.renderMode = RenderMode.ScreenSpaceOverlay;
@@ -96,10 +97,16 @@ namespace RobotArena
                 damageFlash.color = fc;
             }
 
+            bool esc = false;
 #if ENABLE_LEGACY_INPUT_MANAGER
-            if (fightPanel.activeSelf && Input.GetKeyDown(KeyCode.Escape)) Pause(true);
-            else if (pausePanel.activeSelf && Input.GetKeyDown(KeyCode.Escape)) Pause(false);
+            esc = Input.GetKeyDown(KeyCode.Escape);
 #endif
+            if (fightPanel.activeSelf && (esc || PadInput.PausePressed)) Pause(true);
+            else if (pausePanel.activeSelf && (esc || PadInput.PausePressed)) Pause(false);
+            else if (PadInput.BackPressed) PadBack();
+            if (PadInput.AnyUsed) PadSelect();
+
+            CheckAutoPause(portrait);
         }
 
         void LateUpdate()
@@ -107,6 +114,78 @@ namespace RobotArena
             // After the camera has moved this frame (FollowCamera runs its LateUpdate first), so
             // the gun reticle, lock marker and name tags sit on this frame's view, not last one's.
             if (fightPanel != null && fightPanel.activeSelf) UpdateFight();
+        }
+
+        // =====================================================================
+        // Auto-pause: the game stops when the player leaves it
+        // =====================================================================
+
+        /// <summary>"?autopause=0" in the address keeps the fight running when the page loses focus.</summary>
+        static readonly bool AutoPauseOn = PerfStats.Param("autopause") != "0";
+        float lastRealtime = -1f;
+        bool wasLocked, fightWasActive;
+
+        /// <summary>
+        /// A notification, Control Centre, a call, another app or tab, turning the phone
+        /// upright, or Esc releasing the mouse: an offline fight pauses instead of going
+        /// on without the player (online fights cannot stop and keep running).
+        /// </summary>
+        void AutoPause()
+        {
+            if (!AutoPauseOn || match == null || NetSession.Online) return;
+            if (match.Current != MatchManager.State.Fighting || !fightPanel.activeSelf) return;
+            Pause(true);
+        }
+
+        void OnApplicationFocus(bool focus)
+        {
+            if (!focus) { GameSettings.Commit(); AutoPause(); }
+        }
+
+        void OnApplicationPause(bool paused)
+        {
+            if (paused) { GameSettings.Commit(); AutoPause(); }
+        }
+
+        void CheckAutoPause(bool portrait)
+        {
+            // A hidden tab stops sending frames without always telling the game: a long gap means it was away.
+            // (3 s, so a shader-compile hitch never pauses; only counted while the fight was already showing.)
+            float now = Time.realtimeSinceStartup;
+            bool fight = fightPanel.activeSelf;
+            bool gap = fight && fightWasActive && lastRealtime >= 0f && now - lastRealtime > 3f;
+            lastRealtime = now;
+            fightWasActive = fight;
+            // Esc releases the mouse in the browser before the game sees the key: treat that as pause.
+            // (Not when the robot died: the controls let the mouse go themselves then.)
+            bool locked = Cursor.lockState == CursorLockMode.Locked;
+            var me = match != null ? match.Player : null;
+            bool lostLock = wasLocked && !locked && !ShowTouch && me != null && !me.IsDead;
+            wasLocked = locked;
+            if (fight && (gap || portrait || lostLock)) AutoPause();
+        }
+
+        // =====================================================================
+        // Gamepad in menus
+        // =====================================================================
+
+        /// <summary>The pad's B: back out of the screen that is showing.</summary>
+        void PadBack()
+        {
+            if (settingsPanel.activeSelf) CloseSettings();
+            else if (installPanel.activeSelf) { installPanel.SetActive(false); menuPanel.SetActive(true); }
+            else if (battlePanel.activeSelf || workshopPanel.activeSelf || missionPanel.activeSelf || onlinePanel.activeSelf) ShowMenu();
+        }
+
+        /// <summary>Gives the pad something selected (the screen's orange button) so A and the d-pad work.</summary>
+        void PadSelect()
+        {
+            var es = EventSystem.current;
+            if (es == null) return;
+            var cur = es.currentSelectedGameObject;
+            if (cur != null && cur.activeInHierarchy) return;
+            foreach (var b in UiKit.Primaries)
+                if (b != null && b.isActiveAndEnabled && b.interactable) { es.SetSelectedGameObject(b.gameObject); return; }
         }
 
         void UpdateFps()
@@ -258,9 +337,13 @@ namespace RobotArena
         {
             rotatePanel = Screen("Rotate", false);
             rotatePanel.transform.SetAsLastSibling();
-            UiKit.Image(rotatePanel.transform, null, new Color(0.02f, 0.03f, 0.07f, 1f), true);
-            rotateTitle = UiKit.Title(Place(rotatePanel.transform, 0.5f, 0.55f, 1800f, 200f), "TURN YOUR PHONE", 110, UiKit.Orange);
-            rotateSub = UiKit.Label(Place(rotatePanel.transform, 0.5f, 0.42f, 1800f, 80f), "War of Robots is played sideways", 50, Color.white);
+            // Same look as every other screen: gunmetal, bone text, the logo, one orange stripe.
+            UiKit.Image(rotatePanel.transform, null, new Color(0.047f, 0.055f, 0.067f, 1f), true);
+            var badge = Resources.Load<Sprite>("UI/LogoBadge");
+            if (badge != null) UiKit.Image(UiKit.Rect("Badge", rotatePanel.transform, new Vector2(0.5f, 0.5f), new Vector2(0f, 270f), new Vector2(220f, 220f)), badge, Color.white).preserveAspect = true;
+            rotateTitle = UiKit.Title(UiKit.Rect("Title", rotatePanel.transform, new Vector2(0.5f, 0.5f), new Vector2(0f, 40f), new Vector2(1800f, 160f)), "TURN YOUR PHONE", 110, UiKit.TextBright);
+            UiKit.Image(UiKit.Rect("Stripe", rotatePanel.transform, new Vector2(0.5f, 0.5f), new Vector2(0f, -60f), new Vector2(160f, 5f)), null, UiKit.Accent);
+            rotateSub = UiKit.Label(UiKit.Rect("Sub", rotatePanel.transform, new Vector2(0.5f, 0.5f), new Vector2(0f, -130f), new Vector2(1800f, 80f)), "War of Robots is played sideways", 50, UiKit.TextDim);
             rotatePanel.SetActive(false);
         }
     }

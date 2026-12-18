@@ -32,7 +32,7 @@ namespace RobotArena
                 PowerFx.Shockwave(g.point, 18f * Size / 1.9f, new Color(0.6f, 0.8f, 1f), 0.5f);
                 Fx.Dust(g.point, 3.5f * Fx.FootDust);
             }
-            GameAudio.Play(Sfx.Whoosh, transform.position, 1f, 0.7f);
+            GameAudio.Play(Sfx.SkyliftLift, transform.position, 1f, 0.7f);
         }
 
         protected override void Tick(float dt)

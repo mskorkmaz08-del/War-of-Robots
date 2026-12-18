@@ -265,7 +265,7 @@ namespace RobotArena
             rb.AddTorque(Random.insideUnitSphere * 6f, ForceMode.VelocityChange);
             Fx.Sparks(part.position, away, ownBlast ? 30 : 14, 25f, 90f);
             if (ownBlast) Fx.Explosion(part.position, 0.6f * size);
-            GameAudio.Play(Sfx.MetalHit, part.position, 1f, 0.7f);
+            GameAudio.Play(Sfx.PartTornOff, part.position, 1f, 0.7f);
             Destroy(part.gameObject, 12f);
         }
 
@@ -439,7 +439,7 @@ namespace RobotArena
 
             // Heavy things grinding together: sparks and a clang.
             Fx.Sparks(contact.point, contact.normal, Mathf.RoundToInt(Mathf.Clamp(speed * 2f, 8f, 60f)), speed, 100f);
-            GameAudio.Play(Sfx.MetalHit, contact.point, Mathf.Clamp01(speed / 25f), Random.Range(0.6f, 0.9f));
+            GameAudio.Play(Sfx.CollisionClang, contact.point, Mathf.Clamp01(speed / 25f), Random.Range(0.6f, 0.9f));
             FollowCamera.Shake(Mathf.Clamp01(speed / 40f) * 0.5f, contact.point, 80f);
 
             if (speed < impactThreshold) return;
@@ -490,8 +490,7 @@ namespace RobotArena
             }
             Fx.Explosion(pos, fxSize, onMachine);
             WorldDetail.Blast(pos, radius, damage);
-            GameAudio.Play(fxSize > 1.5f ? Sfx.BigExplosion : Sfx.Explosion, pos, 1f, Random.Range(0.85f, 1.1f));
-            if (fxSize >= 1f) GameAudio.Play(Sfx.Debris, pos, 0.7f, Random.Range(0.9f, 1.1f));
+            GameAudio.Play(fxSize > 1.5f ? Sfx.ExplosionLarge : fxSize >= 1f ? Sfx.ExplosionMedium : Sfx.ExplosionSmall, pos, 1f, Random.Range(0.85f, 1.1f));
             FollowCamera.Shake(0.35f * fxSize, pos, 120f);
 
             var hitRobots = HitRobots;

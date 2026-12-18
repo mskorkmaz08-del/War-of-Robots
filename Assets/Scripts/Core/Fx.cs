@@ -240,7 +240,7 @@ namespace RobotArena
                 yield return new WaitForSeconds(Random.Range(0.15f, 0.35f));
                 Vector3 p = pos + Vector3.Scale(Random.insideUnitSphere, new Vector3(1f, 0.6f, 1f)) * 1.3f * size;
                 SmallBlast(p, size * 0.5f);
-                GameAudio.Play(Sfx.Explosion, p, 0.7f, Random.Range(1f, 1.2f));
+                GameAudio.Play(Sfx.ExplosionAftershock, p, 0.7f, Random.Range(1f, 1.2f));
             }
         }
 

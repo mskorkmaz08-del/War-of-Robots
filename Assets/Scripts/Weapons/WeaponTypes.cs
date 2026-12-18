@@ -23,7 +23,7 @@ namespace RobotArena
             shell.splash = Gun.splash;
 
             Fx.MuzzleFlash(muzzle.position, dir, 1.6f);
-            GameAudio.Play(Sfx.Cannon, muzzle.position, 1f, Random.Range(0.9f, 1.05f));
+            GameAudio.Play(Sfx.CannonFire, muzzle.position, 1f, Random.Range(0.9f, 1.05f));
             FollowCamera.Shake(IsPlayer ? 0.28f : 0.1f, muzzle.position, 80f);
             Recoil(dir, muzzle.position, recoil);
             ShotWeight(muzzle, 1.2f, 0.2f, 0.35f, 55f);
@@ -106,12 +106,12 @@ namespace RobotArena
                     hit.rigidbody.AddForceAtPosition(dir * Mathf.Min(2f, 400f / hit.rigidbody.mass) * (d != null ? 0.5f : 1f), hit.point, ForceMode.VelocityChange);
                 Fx.Sparks(hit.point, hit.normal, 10, 18f, 70f);
                 Fx.EnergyBurst(hit.point, color, 0.5f);
-                if (Random.value < 0.5f) GameAudio.Play(Sfx.Sizzle, hit.point, 0.5f, Random.Range(0.9f, 1.2f));
+                if (Random.value < 0.5f) GameAudio.Play(Sfx.LaserHit, hit.point, 0.5f, Random.Range(0.9f, 1.2f));
             }
 
             Beam.Spawn(from, to, 0.5f, color, 0.08f);
             Fx.EnergyBurst(from, color, 0.35f);
-            GameAudio.Play(Sfx.Laser, from, 0.55f, Random.Range(0.9f, 1.1f));
+            GameAudio.Play(Sfx.LaserShot, from, 0.55f, Random.Range(0.9f, 1.1f));
         }
     }
 

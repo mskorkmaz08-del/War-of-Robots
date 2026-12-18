@@ -266,7 +266,7 @@ namespace RobotArena
                     n = Palette(ch, it, 0.6f, 99f, Painted);
                     if (n > 0) Rubble.Burst(Rubble.Shape.Slab, p + Vector3.up * 1.1f, new Vector3(1f, 0.3f, 1.8f), blast ? 6 : 3, pal, n, 0.4f, 0.9f, blast ? 12f : 5f, a.away * 2f);
                     Fx.Sparks(p + Vector3.up, Vector3.up, 14, 9f, 80f);
-                    GameAudio.Play(Sfx.MetalHit, p, it.kind == PropWorld.Kind.Truck ? 0.8f : 0.6f, Random.Range(0.5f, 0.65f));
+                    GameAudio.Play(it.kind == PropWorld.Kind.Truck ? Sfx.CrushTruck : Sfx.CrushVehicle, p);
                     break;
                 }
                 case PropWorld.Kind.Tree:
@@ -274,13 +274,13 @@ namespace RobotArena
                     // The trunk cracks at the base: splinters of its own bark.
                     int n = Palette(ch, it, 0f, it.height * 0.3f, Any);
                     if (n > 0) Rubble.Burst(Rubble.Shape.Splinter, p + Vector3.up * 0.8f, new Vector3(0.4f, 0.4f, 0.4f), 5, pal, n, 0.5f, 1.4f, 5f, a.away * 3f);
-                    GameAudio.Play(Sfx.Debris, p, 0.35f, Random.Range(1.3f, 1.5f));
+                    GameAudio.Play(Sfx.TreeCrack, p, 0.35f, Random.Range(1.3f, 1.5f));
                     break;
                 }
                 case PropWorld.Kind.Pole:
                 {
                     Fx.Sparks(p + Vector3.up * 0.5f, a.away, 10, 8f, 70f);
-                    GameAudio.Play(Sfx.MetalHit, p, 0.45f, Random.Range(0.8f, 1f));
+                    GameAudio.Play(Sfx.PoleSnap, p, 0.45f, Random.Range(0.8f, 1f));
                     break;
                 }
                 case PropWorld.Kind.House:
@@ -291,7 +291,7 @@ namespace RobotArena
                     n = Palette(ch, it, 0.5f, it.height, Walls);
                     if (n > 0) Rubble.Burst(Rubble.Shape.Chunk, p + Vector3.up * it.height * 0.5f, new Vector3(4f, it.height * 0.3f, 4f), 8, pal, n, 0.4f, 1.1f, blast ? 14f : 6f, a.away * 3f);
                     Fx.Dust(p + Vector3.up * 1.5f, 3f);
-                    GameAudio.Play(Sfx.Debris, p, 0.9f, Random.Range(0.7f, 0.85f));
+                    GameAudio.Play(Sfx.HouseCrumble, p, 0.9f, Random.Range(0.7f, 0.85f));
                     FollowCamera.Shake(0.06f, p, 60f);
                     break;
                 }
@@ -300,8 +300,7 @@ namespace RobotArena
                     // The structure gives: a deep crack, glass rains, then it goes down.
                     int n = Palette(ch, it, 2f, it.height, Glassy);
                     if (n > 0) Rubble.Burst(Rubble.Shape.Glass, p + Vector3.up * it.height * 0.55f, new Vector3(it.radius, it.height * 0.4f, it.radius), 26, pal, n, 0.2f, 0.6f, 6f, a.away * 2f, 0.3f);
-                    GameAudio.Play(Sfx.BigExplosion, p + Vector3.up * it.height * 0.3f, 0.7f, 0.55f);
-                    GameAudio.Play(Sfx.Debris, p, 1f, 0.6f);
+                    GameAudio.Play(Sfx.BuildingCrack, p + Vector3.up * it.height * 0.3f);
                     FollowCamera.Shake(0.25f, p, 160f);
                     break;
                 }
@@ -429,13 +428,13 @@ namespace RobotArena
                     int n = Palette(ch, it, it.height * 0.35f, 99f, Any);
                     if (n > 0) Rubble.Burst(Rubble.Shape.Leaf, tip + Vector3.up * 1.5f, new Vector3(2.5f, 1.2f, 2.5f), 16, pal, n, 0.25f, 0.5f, 5f, Vector3.up * 2f, 0.8f);
                     Fx.Dust(tip, 1.8f);
-                    GameAudio.Play(Sfx.Debris, tip, 0.5f, Random.Range(0.9f, 1.1f));
+                    GameAudio.Play(Sfx.PropToppleTree, tip, 0.5f, Random.Range(0.9f, 1.1f));
                 }
                 else
                 {
                     Fx.Sparks(tip, Vector3.up, 12, 7f, 120f);
                     Fx.Dust(tip, 0.9f);
-                    GameAudio.Play(Sfx.MetalHit, tip, 0.5f, Random.Range(0.6f, 0.75f));
+                    GameAudio.Play(Sfx.PropToppleMetal, tip, 0.5f, Random.Range(0.6f, 0.75f));
                 }
                 FollowCamera.Shake(0.03f, tip, 50f);
             }
@@ -497,7 +496,7 @@ namespace RobotArena
             {
                 a.stage = 1;
                 Fx.Dust(pivot + a.away * 5f + Vector3.up, 4.5f);
-                GameAudio.Play(Sfx.Debris, pivot, 0.9f, Random.Range(0.6f, 0.7f));
+                GameAudio.Play(Sfx.BuildingCollapse, pivot, 0.9f, Random.Range(0.6f, 0.7f));
                 int n = Palette(ch, it, 0f, h, Walls);
                 if (n > 0) Rubble.Burst(Rubble.Shape.Chunk, pivot + a.away * 5f + Vector3.up, new Vector3(4f, 0.5f, 4f), 10, pal, n, 0.4f, 1.2f, 6f, a.away * 2f, 0.9f);
                 FollowCamera.Shake(0.07f, pivot, 60f);
@@ -572,7 +571,7 @@ namespace RobotArena
                     Rubble.Burst(Rubble.Shape.Slab, top, new Vector3(r, 2f, r), 5, pal, n, 1f, 2.4f, 6f, a.away * 2f, 0.5f);
                     Rubble.GroundOnly = false;
                 }
-                if (a.stage == 2) GameAudio.Play(Sfx.Debris, pivot, 1f, 0.5f);
+                if (a.stage == 2) GameAudio.Play(Sfx.BuildingImplode, pivot, 1f, 0.5f);
                 FollowCamera.Shake(0.12f, pivot, 180f);
             }
         }

@@ -12,6 +12,7 @@ namespace RobotArena
         static bool loaded;
         static float volume = 0.9f;
         static float musicVolume = 0.6f;
+        static float effectsVolume = 1f;
         static float lookSensitivity = 1f;
         static bool cameraShake = true;
         static Quality quality = Quality.Medium;
@@ -29,6 +30,8 @@ namespace RobotArena
 
         public static float Volume { get { Load(); return volume; } set { volume = Mathf.Clamp01(value); Save(); } }
         public static float MusicVolume { get { Load(); return musicVolume; } set { musicVolume = Mathf.Clamp01(value); Save(); } }
+        /// <summary>Sound effects level (under the master Volume), separate from music.</summary>
+        public static float EffectsVolume { get { Load(); return effectsVolume; } set { effectsVolume = Mathf.Clamp01(value); Save(); } }
         public static float LookSensitivity { get { Load(); return lookSensitivity; } set { lookSensitivity = Mathf.Clamp(value, 0.2f, 3f); Save(); } }
         public static bool CameraShake { get { Load(); return cameraShake; } set { cameraShake = value; Save(); } }
         public static Quality GraphicsQuality { get { Load(); return quality; } set { quality = value; Save(); } }
@@ -75,6 +78,7 @@ namespace RobotArena
                 volume = PlayerPrefs.GetFloat("volume", 0.9f);
                 lookSensitivity = PlayerPrefs.GetFloat("look", 1f);
                 musicVolume = PlayerPrefs.GetFloat("music", 0.6f);
+                effectsVolume = PlayerPrefs.GetFloat("sfx", 1f);
                 cameraShake = PlayerPrefs.GetInt("shake", 1) == 1;
                 showFps = PlayerPrefs.GetInt("fps", 0) == 1;
                 cameraZoom = Mathf.Clamp(PlayerPrefs.GetFloat("camZoom", 1f), 0.6f, 1.7f);
@@ -102,6 +106,7 @@ namespace RobotArena
                 PlayerPrefs.SetFloat("volume", volume);
                 PlayerPrefs.SetFloat("look", lookSensitivity);
                 PlayerPrefs.SetFloat("music", musicVolume);
+                PlayerPrefs.SetFloat("sfx", effectsVolume);
                 PlayerPrefs.SetInt("shake", cameraShake ? 1 : 0);
                 PlayerPrefs.SetInt("fps", showFps ? 1 : 0);
                 PlayerPrefs.SetFloat("camZoom", cameraZoom);

@@ -71,7 +71,7 @@ namespace RobotArena
             if (open01 != was)
             {
                 PoseWings(open01);
-                if (was == 0f || open01 == 1f) GameAudio.Play(Sfx.MetalHit, shield != null ? shield.position : transform.position, 0.6f, 1.3f);
+                if (was == 0f || open01 == 1f) GameAudio.Play(was == 0f ? Sfx.ShieldOpen : Sfx.ShieldLocked, shield != null ? shield.position : transform.position);
             }
             if (broken)
             {
@@ -157,7 +157,7 @@ namespace RobotArena
                 Fx.SmallBlast(shield.position, 1.4f * Size / 2.5f);
                 Fx.Sparks(shield.position, shield.forward, 40, 22f, 90f);
             }
-            GameAudio.Play(Sfx.MetalHit, transform.position, 1f, 0.7f);
+            GameAudio.Play(Sfx.ShieldBreak, transform.position, 1f, 0.7f);
         }
 
         void Restore(float fraction)
@@ -175,7 +175,7 @@ namespace RobotArena
             Vector3 ext = HullExtents, c = HullCenter;
             Vector3 baseLocal = aim.InverseTransformPoint(transform.TransformPoint(new Vector3(0f, c.y - ext.y, 0f)));
             wall = PowerFx.Wall(aim, baseLocal, 130f, Mathf.Max(ext.x, ext.z) * 1.2f, ext.y * 2.4f, WallColor);
-            GameAudio.Play(Sfx.RailCharge, transform.position, 0.9f, 0.55f);
+            GameAudio.Play(Sfx.ShieldBraceCharge, transform.position, 0.9f, 0.55f);
         }
 
         protected override void End()

@@ -218,8 +218,9 @@ namespace RobotArena
         static bool SmallProp(Collider c)
         {
             if (c == null || c.GetComponentInParent<Damageable>() != null) return false;
+            // By footprint, whatever the height: tall trees and lamp posts are thin.
             Vector3 e = c.bounds.extents;
-            return Mathf.Max(e.x, Mathf.Max(e.y, e.z)) < 6f;
+            return Mathf.Max(e.x, e.z) < 4f;
         }
 
         /// <summary>

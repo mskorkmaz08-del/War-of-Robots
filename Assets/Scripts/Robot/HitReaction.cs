@@ -19,6 +19,7 @@ namespace RobotArena
         float cooldown;
         bool isPlayer;
         float pilotShake, lastPilotShake = -999f;
+        Vector3 pilotShakeAt;
 
         void Start()
         {
@@ -40,6 +41,14 @@ namespace RobotArena
         void Update()
         {
             cooldown -= Time.deltaTime;
+            if (pilotShake > 0f && Time.time - lastPilotShake >= 0.1f) FlushPilotShake();
+        }
+
+        void FlushPilotShake()
+        {
+            lastPilotShake = Time.time;
+            FollowCamera.Shake(Mathf.Clamp(pilotShake / Mathf.Max(1f, dmg.maxHealth) * 5f, 0.03f, 0.35f), pilotShakeAt, 200f);
+            pilotShake = 0f;
         }
 
         void OnDamaged(float amount, Vector3 point)
@@ -53,12 +62,9 @@ namespace RobotArena
             if (isPlayer && FollowCamera.ShotWeight)
             {
                 pilotShake += amount;
-                if (Time.time - lastPilotShake >= 0.1f)
-                {
-                    lastPilotShake = Time.time;
-                    FollowCamera.Shake(Mathf.Clamp(pilotShake / Mathf.Max(1f, dmg.maxHealth) * 5f, 0.03f, 0.35f), point, 200f);
-                    pilotShake = 0f;
-                }
+                pilotShakeAt = point;
+                // A big single hit shakes at once; small ticks wait for the window (see Update).
+                if (Time.time - lastPilotShake >= 0.1f || amount >= dmg.maxHealth * 0.02f) FlushPilotShake();
             }
             if (severity < 0.05f) return;
             // Many small hits in a row (gatling) blend into a shudder instead of stacking up.

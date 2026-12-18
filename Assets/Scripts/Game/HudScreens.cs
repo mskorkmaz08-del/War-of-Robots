@@ -111,6 +111,7 @@ namespace RobotArena
             SettingLabel(tab, label, y);
             var value = Txt(tab, new Vector2(0f, 1f), new Vector2(985f, y), new Vector2(110f, 50f), show(get()), 28, UiKit.TextBright, TextAnchor.MiddleRight);
             var slider = UiSlider.Create(tab, new Vector2(0f, 1f), new Vector2(680f, y), 480f, min, max, get(), v => { set(v); value.text = show(v); });
+            slider.onReleased = GameSettings.Commit;
             settingsRefresh.Add(() => { slider.Value = get(); value.text = show(get()); });
         }
 
@@ -122,7 +123,7 @@ namespace RobotArena
             for (int i = 0; i < options.Length; i++)
             {
                 int idx = i;
-                var b = UiKit.Button(tab, options[i], new Vector2(0f, 1f), new Vector2(440f + width * 0.5f + i * (width + 6f), y), new Vector2(width, 62f), UiKit.ButtonStyle.Secondary, () => { set(idx); RefreshSettings(); }, 24);
+                var b = UiKit.Button(tab, options[i], new Vector2(0f, 1f), new Vector2(440f + width * 0.5f + i * (width + 6f), y), new Vector2(width, 62f), UiKit.ButtonStyle.Secondary, () => { set(idx); GameSettings.Commit(); RefreshSettings(); }, 24);
                 parts[i] = (b.GetComponent<Image>(), b.GetComponentInChildren<Text>());
             }
             settingsRefresh.Add(() =>
@@ -209,6 +210,7 @@ namespace RobotArena
 
         void CloseSettings()
         {
+            GameSettings.Commit();
             settingsPanel.SetActive(false);
             if (settingsReturn != null) settingsReturn.SetActive(true);
         }

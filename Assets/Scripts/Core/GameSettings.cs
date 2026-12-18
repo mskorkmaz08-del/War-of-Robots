@@ -24,25 +24,25 @@ namespace RobotArena
 
         public static event System.Action Changed;
 
-        public static float Volume { get { Load(); return volume; } set { volume = Mathf.Clamp01(value); Save(); } }
-        public static float MusicVolume { get { Load(); return musicVolume; } set { musicVolume = Mathf.Clamp01(value); Save(); } }
-        public static float LookSensitivity { get { Load(); return lookSensitivity; } set { lookSensitivity = Mathf.Clamp(value, 0.2f, 3f); Save(); } }
-        public static bool CameraShake { get { Load(); return cameraShake; } set { cameraShake = value; Save(); } }
-        public static Quality GraphicsQuality { get { Load(); return quality; } set { quality = value; Save(); } }
+        public static float Volume { get { Load(); return volume; } set { volume = Mathf.Clamp01(value); Set(); } }
+        public static float MusicVolume { get { Load(); return musicVolume; } set { musicVolume = Mathf.Clamp01(value); Set(); } }
+        public static float LookSensitivity { get { Load(); return lookSensitivity; } set { lookSensitivity = Mathf.Clamp(value, 0.2f, 3f); Set(); } }
+        public static bool CameraShake { get { Load(); return cameraShake; } set { cameraShake = value; Set(); } }
+        public static Quality GraphicsQuality { get { Load(); return quality; } set { quality = value; Set(); } }
         /// <summary>Camera distance from the robot: below 1 closer, above 1 further back.</summary>
-        public static float CameraZoom { get { Load(); return cameraZoom; } set { cameraZoom = Mathf.Clamp(value, 0.6f, 1.7f); Save(); } }
+        public static float CameraZoom { get { Load(); return cameraZoom; } set { cameraZoom = Mathf.Clamp(value, 0.6f, 1.7f); Set(); } }
         /// <summary>How high the camera sits above the robot: above 1 looks down more steeply.</summary>
-        public static float CameraHeight { get { Load(); return cameraHeight; } set { cameraHeight = Mathf.Clamp(value, 0.3f, 3f); Save(); } }
+        public static float CameraHeight { get { Load(); return cameraHeight; } set { cameraHeight = Mathf.Clamp(value, 0.3f, 3f); Set(); } }
         /// <summary>Aim speed while zoomed in, as a share of the normal aim speed.</summary>
-        public static float ZoomSensitivity { get { Load(); return zoomSensitivity; } set { zoomSensitivity = Mathf.Clamp(value, 0.15f, 1.5f); Save(); } }
-        public static float ButtonSize { get { Load(); return buttonSize; } set { buttonSize = Mathf.Clamp(value, 0.7f, 1.4f); Save(); } }
-        public static float ButtonOpacity { get { Load(); return buttonOpacity; } set { buttonOpacity = Mathf.Clamp(value, 0.25f, 1f); Save(); } }
+        public static float ZoomSensitivity { get { Load(); return zoomSensitivity; } set { zoomSensitivity = Mathf.Clamp(value, 0.15f, 1.5f); Set(); } }
+        public static float ButtonSize { get { Load(); return buttonSize; } set { buttonSize = Mathf.Clamp(value, 0.7f, 1.4f); Set(); } }
+        public static float ButtonOpacity { get { Load(); return buttonOpacity; } set { buttonOpacity = Mathf.Clamp(value, 0.25f, 1f); Set(); } }
         /// <summary>The movement stick stays in its place instead of appearing under the thumb.</summary>
-        public static bool FixedStick { get { Load(); return fixedStick; } set { fixedStick = value; Save(); } }
-        public static bool SecondFire { get { Load(); return secondFire; } set { secondFire = value; Save(); } }
+        public static bool FixedStick { get { Load(); return fixedStick; } set { fixedStick = value; Set(); } }
+        public static bool SecondFire { get { Load(); return secondFire; } set { secondFire = value; Set(); } }
         /// <summary>Stick on the right, buttons on the left.</summary>
-        public static bool LeftHanded { get { Load(); return leftHanded; } set { leftHanded = value; Save(); } }
-        public static bool InvertY { get { Load(); return invertY; } set { invertY = value; Save(); } }
+        public static bool LeftHanded { get { Load(); return leftHanded; } set { leftHanded = value; Set(); } }
+        public static bool InvertY { get { Load(); return invertY; } set { invertY = value; Set(); } }
 
         /// <summary>How far the player moved a control from its standard place (canvas units, right-handed).</summary>
         public static Vector2 LayoutOffset(int item) { Load(); return layout[item]; }
@@ -51,16 +51,18 @@ namespace RobotArena
         {
             Load();
             layout[item] = new Vector2(Mathf.Clamp(offset.x, -500f, 500f), Mathf.Clamp(offset.y, -400f, 400f));
-            if (save) Save(); else Changed?.Invoke();
+            Set();
+            if (save) Commit();
         }
         public static void ResetLayout()
         {
             Load();
             for (int i = 0; i < LayoutItems; i++) layout[i] = Vector2.zero;
-            Save();
+            Set();
+            Commit();
         }
 
-        public static bool ShowFps { get { Load(); return showFps; } set { showFps = value; Save(); } }
+        public static bool ShowFps { get { Load(); return showFps; } set { showFps = value; Set(); } }
 
         static void Load()
         {
@@ -90,8 +92,27 @@ namespace RobotArena
             catch { }
         }
 
-        static void Save()
+        static bool dirty;
+        static int appliedQuality = -1;
+
+        /// <summary>
+        /// A setting changed: it takes effect at once (and Changed fires), but nothing is
+        /// written to disk yet. Sliders call Commit when the finger lets go, buttons right
+        /// away, so dragging a slider no longer writes storage and resets the graphics
+        /// on every frame of the drag.
+        /// </summary>
+        static void Set()
         {
+            dirty = true;
+            Apply();
+            Changed?.Invoke();
+        }
+
+        /// <summary>Writes the settings to the device if anything changed since the last write.</summary>
+        public static void Commit()
+        {
+            if (!dirty) return;
+            dirty = false;
             try
             {
                 PlayerPrefs.SetFloat("volume", volume);
@@ -117,8 +138,6 @@ namespace RobotArena
                 PlayerPrefs.Save();
             }
             catch { }
-            Apply();
-            Changed?.Invoke();
         }
 
         /// <summary>Pushes the settings into the engine.</summary>
@@ -126,6 +145,9 @@ namespace RobotArena
         {
             Load();
             AudioListener.volume = volume;
+            // Quality resets shadows, lights and the page's render size: only when it really changes.
+            if ((int)quality == appliedQuality) return;
+            appliedQuality = (int)quality;
             Performance.ApplyQuality(quality);
         }
     }

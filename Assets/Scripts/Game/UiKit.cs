@@ -429,14 +429,17 @@ namespace RobotArena
     }
 
     /// <summary>Simple horizontal slider: drag or tap along the track.</summary>
-    public class UiSlider : MonoBehaviour, IPointerDownHandler, IDragHandler
+    public class UiSlider : MonoBehaviour, IPointerDownHandler, IDragHandler, IPointerUpHandler
     {
         public RectTransform track;
         public RectTransform fill;
         public RectTransform knob;
         public float min = 0f, max = 1f;
         public System.Action<float> onChanged;
+        /// <summary>The finger let go: the moment to save (onChanged runs on every drag step).</summary>
+        public System.Action onReleased;
         float value;
+        bool held;
 
         public float Value
         {
@@ -451,8 +454,18 @@ namespace RobotArena
             }
         }
 
-        public void OnPointerDown(PointerEventData e) => Set(e);
+        public void OnPointerDown(PointerEventData e) { held = true; Set(e); }
         public void OnDrag(PointerEventData e) => Set(e);
+        public void OnPointerUp(PointerEventData e) => Release();
+
+        void OnDisable() => Release();
+
+        void Release()
+        {
+            if (!held) return;
+            held = false;
+            onReleased?.Invoke();
+        }
 
         void Set(PointerEventData e)
         {

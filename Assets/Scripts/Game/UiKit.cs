@@ -259,8 +259,20 @@ namespace RobotArena
         /// <summary>Spreads capitals out ("RADAR" -> "R A D A R") for small captions.</summary>
         public static string Spaced(string s) => string.Join(" ", s.ToCharArray());
 
+        /// <summary>
+        /// Smallest text size (layout units, before the 1.1 below): about 10 pt on a phone held
+        /// sideways, where one unit is about 0.32-0.36 pt. "?txt=0" in the address turns the floor off.
+        /// </summary>
+        public static int MinText => minText >= 0 ? minText : minText = PerfStats.Param("txt") == "0" ? 0 : 26;
+        /// <summary>Smallest size for sentences in the wider Barlow face (multiplied by 0.92).</summary>
+        public static int MinBody => MinText > 0 ? 28 : 0;
+        /// <summary>Lowest real font size best-fit text may shrink to.</summary>
+        public static int MinFitPx => MinText > 0 ? 24 : 14;
+        static int minText = -1;
+
         public static Text Label(Transform parent, string text, int size, Color color, TextAnchor anchor = TextAnchor.MiddleCenter, bool bold = false)
         {
+            size = Mathf.Max(size, MinText);
             var go = new GameObject("Text", typeof(RectTransform), typeof(Text));
             go.transform.SetParent(parent, false);
             var t = go.GetComponent<Text>();
@@ -295,7 +307,7 @@ namespace RobotArena
         {
             var t = Label(parent, text, size, color, anchor);
             t.font = BodyFont;
-            t.fontSize = Mathf.RoundToInt(size * 0.92f);
+            t.fontSize = Mathf.RoundToInt(Mathf.Max(size, MinBody) * 0.92f);
             t.lineSpacing = 1f;
             return t;
         }

@@ -104,12 +104,12 @@ namespace RobotArena
             BuildLockReadout();
             BuildFeed();
 
-            fpsText = UiKit.Label(UiKit.Rect("Fps", fightPanel.transform, new Vector2(0.5f, 1f), new Vector2(0f, -205f), new Vector2(300f, 36f)), "", 22, UiKit.TextDim);
+            fpsText = UiKit.Label(UiKit.Rect("Fps", fightPanel.transform, new Vector2(0.5f, 1f), new Vector2(0f, -205f), new Vector2(300f, 36f)), "", 26, UiKit.TextDim);
 
             if (!ShowTouch)
             {
                 var hint = UiKit.Rect("Hint", fightPanel.transform, new Vector2(0.5f, 0f), new Vector2(0f, 168f), new Vector2(1800f, 36f));
-                UiKit.Label(hint, "CLICK to aim with mouse   WASD move   LEFT CLICK fire   RIGHT CLICK special   SHIFT power   Z / WHEEL zoom   ESC pause", 22, UiKit.TextDim);
+                UiKit.Label(hint, "CLICK to aim with mouse   WASD move   LEFT CLICK fire   RIGHT CLICK special   SHIFT power   Z / WHEEL zoom   ESC pause", 26, UiKit.TextDim);
             }
 
             BuildTouchControls();
@@ -134,10 +134,11 @@ namespace RobotArena
             shieldFill = UiKit.Bar(hull, new Vector2(0.5f, 0.36f), Vector2.zero, new Vector2(576f, 6f), UiKit.Yellow, out _);
             shieldBar = shieldFill.parent.gameObject;
             shieldBar.SetActive(false);
-            powerLabel = UiKit.Label(Place(hull, 0.18f, 0.17f, 180f, 26f), "POWER", 21, UiKit.TextDim, TextAnchor.MiddleLeft, true);
+            // Power name left (up to "REACTOR OVERDRIVE", 215 wide at this size), bar, state right.
+            powerLabel = UiKit.Label(Place(hull, 0.18f, 0.17f, 180f, 30f), "POWER", 26, UiKit.TextDim, TextAnchor.MiddleLeft, true);
             powerLabel.horizontalOverflow = HorizontalWrapMode.Overflow;
-            fuelFill = UiKit.Bar(hull, new Vector2(0.56f, 0.17f), Vector2.zero, new Vector2(270f, 7f), UiKit.Cyan, out _);
-            powerState = UiKit.Label(Place(hull, 0.89f, 0.17f, 110f, 26f), "", 21, UiKit.Cyan, TextAnchor.MiddleRight, true);
+            fuelFill = UiKit.Bar(hull, new Vector2(0.5f, 0.17f), new Vector2(64f, 0f), new Vector2(250f, 7f), UiKit.Cyan, out _);
+            powerState = UiKit.Label(Place(hull, 0.89f, 0.17f, 110f, 30f), "", 26, UiKit.Cyan, TextAnchor.MiddleRight, true);
             powerState.horizontalOverflow = HorizontalWrapMode.Overflow;
         }
 
@@ -186,11 +187,11 @@ namespace RobotArena
 
             // Range, reload and the armour verdict, to the right of the circle.
             reticleInfo = UiKit.Rect("Info", gunReticle, new Vector2(0.5f, 0.5f), new Vector2(200f, 0f), new Vector2(260f, 84f));
-            reticleRange = UiKit.Label(UiKit.Rect("Range", reticleInfo, new Vector2(0.5f, 0.5f), new Vector2(0f, 28f), new Vector2(260f, 28f)), "", 24, Bone, TextAnchor.MiddleLeft, true);
+            reticleRange = UiKit.Label(UiKit.Rect("Range", reticleInfo, new Vector2(0.5f, 0.5f), new Vector2(0f, 31f), new Vector2(260f, 30f)), "", 26, Bone, TextAnchor.MiddleLeft, true);
             reticleRange.horizontalOverflow = HorizontalWrapMode.Overflow;
-            reticleReload = UiKit.Label(UiKit.Rect("Reload", reticleInfo, new Vector2(0.5f, 0.5f), new Vector2(0f, 0f), new Vector2(260f, 28f)), "", 24, UiKit.AccentSoft, TextAnchor.MiddleLeft, true);
+            reticleReload = UiKit.Label(UiKit.Rect("Reload", reticleInfo, new Vector2(0.5f, 0.5f), new Vector2(0f, 0f), new Vector2(260f, 30f)), "", 26, UiKit.AccentSoft, TextAnchor.MiddleLeft, true);
             reticleReload.horizontalOverflow = HorizontalWrapMode.Overflow;
-            armourText = UiKit.Label(UiKit.Rect("Armour", reticleInfo, new Vector2(0.5f, 0.5f), new Vector2(0f, -28f), new Vector2(260f, 28f)), "", 24, Bone, TextAnchor.MiddleLeft, true);
+            armourText = UiKit.Label(UiKit.Rect("Armour", reticleInfo, new Vector2(0.5f, 0.5f), new Vector2(0f, -31f), new Vector2(260f, 30f)), "", 26, Bone, TextAnchor.MiddleLeft, true);
             armourText.horizontalOverflow = HorizontalWrapMode.Overflow;
 
             // Hit marker: four slanted bars round the circle's centre.
@@ -218,10 +219,10 @@ namespace RobotArena
             UiKit.Image(chev, UiKit.Triangle, UiKit.Red);
             chev.localRotation = Quaternion.Euler(0f, 0f, 180f);
             lockHealth = UiKit.Bar(targetMarker, new Vector2(0.5f, 0.5f), new Vector2(0f, 32f), new Vector2(150f, 10f), UiKit.Red, out lockHealthImg);
-            lockHp = UiKit.Label(UiKit.Rect("Hp", targetMarker, new Vector2(0.5f, 0.5f), new Vector2(150f, 32f), new Vector2(130f, 28f)), "", 22, Bone, TextAnchor.MiddleLeft, true);
+            lockHp = UiKit.Label(UiKit.Rect("Hp", targetMarker, new Vector2(0.5f, 0.5f), new Vector2(150f, 32f), new Vector2(130f, 30f)), "", 26, Bone, TextAnchor.MiddleLeft, true);
             lockHp.horizontalOverflow = HorizontalWrapMode.Overflow;
-            var plate = UiKit.Rect("Name", targetMarker, new Vector2(0.5f, 0.5f), new Vector2(0f, 60f), new Vector2(260f, 30f));
-            lockName = UiKit.Label(plate, "", 23, Bone, TextAnchor.MiddleCenter, true);
+            var plate = UiKit.Rect("Name", targetMarker, new Vector2(0.5f, 0.5f), new Vector2(0f, 62f), new Vector2(260f, 30f));
+            lockName = UiKit.Label(plate, "", 26, Bone, TextAnchor.MiddleCenter, true);
             lockName.horizontalOverflow = HorizontalWrapMode.Overflow;
             targetMarker.gameObject.SetActive(false);
         }
@@ -296,21 +297,25 @@ namespace RobotArena
             fireBtn.fill.color = A(UiKit.Accent, 0.22f);
             specialBtn = MakeButton(TouchControls.Act.Special, "Special", "special", UiKit.Accent, true);
             powerBtn = MakeButton(TouchControls.Act.Power, "Power", "power", UiKit.Cyan, true);
-            powerBtn.caption = UiKit.Label(UiKit.Rect("Caption", powerBtn.rt, new Vector2(0.5f, 0f), new Vector2(0f, 26f), new Vector2(130f, 22f)), "", 17, Bone, TextAnchor.MiddleCenter, true);
-            powerBtn.caption.horizontalOverflow = HorizontalWrapMode.Overflow;
-            powerBtn.icon.rectTransform.anchoredPosition = new Vector2(0f, 10f);
+            // The caption sits in the lower part of the disc (about 117 wide there); best fit keeps
+            // "OVERDRIVE" inside it, everything else shows at full size.
+            powerBtn.caption = UiKit.Label(UiKit.Rect("Caption", powerBtn.rt, new Vector2(0.5f, 0f), new Vector2(0f, 36f), new Vector2(116f, 30f)), "", 26, Bone, TextAnchor.MiddleCenter, true);
+            powerBtn.caption.resizeTextForBestFit = true;
+            powerBtn.caption.resizeTextMinSize = 20;
+            powerBtn.caption.resizeTextMaxSize = powerBtn.caption.fontSize;
+            powerBtn.icon.rectTransform.anchoredPosition = new Vector2(0f, 16f);
             zoomBtn = MakeButton(TouchControls.Act.Zoom, "Zoom", "zoom", Bone, true);
 
             // Weapon name and magazine above the buttons.
-            weaponName = UiKit.Label(UiKit.Rect("Weapon", root, new Vector2(1f, 0f), new Vector2(-250f, 500f), new Vector2(400f, 28f)), "", 23, Bone, TextAnchor.MiddleRight, true);
+            weaponName = UiKit.Label(UiKit.Rect("Weapon", root, new Vector2(1f, 0f), new Vector2(-250f, 508f), new Vector2(400f, 32f)), "", 28, Bone, TextAnchor.MiddleRight, true);
             weaponName.horizontalOverflow = HorizontalWrapMode.Overflow;
-            ammoText = UiKit.Label(UiKit.Rect("Ammo", root, new Vector2(1f, 0f), new Vector2(-250f, 472f), new Vector2(400f, 28f)), "", 23, UiKit.TextDim, TextAnchor.MiddleRight, true);
+            ammoText = UiKit.Label(UiKit.Rect("Ammo", root, new Vector2(1f, 0f), new Vector2(-250f, 472f), new Vector2(400f, 32f)), "", 28, UiKit.TextDim, TextAnchor.MiddleRight, true);
             ammoText.horizontalOverflow = HorizontalWrapMode.Overflow;
 
             if (ShowTouch)
             {
                 // A second FIRE for the left thumb, for players who aim with the right and shoot with the left.
-                fire2Btn = MakeButton(TouchControls.Act.Fire2, "Fire2", "aim", UiKit.Accent, false);
+                fire2Btn = MakeButton(TouchControls.Act.Fire2, "Fire2", "fire", UiKit.Accent, false);
                 fire2Btn.icon.color = UiKit.AccentSoft;
                 touch.BuildStick(root, StickHome);
             }
@@ -321,7 +326,8 @@ namespace RobotArena
         // Standard places of the controls, right-handed: offset from the bottom-right corner
         // (FIRE 2 and the stick: from the bottom-left) and diameter. Order = TouchControls.Act.
         public static readonly Vector2[] ControlPos = { new Vector2(-188f, 188f), new Vector2(108f, 509f), new Vector2(-403f, 130f), new Vector2(-345f, 308f), new Vector2(-139f, 390f) };
-        public static readonly float[] ControlSize = { 215f, 106f, 135f, 135f, 110f };
+        // FIRE 2 and ZOOM are 120 so every control is at least 44 pt to touch (with the 18 % slack).
+        public static readonly float[] ControlSize = { 215f, 120f, 135f, 135f, 120f };
         public static readonly Vector2 StickHome = new Vector2(296f, 241f);
         /// <summary>True for controls that sit on the stick's side of the screen.</summary>
         public static bool OnStickSide(int item) => item == (int)TouchControls.Act.Fire2 || item == 5;
@@ -413,6 +419,7 @@ namespace RobotArena
             lastAmmo = -2;
             lastHpKey = -1;
             lastPowerState = -1;
+            lastPowerPct = -1;
             playerLoco = null;
             playerPower = null;
             playerShield = null;
@@ -432,7 +439,7 @@ namespace RobotArena
                 else if (primary == null) primary = w;
             }
             playerName.text = p.displayName;
-            if (weaponName != null) weaponName.text = primary != null ? primary.displayName : "";
+            if (weaponName != null) weaponName.text = primary != null ? primary.displayName.ToUpperInvariant() : "";
             if (specialBtn != null) specialBtn.rt.gameObject.SetActive(special != null);
         }
 
@@ -445,6 +452,11 @@ namespace RobotArena
             if (!ammoStrings.TryGetValue(key, out var s)) ammoStrings[key] = s = n + " / " + mag;
             return s;
         }
+
+        static readonly string[] percentStrings = new string[101];
+        int lastPowerPct = -1;
+
+        static string Percent(int p) => percentStrings[p] ?? (percentStrings[p] = p + " %");
 
         static readonly Dictionary<int, string> secondStrings = new Dictionary<int, string>();
 
@@ -472,7 +484,7 @@ namespace RobotArena
                 if (hpNow != lastHpKey)
                 {
                     lastHpKey = hpNow;
-                    healthText.text = HpString(hpNow) + "<size=22><color=#F2EFE6B4>  / " + HpString(Mathf.RoundToInt(p.maxHealth)) + "</color></size>";
+                    healthText.text = HpString(hpNow) + "<size=28><color=#F2EFE6B4>  / " + HpString(Mathf.RoundToInt(p.maxHealth)) + "</color></size>";
                 }
                 UpdatePower();
                 UpdateWeapons();
@@ -503,10 +515,18 @@ namespace RobotArena
             bool active = playerPower != null && playerPower.Active;
             bool ready = playerPower == null ? fuel > 0.25f : playerPower.IsReady;
             int state = active ? 2 : ready ? 1 : 0;
+            // While charging, the state shows how far (a bare "CHARGING" beside an almost full bar read as broken).
+            int pct = state == 0 ? Mathf.Clamp(Mathf.FloorToInt(fuel * 100f), 0, 99) : 0;
+            if (state == 0 && pct != lastPowerPct)
+            {
+                lastPowerPct = pct;
+                powerState.text = Percent(pct);
+            }
             if (state != lastPowerState)
             {
                 lastPowerState = state;
-                powerState.text = state == 2 ? "ACTIVE" : state == 1 ? "READY" : "CHARGING";
+                lastPowerPct = state == 0 ? pct : -1;
+                powerState.text = state == 2 ? "ACTIVE" : state == 1 ? "READY" : Percent(pct);
                 powerState.color = state == 0 ? UiKit.TextDim : UiKit.Cyan;
                 if (powerBtn != null)
                 {

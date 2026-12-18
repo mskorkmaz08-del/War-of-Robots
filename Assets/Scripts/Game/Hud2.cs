@@ -24,8 +24,8 @@ namespace RobotArena
             UiKit.Title(head, title, 50, UiKit.TextBright).alignment = TextAnchor.MiddleLeft;
             if (sub != null)
             {
-                var s2 = UiKit.Rect("Sub", panel.transform, new Vector2(0f, 1f), new Vector2(560f, -112f), new Vector2(800f, 30f));
-                UiKit.Label(s2, sub, 20, UiKit.TextDim, TextAnchor.MiddleLeft, true);
+                var s2 = UiKit.Rect("Sub", panel.transform, new Vector2(0f, 1f), new Vector2(560f, -116f), new Vector2(800f, 30f));
+                UiKit.Label(s2, sub, 26, UiKit.TextDim, TextAnchor.MiddleLeft, true);
             }
             return panel;
         }
@@ -184,7 +184,7 @@ namespace RobotArena
             tagRoot.SetAsFirstSibling();
 
             // Score strip, top centre: the mode's status line over both teams' machines.
-            var top = UiKit.Plate("Teams", fightPanel.transform, new Vector2(0.5f, 1f), new Vector2(0f, -62f), new Vector2(500f, 88f));
+            var top = UiKit.Plate("Teams", fightPanel.transform, new Vector2(0.5f, 1f), new Vector2(0f, -66f), new Vector2(500f, 96f));
             UiKit.OwnCanvas(top);
             statusText = UiKit.Label(Place(top, 0.5f, 0.64f, 480f, 46f), "", 36, UiKit.TextBright, TextAnchor.MiddleCenter, true);
             statusText.horizontalOverflow = HorizontalWrapMode.Overflow;
@@ -192,13 +192,13 @@ namespace RobotArena
             enemyPipRoot = UiKit.Rect("Enemies", top, new Vector2(0.5f, 0.2f), new Vector2(10f, 0f), new Vector2(10f, 14f));
             for (int i = 0; i < MaxPips; i++)
             {
-                var a = UiKit.Rect("Pip", allyPipRoot, new Vector2(0.5f, 0.5f), new Vector2(-i * 30f - 13f, 0f), new Vector2(26f, 10f));
+                var a = UiKit.Rect("Pip", allyPipRoot, new Vector2(0.5f, 0.5f), new Vector2(-i * 36f - 15f, 0f), new Vector2(30f, 14f));
                 allyPips.Add(UiKit.Image(a, null, UiKit.Cyan));
-                var e = UiKit.Rect("Pip", enemyPipRoot, new Vector2(0.5f, 0.5f), new Vector2(i * 30f + 13f, 0f), new Vector2(26f, 10f));
+                var e = UiKit.Rect("Pip", enemyPipRoot, new Vector2(0.5f, 0.5f), new Vector2(i * 36f + 15f, 0f), new Vector2(30f, 14f));
                 enemyPips.Add(UiKit.Image(e, null, UiKit.Red));
             }
 
-            zoneStrip = UiKit.Rect("Points", fightPanel.transform, new Vector2(0.5f, 1f), new Vector2(0f, -142f), new Vector2(620f, 56f));
+            zoneStrip = UiKit.Rect("Points", fightPanel.transform, new Vector2(0.5f, 1f), new Vector2(0f, -150f), new Vector2(620f, 56f));
             allyScoreFill = UiKit.Bar(zoneStrip, new Vector2(0f, 0.5f), new Vector2(75f, 0f), new Vector2(150f, 10f), UiKit.Cyan, out _);
             enemyScoreFill = UiKit.Bar(zoneStrip, new Vector2(1f, 0.5f), new Vector2(-75f, 0f), new Vector2(150f, 10f), UiKit.Red, out _);
             // The enemy bar grows from the right, towards the middle.
@@ -207,9 +207,9 @@ namespace RobotArena
             zoneStrip.gameObject.SetActive(false);
 
             // Objective, under the radar.
-            var obj = UiKit.Plate("Objective", fightPanel.transform, new Vector2(0f, 1f), new Vector2(37f + 230f, -313f), new Vector2(460f, 72f));
-            UiKit.Label(Place(obj, 0.5f, 0.74f, 424f, 24f), "OBJECTIVE", 17, UiKit.AccentSoft, TextAnchor.MiddleLeft, true);
-            objectiveText = UiKit.Label(Place(obj, 0.5f, 0.32f, 424f, 36f), "", 25, UiKit.TextBright, TextAnchor.MiddleLeft, true);
+            var obj = UiKit.Plate("Objective", fightPanel.transform, new Vector2(0f, 1f), new Vector2(37f + 230f, -317f), new Vector2(460f, 84f));
+            UiKit.Label(Place(obj, 0.5f, 0.75f, 424f, 30f), "OBJECTIVE", 26, UiKit.AccentSoft, TextAnchor.MiddleLeft, true);
+            objectiveText = UiKit.Label(Place(obj, 0.5f, 0.3f, 424f, 34f), "", 26, UiKit.TextBright, TextAnchor.MiddleLeft, true);
             objectiveText.horizontalOverflow = HorizontalWrapMode.Overflow;
 
             announceText = UiKit.Title(Place(fightPanel.transform, 0.5f, 0.74f, 1600f, 120f), "", 64, UiKit.Orange);
@@ -451,7 +451,7 @@ namespace RobotArena
                 if (used >= tagViews.Count)
                 {
                     var rt = UiKit.Rect("Tag", tagRoot, new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(180f, 50f));
-                    var name = UiKit.Label(Place(rt, 0.5f, 0.7f, 260f, 30f), "", 22, Color.white, TextAnchor.MiddleCenter, true);
+                    var name = UiKit.Label(Place(rt, 0.5f, 0.7f, 260f, 30f), "", 26, Color.white, TextAnchor.MiddleCenter, true);
                     name.horizontalOverflow = HorizontalWrapMode.Overflow;
                     var fill = UiKit.Bar(rt, new Vector2(0.5f, 0.2f), Vector2.zero, new Vector2(130f, 9f), UiKit.Red, out var img);
                     tagViews.Add((rt, name, fill, img));
@@ -459,8 +459,8 @@ namespace RobotArena
                 var v = tagViews[used++];
                 if (!v.rt.gameObject.activeSelf) v.rt.gameObject.SetActive(true);
                 // Far tags shrink a little so a crowded horizon stays readable.
-                float k = Mathf.Lerp(1f, 0.68f, Mathf.InverseLerp(140f, TagRange, Mathf.Sqrt(c.sq)));
-                float hw = Mathf.Max(72f, d.displayName.Length * 8f + 8f) * k, hh = 27f * k;
+                float k = Mathf.Lerp(1f, 0.8f, Mathf.InverseLerp(140f, TagRange, Mathf.Sqrt(c.sq)));
+                float hw = Mathf.Max(72f, d.displayName.Length * 9.5f + 8f) * k, hh = 28f * k;
                 Vector2 pos = c.local;
                 for (int pass = 0; pass < 6; pass++)
                 {

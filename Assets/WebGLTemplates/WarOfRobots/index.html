@@ -71,6 +71,15 @@
     </div>
     <script>
       var canvas = document.querySelector("#unity-canvas");
+      // Opaque game canvas: the game draws every pixel, so the browser need not blend it
+      // with the page (cheaper compositing on phones; Unity has no option for this).
+      // "?opaque=0" keeps the old see-through canvas for A/B tests.
+      if (!/[?&]opaque=0/.test(location.search)) (function (get) {
+        HTMLCanvasElement.prototype.getContext = function (type, attrs) {
+          if (this === canvas && /webgl/.test(type) && attrs) attrs.alpha = false;
+          return get.apply(this, arguments);
+        };
+      })(HTMLCanvasElement.prototype.getContext);
       var isMobile = /iPhone|iPad|iPod|Android/i.test(navigator.userAgent) ||
         (navigator.maxTouchPoints > 1 && /Macintosh/.test(navigator.userAgent));
 

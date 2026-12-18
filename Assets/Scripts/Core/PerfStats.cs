@@ -35,11 +35,38 @@ namespace RobotArena
 #endif
 
         static string off = "";
+        static string url;
+
+        /// <summary>
+        /// The page address, read once before the first scene loads. Unity refuses
+        /// Application.absoluteURL inside MonoBehaviour constructors and field initialisers,
+        /// and switches are often read in static initialisers of MonoBehaviour classes, so
+        /// they must never touch the engine property directly.
+        /// </summary>
+        public static string Url
+        {
+            get
+            {
+                if (url == null)
+                {
+                    try { url = Application.absoluteURL ?? ""; }
+                    catch (UnityException) { return ""; }
+                }
+                return url;
+            }
+        }
+
+        [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
+        static void ReadUrl()
+        {
+            url = null;
+            try { url = Application.absoluteURL ?? ""; } catch (UnityException) { }
+        }
 
         /// <summary>A query parameter of the page address (e.g. Param("vp") for ?vp=0), or null.</summary>
         public static string Param(string name)
         {
-            string url = Application.absoluteURL;
+            string url = Url;
             if (string.IsNullOrEmpty(url)) return null;
             int q = url.IndexOf('?');
             if (q < 0) return null;
@@ -55,7 +82,7 @@ namespace RobotArena
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
         static void Init()
         {
-            string url = Application.absoluteURL;
+            string url = Url;
             if (string.IsNullOrEmpty(url) || !url.Contains("perf")) return;
             On = true;
             int i = url.IndexOf("off=");

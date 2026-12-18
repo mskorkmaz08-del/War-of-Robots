@@ -69,8 +69,8 @@ namespace RobotArena
             Vector3 wound = PointOnRobot(-away);
             Fx.SmallBlast(wound, 0.7f * robot.size);
             Fx.Sparks(wound, (-away + Vector3.up * 0.4f).normalized, 40, 24f, 90f);
-            GameAudio.Play(Sfx.Explosion, wound, 0.9f, 0.85f);
-            GameAudio.Play(Sfx.Sizzle, wound, 0.7f, 0.8f);
+            GameAudio.Play(Sfx.DeathWoundBlast, wound, 0.9f, 0.85f);
+            GameAudio.Play(Sfx.DeathSparks, wound, 0.7f, 0.8f);
             FollowCamera.Shake(0.5f, wound, 140f);
             // Black smoke pours out of the wound with the fire.
             Transform woundFire = StartFire(wound, 1f);
@@ -102,7 +102,7 @@ namespace RobotArena
                     nextArc = t + Random.Range(0.12f, 0.3f);
                     Vector3 p = PointOnRobot(Random.onUnitSphere);
                     Fx.Sparks(p, (p - robot.Center).normalized + Vector3.up * 0.5f, Random.Range(8, 18), 14f, 90f);
-                    if (Random.value < 0.3f) GameAudio.Play(Sfx.Sizzle, p, 0.45f, Random.Range(0.8f, 1.2f));
+                    if (Random.value < 0.3f) GameAudio.Play(Sfx.DeathSparks, p, 0.45f, Random.Range(0.8f, 1.2f));
                 }
                 if (nextSecondary < secondaries.Count && t >= secondaries[nextSecondary])
                 {
@@ -171,7 +171,7 @@ namespace RobotArena
                     nextCrackle = burn + Random.Range(0.6f, 1.4f);
                     Vector3 p = PointOnRobot(Random.onUnitSphere);
                     Fx.Sparks(p, Vector3.up, Random.Range(6, 14), 10f, 120f);
-                    if (Random.value < 0.4f) GameAudio.Play(Sfx.Sizzle, p, 0.35f, Random.Range(0.8f, 1.1f));
+                    if (Random.value < 0.4f) GameAudio.Play(Sfx.DeathSparks, p, 0.35f, Random.Range(0.8f, 1.1f));
                 }
                 if (!latePop && burn > 2.5f)
                 {
@@ -179,7 +179,7 @@ namespace RobotArena
                     latePop = true;
                     Vector3 p = PointOnRobot(Random.onUnitSphere);
                     Fx.SmallBlast(p, 0.4f * robot.size);
-                    GameAudio.Play(Sfx.Explosion, p, 0.6f, 1.25f);
+                    GameAudio.Play(Sfx.DeathPop, p, 0.6f, 1.25f);
                 }
                 burn += Time.deltaTime;
                 yield return null;
@@ -199,7 +199,7 @@ namespace RobotArena
             Vector3 p = PointOnRobot(Random.onUnitSphere);
             Fx.SmallBlast(p, 0.6f * robot.size);
             Fx.Sparks(p, (p - robot.Center).normalized + Vector3.up * 0.3f, 30, 22f, 100f);
-            GameAudio.Play(Sfx.Explosion, p, 0.8f, Random.Range(0.9f, 1.1f));
+            GameAudio.Play(Sfx.DeathSecondary, p, 0.8f, Random.Range(0.9f, 1.1f));
             FollowCamera.Shake(0.4f, p, 130f);
             robot.TearOff(p, 1);
             if (fires.Count < MaxFires && Random.value < 0.75f) StartFire(p, 0.8f);
@@ -217,7 +217,7 @@ namespace RobotArena
             Vector3 fwd = Vector3.ProjectOnPlane(transform.forward, Vector3.up).normalized;
             body.AddForce(fwd * 2.6f * strength, ForceMode.VelocityChange);
             body.AddTorque(Vector3.up * Random.Range(-0.3f, 0.3f) + transform.right * -0.12f, ForceMode.VelocityChange);
-            GameAudio.Play(Sfx.Servo, robot.Center, 0.7f * strength, Random.Range(0.45f, 0.6f));
+            GameAudio.Play(Sfx.DeathGroan, robot.Center, 0.7f * strength, Random.Range(0.45f, 0.6f));
             Vector3 p = PointOnRobot(-fwd);
             Fx.Sparks(p, -fwd + Vector3.up * 0.5f, 16, 14f, 80f);
             Fx.SmallBlast(p, 0.3f * robot.size);
@@ -233,7 +233,7 @@ namespace RobotArena
             anchor.position = at;
             var f = Fx.Burning(anchor, at, Mathf.Max(0.8f, robot.size) * scale);
             if (f != null) fires.Add(f);
-            GameAudio.Play(Sfx.FlameStart, at, 0.6f, 0.8f);
+            GameAudio.Play(Sfx.DeathFireBurst, at, 0.6f, 0.8f);
             return anchor;
         }
 

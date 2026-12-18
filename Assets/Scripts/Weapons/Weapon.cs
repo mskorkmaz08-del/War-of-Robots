@@ -168,7 +168,7 @@ namespace RobotArena
                 reloadPending = false;
                 Ammo = magazine;
                 if (IsPlayer && muzzles.Length > 0 && muzzles[0] != null)
-                    GameAudio.Play(Sfx.MetalHit, muzzles[0].position, 0.35f, 1.35f);
+                    GameAudio.Play(Sfx.ReloadDone, muzzles[0].position);
             }
             if (!Reloading && Ammo < magazine && !Triggered && Time.time - lastFire > 2.5f)
                 StartReload();
@@ -189,8 +189,8 @@ namespace RobotArena
             float k = Mathf.Lerp(0.5f, 1f, 1f - Ammo / (float)magazine);
             reloadEnd = Time.time + reloadTime * k / Mathf.Max(0.1f, RateMul);
             reloadPending = true;
-            if (muzzles.Length > 0 && muzzles[0] != null)
-                GameAudio.Play(Sfx.Servo, muzzles[0].position, IsPlayer ? 0.06f : 0.03f, 0.8f);
+            if (IsPlayer && muzzles.Length > 0 && muzzles[0] != null)
+                GameAudio.Play(Sfx.ReloadStart, muzzles[0].position);
         }
 
         protected abstract void Fire();

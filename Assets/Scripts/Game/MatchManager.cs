@@ -566,6 +566,7 @@ namespace RobotArena
             Current = won ? State.Won : State.Lost;
             LastEarned = PlayerKills * Upgrades.PerKill + (won ? Upgrades.PerWin : Upgrades.PerLoss);
             Upgrades.Credits += LastEarned;
+            GameAudio.Stinger(won);
             net.End(won, title, (string.IsNullOrEmpty(sub) ? "" : sub + "\n") + "+" + LastEarned + " CREDITS  (" + PlayerKills + " KILLS)");
             StartCoroutine(ShowEndAfter(won ? 2.2f : 2.5f, won, title, sub));
         }

@@ -313,8 +313,7 @@ namespace RobotArena
         {
             HideAll();
             endPanel.SetActive(true);
-            GameAudio.Play2D(won ? Sfx.Victory : Sfx.Defeat, 1f);
-            GameAudio.StopMusic();
+            GameAudio.SetCue(MusicCue.Results, 1.5f);
 
             endCaption.text = UiKit.Spaced(SetupCaption().Replace("  /  ", "  ·  "));
             endTitle.text = title;

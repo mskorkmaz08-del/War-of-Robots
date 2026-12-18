@@ -232,7 +232,7 @@ namespace RobotArena
             announceText.text = text;
             announceText.color = color;
             announceTime = Time.unscaledTime;
-            GameAudio.Play2D(Sfx.Confirm, 0.6f);
+            GameAudio.Play2D(Sfx.Announce, 0.6f);
         }
 
         int lastRespawn = -1;

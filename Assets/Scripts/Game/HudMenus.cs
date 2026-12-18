@@ -202,7 +202,7 @@ namespace RobotArena
             var info = RobotCatalog.All[index];
             FillHangar(info);
             match.PreviewRobot(info);
-            GameAudio.Play2D(Sfx.Servo, 0.12f);
+            GameAudio.Play2D(Sfx.UiSelectRobot, 0.12f);
         }
 
         void FillHangar(RobotInfo info)
@@ -501,7 +501,7 @@ namespace RobotArena
             if (special) hLoadout.special = id; else hLoadout.primary = id;
             Loadout.SavePlayer(info.type, hLoadout);
             match.PreviewRobot(info);
-            GameAudio.Play2D(Sfx.Servo, 0.15f);
+            GameAudio.Play2D(Sfx.UiFitWeapon, 0.15f);
             float keep = wsScroll.verticalNormalizedPosition;
             RefreshWorkshop();
             wsScroll.verticalNormalizedPosition = keep;
@@ -511,7 +511,7 @@ namespace RobotArena
         {
             if (Upgrades.TryBuy(hFocus))
             {
-                GameAudio.Play2D(Sfx.Servo, 0.2f);
+                GameAudio.Play2D(Sfx.UiUpgrade, 0.2f);
                 Announce("UPGRADED " + Loadout.Info(hFocus).name, UiKit.Yellow);
             }
             RefreshWorkshop();

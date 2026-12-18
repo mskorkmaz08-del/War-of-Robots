@@ -394,7 +394,7 @@ namespace RobotArena
         {
             HideAll();
             fightPanel.SetActive(true);
-            GameAudio.StopMusic();
+            GameAudio.SetCue(MusicCue.Calm, 3f);
             GameAudio.PlayAmbience(true);
             BindPlayer();
             ResetTeamHud();
@@ -477,7 +477,7 @@ namespace RobotArena
                 if (lastHealth >= 0f && hp < lastHealth && Time.unscaledTime - lastHitSound > 0.18f)
                 {
                     lastHitSound = Time.unscaledTime;
-                    GameAudio.Play2D(Sfx.HitTaken, Mathf.Clamp01(0.35f + (lastHealth - hp) * 8f));
+                    GameAudio.Play2D(Sfx.HitTaken2D, Mathf.Clamp01(0.35f + (lastHealth - hp) * 8f));
                 }
                 if (lastHealth >= 0f && hp < lastHealth)
                     damageFlash.color = new Color(1f, 0.1f, 0f, Mathf.Min(0.35f, damageFlash.color.a + (lastHealth - hp) * 4f));
@@ -632,7 +632,7 @@ namespace RobotArena
             if (r.ricochet) hitText.text = "RICOCHET";
             else if (target != null && target.IsDead) hitText.text = "DESTROYED  " + Mathf.RoundToInt(damage);
             else hitText.text = Gunnery.FaceName(r.face) + "  " + Mathf.RoundToInt(damage);
-            GameAudio.Play2D(Sfx.MetalHit, r.ricochet ? 0.35f : 0.25f);
+            GameAudio.Play2D(r.ricochet ? Sfx.HitConfirmRicochet2D : Sfx.HitConfirm2D);
         }
 
         void UpdateAim(Damageable p)

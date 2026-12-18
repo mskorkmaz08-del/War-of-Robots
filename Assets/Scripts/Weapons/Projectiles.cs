@@ -118,12 +118,13 @@ namespace RobotArena
                     transform.position = hit.point + hit.normal * 0.4f;
                     Fx.Sparks(hit.point, v.normalized, 26, 30f, 40f);
                     Fx.Flash(hit.point, new Color(1f, 0.85f, 0.5f), 10f, 2f, 0.08f);
-                    GameAudio.Play(Sfx.MetalHit, hit.point, 1f, Random.Range(1.5f, 1.8f));
+                    GameAudio.Play(Sfx.Ricochet, hit.point, 1f, Random.Range(1.5f, 1.8f));
                     if (d.Body != null && !d.Body.isKinematic)
                         d.Body.AddForceAtPosition(dir * 0.05f, Vector3.Lerp(hit.point, d.Body.worldCenterOfMass, 0.6f), ForceMode.VelocityChange);
                     return;
                 }
                 Fx.Sparks(hit.point, hit.normal, 18, 22f, 70f);
+                GameAudio.Play(r.mult < 0.9f ? Sfx.ShellHitArmour : Sfx.ShellPenetrate, hit.point);
                 if (d.Body != null && !d.Body.isKinematic)
                     d.Body.AddForceAtPosition(dir * Mathf.Min(0.4f, damage / 1500f), Vector3.Lerp(hit.point, d.Body.worldCenterOfMass, 0.6f), ForceMode.VelocityChange);
                 Explode(hit.point, d);

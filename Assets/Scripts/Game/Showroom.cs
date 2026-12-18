@@ -254,7 +254,7 @@ namespace RobotArena
             preview = RobotFactory.Build(robot.type, Spot + Vector3.up * 0.7f, Quaternion.Euler(0f, spin, 0f), 0, Livery.Player, true, robot.name, Loadout.ForPlayer(robot.type), hangarScale);
             Freeze(preview);
             Fx.Dust(Spot + Vector3.up * 0.8f, 3f);
-            GameAudio.Play2D(Sfx.Landing, 0.4f);
+            GameAudio.Play2D(Sfx.ShowroomDrop, 0.4f);
         }
 
         /// <summary>Turns off physics, weapons and AI so the robot just stands there.</summary>

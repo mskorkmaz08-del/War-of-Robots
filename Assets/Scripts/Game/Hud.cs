@@ -221,7 +221,7 @@ namespace RobotArena
         public void ShowDeploying()
         {
             FillDeploying("DEPLOYING");
-            GameAudio.Play2D(Sfx.Confirm, 0.9f);
+            GameAudio.Play2D(Sfx.Deploy, 0.9f);
         }
 
         void ShowLoading()

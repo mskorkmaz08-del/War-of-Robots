@@ -43,8 +43,8 @@ namespace RobotArena
         public float boostMaxSpeed = 62f;
 
         ParticleSystem[] flames = new ParticleSystem[0];
-        AudioSource engineAudio;
-        AudioSource thrustAudio;
+        GameAudio.LoopVoice engineAudio;
+        GameAudio.LoopVoice thrustAudio;
         float upsideDownTime;
         int groundedCount;
         float airTime, lastVy;
@@ -63,19 +63,9 @@ namespace RobotArena
             for (int i = 0; i < thrusterNozzles.Length; i++)
                 flames[i] = Fx.ThrusterFlame(thrusterNozzles[i], 1.6f, new Color(0.35f, 0.6f, 1f));
 
-            engineAudio = gameObject.AddComponent<AudioSource>();
-            GameAudio.Configure3D(engineAudio, 20f, 220f);
-            engineAudio.clip = GameAudio.EngineLoop();
-            engineAudio.loop = true;
-            engineAudio.volume = 0.06f;
-            engineAudio.Play();
+            engineAudio = GameAudio.Loop3D(gameObject, Sfx.WheeledEngineLoop);
 
-            thrustAudio = gameObject.AddComponent<AudioSource>();
-            GameAudio.Configure3D(thrustAudio, 25f, 300f);
-            thrustAudio.clip = GameAudio.ThrustLoop();
-            thrustAudio.loop = true;
-            thrustAudio.volume = 0f;
-            thrustAudio.Play();
+            thrustAudio = GameAudio.Loop3D(gameObject, Sfx.ThrusterLoop);
         }
 
         float smoothSteer;
@@ -196,9 +186,12 @@ namespace RobotArena
             foreach (var f in flames) Fx.SetRate(f, flameRate);
 
             if (engineAudio != null)
+            {
                 engineAudio.pitch = Mathf.Lerp(0.7f, 1.6f, Mathf.Clamp01(speed / boostMaxSpeed) + Mathf.Abs(commands.throttle) * 0.1f);
+                engineAudio.Drive(0.06f, 1f);
+            }
             if (thrustAudio != null)
-                thrustAudio.volume = Mathf.MoveTowards(thrustAudio.volume, IsBoosting ? 0.45f : 0f, Time.deltaTime * 4f);
+                thrustAudio.Drive(IsBoosting ? 0.45f : 0f, 4f);
 
             if (IsBoosting) FollowCamera.Shake(0.02f, transform.position, 40f);
             SandSpray(speed);
@@ -241,7 +234,7 @@ namespace RobotArena
             float strength = Mathf.Clamp01((fallSpeed - 4f) / 22f);
             Vector3 pos = rb.position;
             if (GroundProbe.Cast(pos + Vector3.up, Vector3.down, 12f, rb, out RaycastHit g, true)) pos = g.point;
-            GameAudio.Impact(pos, Mathf.Lerp(0.35f, 1f, strength), 0.6f);
+            GameAudio.Play(Sfx.VehicleLand, pos, Mathf.Lerp(0.6f, 1f, strength));
             Fx.ImpactDust(pos, 1.5f, strength);
             FollowCamera.Shake(Mathf.Lerp(0.25f, 1.1f, strength), pos, 150f + 60f * strength);
             if (strength > 0.25f)

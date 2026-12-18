@@ -171,7 +171,7 @@ namespace RobotArena
             i = ((i + d) % n + n) % n;
             s.Pick(RobotCatalog.All[i].type);
             match.LobbyPreview(RobotCatalog.All[i].type);
-            GameAudio.Play2D(Sfx.Servo, 0.12f);
+            GameAudio.Play2D(Sfx.UiSelectRobot, 0.12f);
             RefreshLobby();
         }
 

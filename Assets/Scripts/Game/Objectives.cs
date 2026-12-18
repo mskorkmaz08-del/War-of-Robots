@@ -273,7 +273,7 @@ namespace RobotArena
                 if (owner >= 0)
                 {
                     Captured?.Invoke(this, owner);
-                    GameAudio.Play(Sfx.Confirm, p, 1f, 1f);
+                    GameAudio.Play(owner == 0 ? Sfx.ZoneCaptured : Sfx.ZoneLost, p);
                 }
             }
             Refresh();

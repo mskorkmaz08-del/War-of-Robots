@@ -279,7 +279,7 @@ namespace RobotArena
             {
                 if (e == null || e.IsDead) continue;
                 any = true;
-                if (revealed.Add(e)) Markers.Add(new WorldMarker { label = "ENEMY", color = UiKit.Red, target = e, height = 9f });
+                if (revealed.Add(e) && !Markers.Exists(mk => mk.target == e)) Markers.Add(new WorldMarker { label = "ENEMY", color = UiKit.Red, target = e, height = 9f });
             }
             if (!any) return;
             foreach (var list in new[] { M.Allies, M.Enemies })

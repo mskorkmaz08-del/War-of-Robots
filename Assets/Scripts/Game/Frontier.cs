@@ -155,6 +155,11 @@ namespace RobotArena
                 if (dev[2] > 0f && skyCopy != null && skyCopy.HasProperty("_Exposure")) skyCopy.SetFloat("_Exposure", dev[2]);
                 Debug.Log("[Frontier] lit override " + string.Join(",", dev));
             }
+
+            // Exposure (stops) into the AgX tone curve (PostFx; ?exp= overrides), then the
+            // reflection probe sees the finished map, light and sky.
+            PostFx.SetMapLook(map == MapId.Flood ? -0.35f : map == MapId.Valley ? -0.25f : 0f);
+            Performance.RefreshReflections();
         }
 
         /// <summary>The ?lit=sun,ambient,sky,saturation,brightness testing switch (5 numbers, 0 = unchanged), or null.</summary>
